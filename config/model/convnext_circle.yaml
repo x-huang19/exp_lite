@@ -1,0 +1,29 @@
+_target_: src.model.convnext_circle.ConvNextCircleModelConfig
+
+mel_add_pre_emphasis: True
+mel_log_input: True
+mel_num_bins: 80
+mel_n_fft: 512
+mel_norm_var: True
+mel_low_cut: 0
+mel_high_cut: 8000
+
+encoder_version: tiny
+convnext_n_mels: ${model.mel_num_bins}
+convnext_depths: [3, 3, 9, 3]
+convnext_dims: [96, 192, 384, 768]
+convnext_drop_path_rate: 0.
+convnext_layer_scale_init_value: 1e-6
+convnext_pooling: ASP
+convnext_embedding_dim: 256
+
+circle_embedding_dim: ${model.convnext_embedding_dim}
+circle_classes_num: ${data.dataset.speaker_num}
+circle_margin: 0.35
+circle_scale: 60
+circle_subcenter_k: 1
+circle_intertop_k: 5
+circle_intertop_margin: 0.1
+
+freeze_encoder: False
+freeze_encoder_steps: 0

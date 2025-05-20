@@ -1,0 +1,10 @@
+embedding: tmp/tmp.scp
+utt2spk: tmp/tmp.utt2spk
+spknum: 10
+utt_per_spk: 10
+fig_name: test.png
+
+
+hydra:
+  run:
+    dir: ${oc.env:PWD}/log/tsne

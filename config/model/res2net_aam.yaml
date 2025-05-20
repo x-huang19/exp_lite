@@ -1,0 +1,41 @@
+_target_: src.model.resnet_aam.ResNetAamModelConfig
+
+mel_add_pre_emphasis: True
+mel_sample_rate: 16000
+mel_frame_length: 25 # ms
+mel_frame_shift: 10 # ms
+mel_num_bins: 80
+mel_n_fft: 512
+mel_low_cut: 0
+mel_high_cut: 8000
+mel_log_input: True
+mel_cmn_window: 300
+mel_cmn_min_window: 100
+mel_cmn_center: False
+mel_cmn_norm_var: False
+
+resnet_feature_dim: ${model.mel_num_bins}
+resnet_channel_num: [64, 128, 256, 512]
+resnet_layer_num: [3, 4, 6, 3] # 101: [3, 4, 23, 3]
+resnet_blocks: ['Bottle2neck', 'Bottle2neck', 'Bottle2neck', 'Bottle2neck']
+resnet_block_drop_path: 0.1
+resnet_pooling: ASP
+resnet_embedding_dim: 512
+resnet_dropout: 0.3
+resnet_block_kwargs:
+  baseWidth: 26
+  scale: 4
+  stype: stage
+
+aam_embedding_dim: ${model.resnet_embedding_dim}
+aam_classes_num: ${data.dataset.speaker_num}
+aam_margin: 0.2
+aam_scale: 32
+aam_subcenter_k: 1
+aam_intertop_k: 1
+aam_intertop_margin: 0.1
+
+margin_start: 0
+margin_warmup_steps: 0
+freeze_encoder: False 
+freeze_encoder_steps: 0

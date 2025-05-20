@@ -1,0 +1,21 @@
+# the scheduler object to use
+scheduler:
+  _target_: torch.optim.lr_scheduler.StepLR
+  step_size: 15
+  gamma: 0.1
+  last_epoch: -1
+
+
+# optional value to track which is fed into the step() call
+# only relevant for learning rate schedulers such
+# as `reduce on plateau`
+monitor: val_eer
+
+# whether to step every epoch or every step
+interval: epoch
+
+# amount of epochs/steps between consecutive step() calls
+frequency: 1
+
+# name to log the learning rate as
+name: null

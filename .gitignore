@@ -1,0 +1,29 @@
+*.png
+log/*
+# # folder
+# /analysis
+# /data
+# /log
+# /shard
+# /pretrained_model
+# /pretrained_models
+# /tmp
+# /scripts
+# /archive
+# __pycache__
+# /outputs
+# /qmf
+# /fusion
+# /.vscode
+
+# # file
+# debug*.py
+# viz*.py
+# eval.sh
+# rsync_exclude
+# sync*.sh
+# compare_config.sh
+# train*.sh
+# extract.sh
+# steps
+# utils

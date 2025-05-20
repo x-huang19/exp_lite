@@ -1,0 +1,37 @@
+_target_: src.model.mae_vit_lstm.MaeVitLstmModelConfig
+
+spec_pre_emphasis: True
+spec_sample_rate: 5000
+spec_frame_length: 1000 # ms
+spec_frame_shift: 1000 # ms
+spec_n_fft: 5000
+spec_norm: False
+spec_low_cut: 0
+spec_high_cut: 256
+
+mae_vit_img_size: [150, 256]
+mae_vit_patch_size: [1, 256]
+mae_vit_mask_type: patch
+mae_vit_mask_ratio: 0.75
+mae_vit_in_chans: 1
+mae_vit_embed_dim: 768
+mae_vit_depth: 12
+mae_vit_num_heads: 12
+mae_vit_decoder_embed_dim: 384
+mae_vit_decoder_depth: 4
+mae_vit_decoder_num_heads: 6
+mae_vit_mlp_ratio: 4.
+mae_vit_norm_pix_loss: False
+mae_vit_use_cls_token: False
+mae_vit_use_2d_dec_pos_embed: False
+
+flip: True
+fre_num: 256
+time_length: 150
+stage: pretrain
+
+lstm_feature_size: model.global_step=119.0-train_loss=0.008.ckpt
+lstm_hidden_size: 512
+lstm_num_layers: 1
+lstm_dropout: 0.0
+lstm_bidirectional: False

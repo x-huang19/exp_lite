@@ -1,0 +1,27 @@
+defaults:
+  - _self_
+  - model: FLDNet
+
+project_name: extract
+# <dataset>_<featur>_<model>_<loss>
+experiment_name: test
+mod: default
+stage: eval
+task: classification
+
+testlist: null
+prediction: null
+checkpoint: null
+logits_save_path: null
+wavdur: 4
+gpu_num: 1
+gpu_id: 0
+spk_offset: -1
+tag: ${now:%Y-%m-%d_%H-%M-%S}
+sample_rate: 2000
+plot: False
+th: 0.5
+
+hydra:
+  run:
+    dir: ${oc.env:PWD}/log/${project_name}/${experiment_name}/${mod}/${stage}

@@ -1,0 +1,7 @@
+# instantiate the config object
+_target_: src.data.common.SpeakerDataLoaderConfig
+
+# settings for data loader
+batch_size: 128
+num_workers: 10
+pin_memory: true

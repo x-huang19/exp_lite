@@ -1,0 +1,76 @@
+_target_: src.model.ecapa_tdnn_rdino_specaug.EcapaTdnnRDinoModelConfig
+
+mel_add_pre_emphasis: True
+mel_sample_rate: 16000
+mel_frame_length: 25 # ms
+mel_frame_shift: 10 # ms
+mel_num_bins: 80
+mel_n_fft: 512
+mel_low_cut: 0
+mel_high_cut: 8000
+mel_log_input: True
+mel_use_instance_norm: False
+mel_cmn_window: 300
+mel_cmn_min_window: 100
+mel_cmn_center: False
+mel_cmn_norm_var: False
+
+specaug: True
+specaug_freq: True
+specaug_freq_mask_len: 30
+specaug_freq_iid_mask: False
+specaug_time: True
+specaug_time_mask_len: 100
+specaug_time_iid_mask: False
+specaug_time_mask_p: 0.3
+
+ecapa_version: 1
+ecapa_feature_dim: ${model.mel_num_bins}
+ecapa_embedding_dim: 192
+ecapa_activation: gelu
+ecapa_channels: [512, 512, 512, 512, 1536]
+ecapa_kernel_sizes: [5, 3, 3, 3, 1]
+ecapa_dilations: [1, 2, 3, 4, 1]
+ecapa_groups: [1, 1, 1, 1, 1]
+ecapa_attention_channels: 128
+ecapa_res2net_scale: 8
+ecapa_se_channels: 128
+ecapa_global_context: True
+ecapa_fix_mfa: False
+
+dino_head_in_dim: ${model.ecapa_embedding_dim}
+dino_head_out_dim: 65536
+dino_head_use_bn: False
+dino_head_norm_last_layer: True
+dino_head_nlayers: 3
+dino_head_hidden_dim: 2048 
+dino_head_bottleneck_dim: 256
+rdino_head_add_dim: 8192
+
+dino_out_dim: 65536
+dino_warmup_teacher_temp: 0.04
+dino_teacher_temp: 0.04
+dino_warmup_teacher_temp_steps: 0
+dino_nsteps: ${trainer.max_steps}
+dino_n_crops: 2
+dino_student_temp: 0.1
+dino_center_momentum: 0.9
+dino_version: 1
+
+
+reg_std_coeff: 10.0
+reg_cov_coeff: 1.0
+reg_dim: 8192
+reg_batch: ${data.dataloader.batch_size}
+reg_global_ncrops: 2
+
+momentum_teacher: 0.995
+momentum_teacher_final: 0.999
+max_steps: ${trainer.max_steps}
+freeze_last_layer_steps: 1000
+manual_optim: False
+reg_lamb_warmup: 10
+reg_lamb_start: 0.05
+reg_lamb_final: 0.2
+reg_lamb_step: 4300
+reg_lamb_epoch: 60

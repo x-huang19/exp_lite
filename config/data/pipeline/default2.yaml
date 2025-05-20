@@ -1,0 +1,31 @@
+train_pipeline:
+  # - selector_train
+  - augmenter
+
+# selector_train:
+#   _target_: src.data.preprocess.random_chunks.AudioChunkSelector
+#   # one of 'start', 'end', 'random', 'random_contiguous', 'contiguous'
+#   selection_strategy: random
+#   desired_chunk_length_sec: 3
+
+augmenter:
+  _target_: src.data.preprocess.augment.Augmenter
+  weights: [1,]
+
+# define all the augmentations to add to the `augmenter`
+augmentations:
+  - augment_proc
+  # - augment_add_nothing
+
+augment_add_nothing:
+  _target_: src.data.preprocess.augment.AugmentAddNothing
+  name: add_nothing
+
+augment_proc:
+  _target_: src.data.preprocess.augment.AudioAugmentation
+  name: add_musan_rirs
+  rirs_path: /local/zhaozhenduo/data/RIRS_NOISES/simulated_rirs
+  musan_path: /local/zhaozhenduo/data/musan
+  musan_noise_snr: [0, 5]
+  musan_music_snr: [0, 5]
+  musan_speech_snr: [5, 10]

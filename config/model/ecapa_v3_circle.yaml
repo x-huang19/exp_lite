@@ -1,0 +1,15 @@
+_target_: src.model.ecapa_tdnn_v3_circle.EcapaTdnnV3CircleModelConfig
+
+ecapa_n_mels: 80
+ecapa_embedding_dim: 192
+
+circle_embedding_dim: ${model.ecapa_embedding_dim}
+circle_classes_num: ${data.dataset.speaker_num}
+circle_margin: 0.35
+circle_scale: 60
+circle_subcenter_k: 1
+circle_intertop_k: 5
+circle_intertop_margin: 0.1
+
+freeze_encoder: False
+freeze_encoder_steps: 0

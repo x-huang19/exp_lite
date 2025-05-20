@@ -1,0 +1,40 @@
+defaults:
+  - _self_
+  - data/dataloader: default
+  - data/dataset: dummy
+  - data/pipeline: default
+  
+  - model: fbank_ecapa_tdnn_aam
+  - optim/algo: adam
+  - optim/schedule: tri_stage
+
+  - callback: default
+  - trainer: trainer
+
+git_commit: None
+seed: 7777
+gpus: 1
+find_unused_parameters: False
+strategy: ddp
+
+project_name: debug
+# <dataset>_<featur>_<model>_<loss>
+experiment_name: debug
+mod: default
+stage: train
+task: classification
+task_mode: null
+checkpoint: null
+load_optim: False
+resume: False
+spk_offset: -1
+trials: no_trials
+threshold: 0.55
+sample_rate: 2000
+logdir: null
+version: version_0
+tag: ${now:%Y-%m-%d_%H-%M-%S}
+
+hydra:
+  run:
+    dir: ${oc.env:PWD}/log/${project_name}/${experiment_name}/${mod}/${stage}

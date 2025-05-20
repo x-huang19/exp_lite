@@ -1,0 +1,16 @@
+_target_: src.data.module.ssl_line_dataset.WavDataModuleConfig
+
+name:
+  - ssl_jtc
+
+name_val:
+  - -22dB
+
+ground_truths: 
+  - /workplace/exp_lite/data/ssl_line_spec/ssl_line_seg.txt
+
+ground_truths_val: 
+  - /home/data/exp_lite/data/specline/snr_-22dB_val.txt
+
+has_valid: false
+sample_rate: 16000

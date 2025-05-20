@@ -1,0 +1,23 @@
+_target_: src.model.FLDNet.FLDNetModelConfig
+
+FLDNet_input_channel: int = 1
+FLDNet_encoder_channel_num: [16, 32, 64, 128] # 编码器通道数
+FLDNet_encoder_layer_num: [1, 4, 6, 8] # 编码器层数
+FLDNet_decoder_channel_num: [64, 32, 16] # 解码器通道数
+FLDNet_decoder_layer_num: [3, 2, 1] # 解码器层数
+
+FLDNet_blocks: 'Bottleneck' # 编码器和解码器块类型
+FLDNet_block_drop_path: 0.
+FLDNet_block_kwargs: None
+FLDNet_manual_stride: None
+
+spec_pre_emphasis: True
+spec_sample_rate: 2000
+spec_frame_length: 1000 # ms
+spec_frame_shift: 1000 # ms
+spec_n_fft: 2000
+spec_norm: False
+spec_low_cut: 0
+spec_high_cut: 256
+
+feat_flip: True

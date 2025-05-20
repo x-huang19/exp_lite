@@ -1,0 +1,56 @@
+_target_: src.model.resnet_aam_dino.ResNetAamDinoModelConfig
+
+mel_add_pre_emphasis: True
+mel_sample_rate: 16000
+mel_frame_length: 25 # ms
+mel_frame_shift: 10 # ms
+mel_num_bins: 80
+mel_n_fft: 512
+mel_low_cut: 0
+mel_high_cut: 8000
+mel_log_input: True
+mel_cmn_window: 300
+mel_cmn_min_window: 100
+mel_cmn_center: False
+mel_cmn_norm_var: False
+
+resnet_feature_dim: ${model.mel_num_bins}
+resnet_channel_num: [64, 128, 256, 512]
+resnet_layer_num: [3, 4, 6, 3]
+resnet_blocks: ['BasicBlock', 'BasicBlock', 'BasicBlock', 'BasicBlock']
+resnet_block_drop_path: 0.
+resnet_pooling: ASP
+resnet_embedding_dim: 512
+resnet_dropout: 0.3
+
+aam_embedding_dim: ${model.resnet_embedding_dim}
+aam_classes_num: ${data.dataset.speaker_num}
+aam_margin: 0.2
+aam_scale: 32
+aam_subcenter_k: 1
+aam_intertop_k: 1
+aam_intertop_margin: 0.1
+
+dino_head_in_dim: ${model.resnet_embedding_dim}
+dino_head_out_dim: 65536
+dino_head_use_bn: True
+dino_head_norm_last_layer: True
+dino_head_nlayers: 3
+dino_head_hidden_dim: 2048
+dino_head_bottleneck_dim: 256
+
+dino_out_dim: ${model.dino_head_out_dim}
+dino_warmup_teacher_temp: 0.04
+dino_teacher_temp: 0.04
+dino_warmup_teacher_temp_steps: 0
+dino_nsteps: ${trainer.max_steps}
+dino_n_crops: ${data.dataset.local_crops}
+dino_student_temp: 0.1
+dino_center_momentum: 0.9
+
+margin_warmup_steps: 0
+momentum_teacher: 0.995
+max_steps: ${trainer.max_steps}
+freeze_last_layer_steps: 1000
+crop_num: 4
+class_loss_input: global

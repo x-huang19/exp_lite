@@ -1,0 +1,119 @@
+from collections import OrderedDict
+from dataclasses import dataclass
+
+import torch
+import torch.nn.functional as F
+from torch import Tensor
+from omegaconf import DictConfig
+from src.utils import print
+from hydra.utils import instantiate
+from pytorch_lightning import LightningModule
+from src.module.feature import SpecModule, SpecModuleConfig
+from src.module.ecapa2 import Ecapa2Module, Ecapa2ModuleConfig
+from src.optim.loss.circle_loss import CircleLoss, CircleLossConfig
+
+
+@dataclass
+class Ecapa2CircleModelConfig(
+    SpecModuleConfig,
+    Ecapa2ModuleConfig,
+    CircleLossConfig
+):
+    freeze_encoder: bool = False
+    freeze_encoder_steps: int = 100
+
+class Ecapa2CircleModel(LightningModule):
+    def __init__(
+        self,
+        cfg: Ecapa2CircleModelConfig
+    ):
+        super().__init__()
+        self.cfg = cfg
+        self.feature = SpecModule(cfg)
+        self.encoder = Ecapa2Module(cfg)
+        self.circle = CircleLoss(cfg)
+
+        self.step = 0
+
+    def on_train_start(self):
+        if self.cfg.freeze_encoder:
+            self.encoder.requires_grad_(False)
+        
+    def on_after_backward(self, step):
+        self.step += 1
+        if self.cfg.freeze_encoder:
+            if step > self.cfg.freeze_encoder_steps:
+                self.encoder.requires_grad_(True)
+
+    def forward(self, x: Tensor, label: Tensor):
+        with torch.cuda.amp.autocast(False):
+            x = self.feature(x)
+        embedding = self.encoder(x.unsqueeze_(1))
+        loss, prediction = self.circle(embedding, label)
+        return loss, prediction
+
+    def extract_embedding(self, x: Tensor):
+        x = self.feature(x)
+        print(x.shape)
+        embedding = self.encoder(x.unsqueeze_(1))
+        return embedding
+    
+    def predict(self, x: Tensor):
+        x = self.feature(x)
+        embedding = self.encoder(x.unsqueeze_(1))
+        prediction = F.linear(
+            F.normalize(embedding), 
+            F.normalize(self.circle.fc_weights)
+        )
+        return prediction
+    
+    @staticmethod
+    def build(
+        cfg: Ecapa2CircleModelConfig,
+        checkpoint: str,
+        **kwargs
+    ):
+        model = Ecapa2CircleModel(cfg)
+        if checkpoint is not None:
+            ckpt = torch.load(checkpoint, map_location='cpu')
+            sd = OrderedDict()
+            for k, v in ckpt['state_dict'].items():
+                sd[k[6:]] = v
+            if 'circle.fc_weights' not in sd:
+                print('checkpoint do not have circle.fc_weights')
+            elif sd['circle.fc_weights'].shape != model.circle.fc_weights.shape:
+                assert sd['circle.fc_weights'].shape[1] == model.circle.fc_weights.shape[1]
+                offset = kwargs['offset']
+                if offset < 0:
+                    print(f"checkpoint classes {sd['circle.fc_weights'].shape[0]} != model classes {model.circle.fc_weights.shape[0]}, omit pretrained weight, make sure in finetune stage")
+                    sd.pop('circle.fc_weights')
+                else:
+                    target_spk_num = model.circle.fc_weights.shape[0]
+                    new_weights = sd['circle.fc_weights'][offset:offset+target_spk_num, :]
+                    sd['circle.fc_weights'] = new_weights
+                    print(f'use {offset}-{offset+target_spk_num} weights')
+            keys = model.load_state_dict(sd, strict=False)
+            print(f'Ecapa2CircleModel load checkpoint {checkpoint} with {keys}')
+        return model
+
+    def build_optimizer(
+        self, 
+        cfg: DictConfig,
+    ):
+        optimizer = instantiate(cfg.optim.algo, params=self.parameters())
+        scheduler = {
+                "scheduler": instantiate(cfg.optim.schedule.scheduler, optimizer=optimizer),
+                "monitor": cfg.optim.schedule.monitor,
+                "interval": cfg.optim.schedule.interval,
+                "frequency": cfg.optim.schedule.frequency,
+                "name": cfg.optim.schedule.name,
+            }
+        scheduler = {k: v for k, v in scheduler.items() if v is not None}
+        if cfg.load_optim and cfg.checkpoint is not None:
+            ckpt = torch.load(cfg.checkpoint, map_location='cpu')
+            k1 = optimizer.load_state_dict(ckpt['optimizer_states'][0])
+            k2 = scheduler['scheduler'].load_state_dict(ckpt['lr_schedulers'][0])
+            print(f'load optimizer checkpoint: {k1}')
+            print(f'load scheduler checkpoint: {k2}')
+
+        return optimizer, scheduler

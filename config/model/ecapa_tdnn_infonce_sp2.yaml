@@ -1,0 +1,37 @@
+_target_: src.model.ecapa_tdnn_infonce_sp2.EcapaTdnnSslSpV2ModelConfig
+
+mel_add_pre_emphasis: True
+mel_log_input: True
+mel_num_bins: 80
+mel_n_fft: 512
+mel_norm_var: True
+mel_low_cut: 0
+mel_high_cut: 8000
+
+ecapa_feature_dim: ${model.mel_num_bins}
+ecapa_embedding_dim: 192
+ecapa_activation: gelu
+ecapa_channels: [512, 512, 512, 512, 1536]
+ecapa_kernel_sizes: [5, 3, 3, 3, 1]
+ecapa_dilations: [1, 2, 3, 4, 1]
+ecapa_attention_channels: 128
+ecapa_res2net_scale: 8
+ecapa_se_channels: 128
+ecapa_global_context: True
+
+dino_head_in_dim: ${model.ecapa_embedding_dim}
+dino_head_out_dim: 65536
+dino_head_use_bn: False
+dino_head_norm_last_layer: True
+dino_head_nlayers: 3
+dino_head_hidden_dim: 2048 
+dino_head_bottleneck_dim: 256
+
+info_nce_sp_batch_size: ${data.dataloader.batch_size}
+info_nce_sp_n_crops: 2
+info_nce_sp_temp: 0.07
+
+use_dino_head: False
+use_ema: True
+momentum_teacher: 0.999
+max_steps: ${trainer.max_steps}

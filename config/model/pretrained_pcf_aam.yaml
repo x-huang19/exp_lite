@@ -1,0 +1,47 @@
+_target_: src.model.pretrained_pcf_aam.PretrainedPcfAamModelConfig
+
+pretrained_huggingface_id: ${oc.env:PWD}/pretrained_models/huggingface/microsoft/wavlm-large
+pretrained_reset_weights: False
+pretrained_return_inter_layer: True
+pretrained_inter_layer_start: 0
+pretrained_inter_layer_stop: 24
+pretrained_insert_cls_token: False
+pretrained_parameterize_cls_token: False
+pretrained_cls_token_const_val: 1
+use_pretrained_reg_config: False
+
+pcf_version: 8
+pcf_feature_dim: 1024
+pcf_embedding_dim: 192
+pcf_activation: gelu
+pcf_layer_num: [2, 2, 2, 2]
+pcf_link: TDNNBlock
+pcf_block: SeRes2NetBlockC
+pcf_block_kwargs: null
+pcf_channels: [1024, 1024, 1024, 1024, 1024, 1024]
+pcf_kernel_sizes: [5, 3, 3, 3, 3, 1]
+pcf_dilations: [1, 1, 2, 3, 4, 1]
+pcf_groups: [8, 8, 4, 2, 1, 1]
+pcf_attention_channels: 128
+pcf_res2net_scale: 8
+pcf_se_channels: 128
+pcf_global_context: True
+pcf_fix_mfa: True
+pcf_link_type: 1
+pcf_pooling_type: 1
+pcf_linear_type: 1
+
+aam_embedding_dim: ${model.ecapa_embedding_dim}
+aam_classes_num: ${data.dataset.speaker_num}
+aam_margin: 0.2
+aam_scale: 30
+aam_subcenter_k: 1
+aam_intertop_k: 1
+aam_intertop_margin: 0.1
+
+freeze_pretrain: False 
+freeze_pretrain_steps: -1
+freeze_encoder: False
+freeze_encoder_steps: -1
+freeze_aam: False
+freeze_aam_steps: -1

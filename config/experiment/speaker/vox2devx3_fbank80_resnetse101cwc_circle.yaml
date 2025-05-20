@@ -1,0 +1,37 @@
+# @package _global_
+
+defaults:
+  - override /data/dataset: vox2devx3
+
+  - override /model: fbank_resnetse101cwc_circle
+  - override /optim/schedule: cyclic
+
+project_name: voxsrc2022
+experiment_name: vox2devx3_fbank80_resnetse101cwc_circle
+mod: default
+stage: train
+
+data:
+  dataset:
+    min_dur: 2
+  dataloader:
+    batch_size: 100
+
+trainer:
+  max_steps: 160000
+  precision: 16
+
+callback:
+  checkpoint:
+    save_top_k: 10
+    every_n_train_steps: 80000
+    save_last: True
+
+optim:
+  algo:
+    weight_decay: 5e-5
+  schedule:
+    scheduler:
+      step_size_up: 80000
+      step_size_down: 80000
+

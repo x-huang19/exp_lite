@@ -1,0 +1,17 @@
+_target_:  torch.optim.SGD
+_convert_: partial
+
+# learning rate
+lr: 0.1
+
+# momentum:
+momentum: 0.9
+
+# weight decay (l2 regression)
+weight_decay: 1e-4
+
+# momentum dampening
+dampening: 0
+
+# nesterov
+nesterov: True

@@ -1,0 +1,31 @@
+_target_: src.model.res2net_circle.Res2NetCircleModelConfig
+
+mel_add_pre_emphasis: True
+mel_sample_rate: 16000
+mel_frame_length: 25 # ms
+mel_frame_shift: 10 # ms
+mel_num_bins: 80
+mel_n_fft: 512
+mel_low_cut: 0
+mel_high_cut: 8000
+mel_log_input: True
+mel_use_instance_norm: True
+
+res2net_n_mels: ${model.mel_num_bins}
+res2net_layers: [3, 4, 6, 3]
+res2net_channels: 32
+res2net_width: 7
+res2net_scale: 8
+res2net_pooling: ASP
+res2net_embedding_dim: 256
+
+circle_embedding_dim: ${model.res2net_embedding_dim}
+circle_classes_num: ${data.dataset.speaker_num}
+circle_margin: 0.35
+circle_scale: 60
+circle_subcenter_k: 1
+circle_intertop_k: 5
+circle_intertop_margin: 0.1
+
+freeze_encoder: False 
+freeze_encoder_steps: 0

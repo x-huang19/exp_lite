@@ -1,0 +1,66 @@
+train_pipeline:
+  - augmenter
+
+augmenter:
+  _target_: src.data.preprocess.augment.Augmenter
+  weights: [1, 1, 1, 1, 1, 1]
+  aug_type: parallel_cat
+
+# define all the augmentations to add to the `augmenter`
+augmentations:
+  - augment_add_nothing
+  - augment_wavdrop
+  - augment_speed
+  - augment_reverb
+  - augment_noise
+  - augment_rev_noise
+
+augment_add_nothing:
+  _target_: src.data.preprocess.augment.AugmentAddNothing
+  name: add_nothing
+
+augment_wavdrop:
+  _target_: src.data.preprocess.augment.AugmentTimeDomainSpecAug
+  name: wavdrop
+  sample_rate: 16000
+  speeds: [100]
+
+augment_speed:
+  _target_: src.data.preprocess.augment.AugmentTimeDomainSpecAug
+  name: speed
+  sample_rate: 16000
+  speeds: [95, 100, 105]
+
+augment_reverb:
+  _target_: src.data.preprocess.augment.AugmentEnvCorrupt
+  name: reverb
+  reverb_csv: ${oc.env:PWD}/data/rirs_noises/rirs.csv
+  openrir_max_noise_len: 3.0  # seconds
+  reverb_prob: 1.0
+  noise_prob: 0.0
+  noise_snr_low: 0
+  noise_snr_high: 15
+  rir_scale_factor: 1.0
+
+augment_noise:
+  _target_: src.data.preprocess.augment.AugmentEnvCorrupt
+  name: noise
+  noise_csv: ${oc.env:PWD}/data/musan/musan.csv
+  openrir_max_noise_len: 3.0  # seconds
+  reverb_prob: 0.0
+  noise_prob: 1.0
+  noise_snr_low: 0
+  noise_snr_high: 15
+  rir_scale_factor: 1.0
+
+augment_rev_noise:
+  _target_: src.data.preprocess.augment.AugmentEnvCorrupt
+  name: reverb_noise
+  reverb_csv: ${oc.env:PWD}/data/rirs_noises/rirs.csv
+  noise_csv: ${oc.env:PWD}/data/musan/musan.csv
+  openrir_max_noise_len: 3.0  # seconds
+  reverb_prob: 1.0
+  noise_prob: 1.0
+  noise_snr_low: 0
+  noise_snr_high: 15
+  rir_scale_factor: 1.0

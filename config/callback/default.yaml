@@ -1,0 +1,16 @@
+lr_monitor:
+  _target_: pytorch_lightning.callbacks.LearningRateMonitor
+  logging_interval: step
+
+checkpoint:
+  _target_: pytorch_lightning.callbacks.model_checkpoint.ModelCheckpoint
+  
+  dirpath: null
+  filename: '{global_step}-{train_loss:.3f}'
+  save_on_train_epoch_end: False
+  monitor: train_loss
+  mode: min
+  save_top_k: 10
+  every_n_train_steps: null
+  every_n_epochs: null
+  save_last: True

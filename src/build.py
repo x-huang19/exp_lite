@@ -1,0 +1,133 @@
+from importlib import import_module
+
+import torch
+import torch.nn as nn
+from omegaconf import DictConfig
+from hydra.utils import instantiate
+from pytorch_lightning import Trainer
+
+from src.utils import dino_get_params_groups
+from src.utils import rich_print as print
+from src.task.ssl import SslTask
+from src.task.base import BaseTask
+from src.task.classification import ClassificationTask
+from src.task.Rebuild import RebuildTask
+from src.task.LineSpecDetec import LineSpecDetecTask
+from src.task.ssl_line_detection import SslSpTask
+# from pytorch_lightning.strategies import DDPStrategy, DataParallelStrategy
+from pytorch_lightning.strategies import DDPStrategy
+
+def build_pipeline(cfg: DictConfig):
+    # load data pipelines
+    if cfg.data.pipeline.get("augmentations", None) is not None:
+        print(cfg.data.pipeline.get("augmentations"))
+        augment_wrappers = [
+            instantiate(cfg.data.pipeline[n])
+            for n in cfg.data.pipeline.get("augmentations")
+        ]
+    else:
+        augment_wrappers = None
+
+    pipeline = [
+        instantiate(cfg.data.pipeline[n])
+        if (cfg.data.pipeline[n]["_target_"] != "src.data.preprocess.augment.Augmenter")
+        else instantiate(cfg.data.pipeline[n], augmenters=augment_wrappers)
+        for n in cfg.data.pipeline.train_pipeline
+    ]
+    return pipeline
+
+def build_dataset(cfg: DictConfig):
+
+    # 根据配置文件实现动态地定义类
+    package, name = cfg.data.dataset._target_.rsplit('.', maxsplit=1)
+    print(f'{cfg.data.dataset._target_}')
+    dataset_class = getattr(import_module(package), name[:-6])
+    print(f'{dataset_class}')
+    # 根据配置文件中指定的config类路径构建相应的config对象
+    dataset_cfg = instantiate(cfg.data.dataset)
+    dataloader_cfg = instantiate(cfg.data.dataloader)
+    # train_pipeline = build_pipeline(cfg)
+
+    # dataset = dataset_class(dataset_cfg, dataloader_cfg, train_pipeline)
+    dataset = dataset_class(dataset_cfg, dataloader_cfg)
+    dataset.setup()
+    dataset.summary()
+    return dataset
+
+def build_model(cfg: DictConfig):
+    package, name = cfg.model._target_.rsplit('.', maxsplit=1)
+    model_class = getattr(import_module(package), name[:-6])
+    print(f'{model_class}')
+    model_cfg = instantiate(cfg.model)
+    model = model_class.build(
+        model_cfg, cfg.checkpoint, offset=cfg.spk_offset
+    )
+    return model
+
+def build_optimizer(
+    cfg: DictConfig, 
+    model: nn.Module
+):
+    if hasattr(model, 'build_optimizer'):
+        return model.build_optimizer(cfg)
+    else:
+        # if hasattr(model, 'teacher') and hasattr(model, 'student'):
+        #     parameters = dino_get_params_groups(model.student)
+        #     optimizer = instantiate(cfg.optim.algo, params=parameters)
+        #     print('model with ema module only optimize student module')
+        # else:
+        optimizer = instantiate(cfg.optim.algo, params=model.parameters())
+        scheduler = {
+                "scheduler": instantiate(cfg.optim.schedule.scheduler, optimizer=optimizer),
+                "monitor": cfg.optim.schedule.monitor,
+                "interval": cfg.optim.schedule.interval,
+                "frequency": cfg.optim.schedule.frequency,
+                "name": cfg.optim.schedule.name,
+            }
+            # remove None values from dict
+        scheduler = {k: v for k, v in scheduler.items() if v is not None}
+        if cfg.load_optim and cfg.checkpoint is not None:
+            ckpt = torch.load(cfg.checkpoint, map_location='cpu')
+            k1 = optimizer.load_state_dict(ckpt['optimizer_states'][0])
+            k2 = scheduler['scheduler'].load_state_dict(ckpt['lr_schedulers'][0])
+            print(f'load optimizer checkpoint: {k1}')
+            print(f'load scheduler checkpoint: {k2}')
+
+        return optimizer, scheduler
+
+def build_callback(cfg: DictConfig):
+    cbs = []
+    for key in cfg.callback:
+        cbs.append(instantiate(cfg.callback[key]))
+    return cbs
+
+def build_task(cfg: DictConfig) -> BaseTask:
+
+    model = build_model(cfg)
+    optimizer, scheduler = build_optimizer(cfg, model)
+    if cfg.task == 'classification':
+        task = ClassificationTask(cfg, model, optimizer, scheduler)
+    elif cfg.task == 'Rebuild':
+        task = RebuildTask(cfg, model, optimizer, scheduler)
+    elif cfg.task == 'LineSpecDetec':
+        task = LineSpecDetecTask(cfg, model, optimizer, scheduler)
+    elif cfg.task =='ssl_line_detection':
+        task = SslSpTask(cfg, model, optimizer, scheduler)
+    else:
+        raise ValueError(f'invalid task: {cfg.task}')
+    return task
+
+def build_trainer(cfg:DictConfig) -> Trainer:
+    callbacks = build_callback(cfg)
+    if cfg.strategy == 'dp':
+        # strategy = DataParallelStrategy()
+        print('edited by huangxian')
+    else:
+        strategy = DDPStrategy(find_unused_parameters=cfg.find_unused_parameters)
+    
+    trainer: Trainer = instantiate(
+        cfg.trainer,
+        strategy=strategy,
+        callbacks=callbacks)
+    # trainer: Trainer = instantiate(cfg.trainer, callbacks=callbacks)
+    return trainer

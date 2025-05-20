@@ -1,0 +1,43 @@
+train_pipeline:
+  - augmenter
+
+augmenter:
+  _target_: src.data.preprocess.augment.Augmenter
+  weights: [0.3, 0.3, 0.3, 0.6]
+  aug_type: serial
+
+# define all the augmentations to add to the `augmenter`
+augmentations:
+  - augment_change_vol
+  - augment_fade
+  - augment_add_white_noise
+  - augment_random_kaldi
+
+# randomly adds uniform noise to the audio
+augment_change_vol: 
+  _target_: src.data.preprocess.augment.AugmentChangeVolume
+  name: change_vol
+  vol_range: [0.5, 1.5]
+
+augment_fade:
+  _target_: src.data.preprocess.augment.AugmentFade
+  name: fade
+  prop_range: [0.4, 0.6]
+
+augment_add_white_noise:
+  _target_: src.data.preprocess.augment.AugmentAddNoise
+  name: add_white_noise
+  snr_low: 5
+  snr_high: 10
+  normalize: False
+
+augment_random_kaldi:
+  _target_: src.data.preprocess.augment.AugmentRandomKaldi
+  name: random_kaldi
+  noise_csv: ${oc.env:PWD}/data/musan_noise/noise.csv 
+  music_csv: ${oc.env:PWD}/data/musan_music/music.csv
+  speech_csv: ${oc.env:PWD}/data/musan_speech/speech.csv 
+  rirs_csv: ${oc.env:PWD}/data/rirs_noises/rirs.csv
+  noise_snr: [5, 10]
+  music_snr: [5, 10]
+  speech_snr: [5, 15]

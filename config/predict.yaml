@@ -1,0 +1,34 @@
+defaults:
+  - _self_
+  - data/dataloader: default
+  - data/dataset: dummy
+  - data/pipeline: default
+  
+  - model: ecapa_tdnn_circle
+  - optim/algo: sgd
+  - optim/schedule: constant
+
+  - callback: default
+  - trainer: trainer
+
+project_name: extract
+# <dataset>_<featur>_<model>_<loss>
+experiment_name: test
+mod: default
+stage: eval
+task: classification
+
+data_folder: null
+testlist: null
+prediction: null
+checkpoint: null
+wavdur: 4
+gpu_num: 1
+gpu_id: 0
+spk_offset: -1
+
+tag: ${now:%Y-%m-%d_%H-%M-%S}
+
+hydra:
+  run:
+    dir: ${oc.env:PWD}/log/${project_name}/${experiment_name}/${mod}/${stage}

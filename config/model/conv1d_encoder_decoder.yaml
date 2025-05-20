@@ -1,0 +1,23 @@
+_target_: src.model.conv1d_encoder_decoder.Conv1dEncoderDecoderModelConfig
+
+spec_pre_emphasis: True
+spec_sample_rate: 2000
+spec_frame_length: 1000 # ms
+spec_frame_shift: 1000 # ms
+spec_n_fft: 2000
+spec_norm: False
+spec_low_cut: 0
+spec_high_cut: 300
+
+Conv1D_input_channels: 1
+Conv1D_initial_conv_out_channels: 16
+Conv1D_res_block_encoder_channels: [16, 32]
+Conv1D_res_block_decoder_channels: [16, 16]
+Conv1D_sequence_length: 10
+Conv1D_use_attention_encoder_stages: [False, False]
+Conv1D_num_attention_heads: 4
+
+freq_num: 300
+frame_num: 150
+subspace_num: ${model.Conv1D_sequence_length}
+flip: True

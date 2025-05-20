@@ -1,0 +1,25 @@
+pro: voxsrc2022
+exp: vox2devx3_res2net_circle
+mod: default_ft
+work_dir: ${oc.env:PWD}/log/${pro}/${exp}/${mod}/eval
+verbose: False
+args:
+  ftrain_scp: null
+  fdev_scp: null
+  feval_scp: null
+  fscore_dev: ${work_dir}/voxsrc22_dev_t12_score_final
+  fscore_eval: ${work_dir}/voxsrc22_eval_t12_score_final
+  ftrials_dev: ${oc.env:PWD}/data/voxeval/trials_voxsrc22_dev_t12
+  ftrials_eval: ${oc.env:PWD}/data/voxeval/trials_voxsrc22_eval_t12
+  fspk2idx_dev: ${work_dir}/voxsrc22_dev_t12_spk2idx.pt
+  fspk2idx_eval: ${work_dir}/voxsrc22_eval_t12_spk2idx.pt
+  fsim_mat_dev: ${work_dir}/voxsrc22_dev_t12_sim_mat.pt
+  fsim_mat_eval: ${work_dir}/voxsrc22_eval_t12_sim_mat.pt
+  topk: 500
+  topk_type: 2
+  norm_type: asnorm_novar
+  futt2dur_dev: ${oc.env:PWD}/data/voxeval/wav2dur_voxeval
+  futt2dur_eval: ${oc.env:PWD}/data/voxeval/wav2dur_voxsrc22_eval_t12
+  futt2mag_dev: ${work_dir}/voxsrc22_dev_t12_utt2mag.pt
+  futt2mag_eval: ${work_dir}/voxsrc22_eval_t12_utt2mag.pt
+  fqmf_model: ${work_dir}/voxsrc22_dev_t12_qmf_model_top${args.topk}.pt

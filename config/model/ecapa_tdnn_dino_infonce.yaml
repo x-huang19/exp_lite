@@ -1,0 +1,45 @@
+_target_: src.model.ecapa_tdnn_dino_infonce.EcapaTdnnDinoInfoNceModelConfig
+
+mel_add_pre_emphasis: True
+mel_log_input: True
+mel_num_bins: 80
+mel_n_fft: 512
+mel_norm_var: True
+mel_low_cut: 0
+mel_high_cut: 8000
+
+ecapa_feature_dim: ${model.mel_num_bins}
+ecapa_embedding_dim: 192
+ecapa_activation: gelu
+ecapa_channels: [512, 512, 512, 512, 1536]
+ecapa_kernel_sizes: [5, 3, 3, 3, 1]
+ecapa_dilations: [1, 2, 3, 4, 1]
+ecapa_attention_channels: 128
+ecapa_res2net_scale: 8
+ecapa_se_channels: 128
+ecapa_global_context: True
+
+dino_head_in_dim: ${model.ecapa_embedding_dim}
+dino_head_out_dim: 65536
+dino_head_use_bn: True
+dino_head_norm_last_layer: True
+dino_head_nlayers: 3
+dino_head_hidden_dim: 2048
+dino_head_bottleneck_dim: 256
+
+dino_out_dim: ${model.dino_head_out_dim}
+dino_warmup_teacher_temp: 0.04
+dino_teacher_temp: 0.04
+dino_warmup_teacher_temp_steps: 0
+dino_nsteps: ${trainer.max_steps}
+dino_n_crops: ${data.dataset.local_crops}
+dino_student_temp: 0.1
+dino_center_momentum: 0.9
+
+info_nce_batch_size: ${data.dataloader.batch_size}
+info_nce_n_crops: ${sum:${data.dataset.local_crops}, 2}
+info_nce_temp: 0.07
+
+infonce_global_only: False
+momentum_teacher: 0.995
+max_steps: ${trainer.max_steps}

@@ -1,0 +1,18 @@
+_target_: src.model.lstm.LSTMModelConfig
+
+feature_size: 256
+hidden_size: 512
+num_layers: 1
+dropout: 0.0
+bidirectional: False
+
+spec_pre_emphasis: True
+spec_sample_rate: 2000
+spec_frame_length: 1000 # ms
+spec_frame_shift: 1000 # ms
+spec_n_fft: 2000
+spec_norm: False
+spec_low_cut: 0
+spec_high_cut: 256
+
+feat_flip: True

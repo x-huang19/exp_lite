@@ -1,0 +1,70 @@
+_target_: src.model.wavlm_ecapa_aam.WavLMEcapaAamModelConfig
+
+wavlm_checkpoint: ${oc.env:PWD}/pretrained_models/WavLM-Large.pt
+wavlm_target_layer: -1
+wavlm_lr_scale: 1.
+wavlm_wd: ${optim.algo.weight_decay}
+wavlm_extractor_mode: layer_norm 
+wavlm_encoder_layers: 24 
+wavlm_encoder_embed_dim: 1024  
+wavlm_encoder_ffn_embed_dim: 4096  
+wavlm_encoder_attention_heads: 16  
+wavlm_activation_fn: gelu  
+wavlm_layer_norm_first: True  
+wavlm_conv_feature_layers: "[(512,10,5)] + [(512,3,2)] * 4 + [(512,2,2)] * 2"  
+wavlm_conv_bias: False  
+wavlm_feature_grad_mult: 1.0     
+wavlm_normalize: True  
+wavlm_dropout: 0.0
+wavlm_attention_dropout: 0.0
+wavlm_activation_dropout: 0.0    
+wavlm_encoder_layerdrop: 0.0    
+wavlm_dropout_input: 0.0    
+wavlm_dropout_features: 0.0     
+wavlm_mask_length: 10    
+wavlm_mask_prob: 0.0
+wavlm_mask_selection: static   
+wavlm_mask_other: 0   
+wavlm_no_mask_overlap: False   
+wavlm_mask_min_space: 1   
+wavlm_mask_channel_length: 10    
+wavlm_mask_channel_prob: 0.0     
+wavlm_mask_channel_selection: static   
+wavlm_mask_channel_other: 0     
+wavlm_no_mask_channel_overlap: False     
+wavlm_mask_channel_min_space: 1  
+wavlm_conv_pos: 128    
+wavlm_conv_pos_groups: 16   
+wavlm_relative_position_embedding: True
+wavlm_num_buckets: 320 
+wavlm_max_distance: 800 
+wavlm_gru_rel_pos: True   
+
+ecapa_version: 1
+ecapa_feature_dim: ${model.wavlm_encoder_embed_dim}
+ecapa_embedding_dim: 192
+ecapa_activation: gelu
+ecapa_channels: [512, 512, 512, 512, 1536]
+ecapa_kernel_sizes: [5, 3, 3, 3, 1]
+ecapa_dilations: [1, 2, 3, 4, 1]
+ecapa_groups: [1, 1, 1, 1, 1]
+ecapa_attention_channels: 128
+ecapa_res2net_scale: 8
+ecapa_se_channels: 128
+ecapa_global_context: True
+ecapa_fix_mfa: True
+
+aam_embedding_dim: ${model.ecapa_embedding_dim}
+aam_classes_num: ${data.dataset.speaker_num}
+aam_margin: 0.2
+aam_scale: 32
+aam_subcenter_k: 1
+aam_intertop_k: 1
+aam_intertop_margin: 0.1
+
+freeze_pretrain: False 
+freeze_pretrain_steps: -1
+freeze_encoder: False
+freeze_encoder_steps: -1
+freeze_aam: False
+freeze_aam_steps: -1

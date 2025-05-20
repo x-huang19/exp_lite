@@ -1,0 +1,33 @@
+_target_: src.model.ecapa2_circle.Ecapa2CircleModelConfig
+
+spec_pre_emphasis: True
+spec_sample_rate: 16000
+spec_frame_length: 25 # ms
+spec_frame_shift: 10 # ms
+spec_n_fft: 510
+
+ecapa2_input_channel: 1
+ecapa2_feature_dim: 256
+ecapa2_local_channel_num: [1, 128, 128, 128, 256, 256]
+ecapa2_local_layer_num: [3, 4, 4, 4, 5]
+ecapa2_local_blocks: LocalFeatureExtractor
+ecapa2_global_hidden_channel: 1024
+ecapa2_global_out_channel: 1024
+ecapa2_global_layer_num: 2
+ecapa2_global_blocks: GlobalFeatureExtractor
+ecapa2_drop_path: 0.0
+ecapa2_pooling: ASP
+ecapa2_embedding_dim: 192
+ecapa2_dropout: 0.3
+ecapa2_out_bn: True
+
+circle_embedding_dim: ${model.ecapa2_embedding_dim}
+circle_classes_num: ${data.dataset.speaker_num}
+circle_margin: 0.35
+circle_scale: 60
+circle_subcenter_k: 1
+circle_intertop_k: 1
+circle_intertop_margin: 0.1
+
+freeze_encoder: False 
+freeze_encoder_steps: 0
