@@ -15,8 +15,6 @@ class Conv1dEncoderDecoderModuleConfig:
     Conv1D_use_attention_encoder_stages: Tuple[bool, ...] = (True, False)
     Conv1D_num_attention_heads: int = 4
     
-
-
 class SelfAttention1D(nn.Module):
     """
     1D 自注意力机制模块 (Multi-Head Attention)。
@@ -149,7 +147,6 @@ class Conv1dEncoderDecoderModule(nn.Module):
         # --- 编码器 ---
         self.encoder_blocks = nn.ModuleList()
         
-        # 第一个编码器残差块 (通常不降采样)
         attn_class_stage1 = SelfAttention1D if cfg.Conv1D_use_attention_encoder_stages[0] else None
         self.encoder_blocks.append(
             ResidualBlock1D(
@@ -240,7 +237,10 @@ class Conv1dEncoderDecoderModule(nn.Module):
         # 3. 编码器残差块
         # 跳跃连接信息可以存储起来用于解码器 (类似U-Net)，但这里简化为串行
         encoded = self.encoder_blocks[0](encoded)
+        print(f'Encoded shape after first encoder block: {encoded.shape}')
         encoded = self.encoder_blocks[1](encoded) # 经过降采样
+        print(f'Encoded shape after second encoder block: {encoded.shape}')
+
 
         # 4. 解码器
         decoded = self.decoder_blocks[0](encoded) # ConvTranspose1d + BN + ReLU

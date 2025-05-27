@@ -30,12 +30,14 @@ class LineSpecDetecTask(BaseTask):
         self.set_trials(hyperparameter_config.trials)
         self.threshold = hyperparameter_config.threshold
         self.sample_rate = hyperparameter_config.sample_rate
+        self.label_exist = hyperparameter_config.label_exist
 
         # used to keep track of training/val accuracy
         self.metric_train_acc = torchmetrics.Accuracy()
         self.metric_train_loss = torchmetrics.MeanMetric()
         self.metric_val_acc = torchmetrics.Accuracy()
         self.metric_val_loss = torchmetrics.MeanMetric()
+         
         self.my_epoch = 0
         # self.confusion = torchmetrics.ConfusionMatrix(num_classes=2)
         # self.metric_train_LLA = LineLocationMetric()
@@ -54,11 +56,12 @@ class LineSpecDetecTask(BaseTask):
         optimized_idx: Optional[int] = None,
     ):
         audio_input, label = self.prepare(batch)
-        prediction, loss, label = self.model(audio_input, label)
-        binary_map = (prediction > self.threshold).float() # 转为二值图
+        if self.label_exist:
+            loss = self.model(audio_input, label)
+        else:
+            loss = self.model(audio_input)
         
         self._log_train_loss(loss.item(), batch_idx)
-        self._log_train_acc(binary_map, label.long(), batch_idx)
         self.log('global_step', float(self.global_step))
         
         return {"loss": loss}
@@ -70,11 +73,9 @@ class LineSpecDetecTask(BaseTask):
     ):  
         audio_input, label = self.prepare(batch)
         with torch.cuda.amp.autocast(False) and torch.no_grad():
-            prediction, loss, label = self.model(audio_input, label)
+            loss = self.model(audio_input)
 
-        binary_map = (prediction> self.threshold).float()
         self.metric_val_loss(loss.item())
-        self.metric_val_acc(binary_map, label.long())
 
     def validation_epoch_end(self, outputs):
 

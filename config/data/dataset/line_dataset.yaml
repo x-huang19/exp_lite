@@ -12,5 +12,5 @@ ground_truths:
 ground_truths_val: 
   - /home/data/exp_lite/data/specline/snr_-22dB_val.txt
 
-has_valid: true
+has_valid: false
 sample_rate: 16000

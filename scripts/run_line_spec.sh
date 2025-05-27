@@ -26,7 +26,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=0"
     else
-        pro='Freq_Block'
+        pro='Freq_Block_0521'
         config_debug=""
     fi
     exp=$model
@@ -36,27 +36,29 @@ function run() {
     if [ $data == 'line_dataset' ]; then
         config_data_common="$config_data_common"
 
-        config_data1="data/dataset=ssl_line_dataset
+        config_data2="data/dataset=ssl_line_dataset
                      $config_data_common
                      data.dataset.sample_rate=5000
                      data.dataloader.batch_size=32
                      sample_rate=5000"
-        # 仿真预训练
-        config_data2="data/dataset=line_dataset
+
+        config_data1="data/dataset=line_dataset
                      $config_data_common
                      data.dataset.sample_rate=5000
                      data.dataset.has_valid=False
                      data.dataset.name=[ssl_simulate_line]
                      data.dataset.ground_truths=[/workplace/exp_lite/data/ssl_line_spec/ssl_simulate_line_v2.txt]
                      sample_rate=5000
-                     data.dataloader.batch_size=64"
+                     data.dataloader.batch_size=32"
     else
         echo invalid dataset: $data
         exit 1
     fi
     
     if [ $model == 'Conv1DEncoderDecoder' ]; then
-        config_model="model=conv1d_encoder_decoder"
+        config_model="model=conv1d_encoder_decoder
+                      model.frame_num=64
+                      model.freq_num=256"
     else
         echo invalid model: $model
         exit 1
@@ -85,20 +87,22 @@ function run() {
     work_dir=$PWD/log/$pro/$exp/$mod
     path=$work_dir/train/lightning_logs
     
-    config_stage1="$config_base $config_data1 $config_model1 $config_optim1 $config_train_common
+    config_stage1="$config_base $config_data1 $config_model $config_optim1 $config_train_common
                     resume=False
                     trainer.max_epochs=2
-                    callback.checkpoint.every_n_train_steps=25
-                    callback.checkpoint.save_last=True" # simulate self trianing
-    config_stage2="$config_base $config_data2 $config_model2 $config_optim1 $config_train_common
+                    callback.checkpoint.every_n_train_steps=1
+                    callback.checkpoint.save_last=True
+                    label_exist=True" # simulate self trianing
+    config_stage2="$config_base $config_data2 $config_model $config_optim1 $config_train_common
                     resume=False checkpoint=$path/version_0/checkpoints/last.ckpt
-                    trainer.max_steps=$((one_cycle*cycle_num))"
+                    trainer.max_steps=$((one_cycle*cycle_num))
+                    label_exist=False"
 
-    export CUDA_VISIBLE_DEVICES=3
+    export CUDA_VISIBLE_DEVICES=0,1
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
-#        python train.py $config_stage2 $config_debug
+        python train.py $config_stage2 $config_debug
     fi
 }
-# bash ./scripts/run_lstm_lpd.sh train 1 line_dataset LSTMLineSpecDetec constant
+# bash ./scripts/run_line_spec.sh train 1 line_dataset Conv1DEncoderDecoder cycv1
 run $option $gpu_num $data $model $lrconfig

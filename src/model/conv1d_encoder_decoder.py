@@ -150,6 +150,7 @@ class Conv1dEncoderDecoderModel(LightningModule):
         self.feature = SpecModule(cfg)
         self.encoder = Conv1dEncoderDecoderModule(cfg)
         self.loss_fn = nn.BCEWithLogitsLoss()
+        self.loss_fn2 = nn.CosineEmbeddingLoss()
         self.freq_num = cfg.freq_num
         self.frame_num = cfg.frame_num
         self.subspace_num = cfg.subspace_num
@@ -172,22 +173,24 @@ class Conv1dEncoderDecoderModel(LightningModule):
         x = x[:, 0:self.freq_num, frame_start:frame_start + self.frame_num]
         x = x.transpose(1,2) # B T F 每一列是频率
 
-        if label != None:
-            label = label.squeeze(dim=1)
+        if label is not None:
+            label = label.squeeze(1)
             label = label[:, frame_start:frame_start + self.frame_num, :]
             # 随机进行水平或垂直翻转
         if self.flip:
             if torch.rand(1) < self.p_flip:
                 x = torch.flip(x, dims=[2])  # 水平翻转图像
-                if label != None:
+                if label is not None:
                     label = torch.flip(label, dims=[2])  # 水平翻转标签
             if torch.rand(1) < self.p_flip:
                 x = torch.flip(x, dims=[1])  # 垂直翻转图像
-                if label != None:   
+                if label is not None:   
                     label = torch.flip(label, dims=[1])  # 垂直翻转标签
 
+        x_feat = x.clone()
+
         x_unfold = x.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
-        x_unfold = x.reshape(-1, 1, self.subspace_num)
+        x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
 
         x_norm = x_unfold.clone()
         min_vals = torch.min(x_norm, dim=2, keepdim=True).values
@@ -196,8 +199,8 @@ class Conv1dEncoderDecoderModel(LightningModule):
 
         if label is not None:
             label_unfold = label.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
-            label_unfold = label.reshape(-1, 1, self.subspace_num)
-            return x_norm, label_unfold
+            label_unfold = label_unfold.reshape(-1, 1, self.subspace_num)
+            return x_feat, x_norm, label_unfold
         else:
             # 如果没有提供标签，则根据能量分布生成伪标签
             x_left = torch.roll(x_norm, shifts=1, dims=2)
@@ -214,10 +217,35 @@ class Conv1dEncoderDecoderModel(LightningModule):
             # 合并两个条件：局部峰值且大于均值
             peak_mask = peak_mask_local & mean_mask # shape B 1 L
             label_unfold = x_norm * peak_mask.to(x_norm.device)
-            return x_norm, label_unfold
+            return x_feat, x_norm, label_unfold
 
         # Strategy1 one-hot hard label
         # Strategy2 one-hot with weights soft label
+
+    def reconstructed(self, x, batch_size, frame_num = 64, freq_num = 300, subspace_num = 10, step = 5):
+
+        num_subspace = (freq_num - subspace_num) // step + 1
+        x = x.reshape((batch_size, frame_num, num_subspace, subspace_num))
+        fold_pred = torch.zeros((batch_size, frame_num, freq_num), device = x.device)
+        count = torch.zeros((batch_size, frame_num, freq_num), device = x.device)
+
+        for i in range(num_subspace):
+            start_idx = i * step
+            end_idx = start_idx + subspace_num
+            if end_idx > freq_num:
+                end_idx = freq_num
+                start_idx = freq_num - subspace_num
+            fold_pred[:,:,start_idx:end_idx] += x[:,:,i,:subspace_num]
+            count[:,:,start_idx:end_idx] += 1
+
+        fold_pred = fold_pred / (count + 1e-9)
+        return fold_pred
+
+    def embedding_loss(self, x: Tensor):
+
+
+        print(x.shape)
+
 
     def forward(self, x: Tensor, label: Tensor = None):
 
@@ -226,15 +254,22 @@ class Conv1dEncoderDecoderModel(LightningModule):
             x, label = self.preprocess(x, label)
 
         pred = self.encoder(x.unsqueeze_(1))
+        pred = pred.squeeze_(1)
         loss = self.loss_fn(pred, label)
         return loss
 
-    def inference(self, x: Tensor):
+    def inference(self, x: Tensor, label: Tensor = None):
+
+        batch_size = x.shape[0]
+
         with torch.cuda.amp.autocast(False):
             x = self.feature(x)
-            x, _ = self.preprocess(x)
+            x_feat, x, label = self.preprocess(x, label)
+
         pred = self.encoder(x.unsqueeze_(1))
-        return pred
+        pred_fold = self.reconstructed(pred, batch_size, self.frame_num, self.freq_num, self.subspace_num, self.subspace_num // 2)
+        label_fold = self.reconstructed(label, batch_size, self.frame_num, self.freq_num, self.subspace_num, self.subspace_num // 2)
+        return x_feat, pred_fold, label_fold
     
     @staticmethod
     def build(
