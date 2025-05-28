@@ -241,10 +241,10 @@ class Conv1dEncoderDecoderModel(LightningModule):
         fold_pred = fold_pred / (count + 1e-9)
         return fold_pred
 
-    def embedding_loss(self, x: Tensor):
+    # def embedding_loss(self, x: Tensor):
+    #     # input shape [B*T*N, out_channel, out_dim]
 
-
-        print(x.shape)
+    #     print(x.shape)
 
 
     def forward(self, x: Tensor, label: Tensor = None):
@@ -257,6 +257,7 @@ class Conv1dEncoderDecoderModel(LightningModule):
         pred = pred.squeeze_(1)
         loss = self.loss_fn(pred, label)
         return loss
+
 
     def inference(self, x: Tensor, label: Tensor = None):
 

@@ -144,7 +144,7 @@ class Conv1dEncoderDecoderModule(nn.Module):
         )
         current_channels = cfg.Conv1D_initial_conv_out_channels
 
-        # --- 编码器 ---
+        # --- 编码器 --- inputshape B 1 D -> B 32 D/8
         self.encoder_blocks = nn.ModuleList()
         
         attn_class_stage1 = SelfAttention1D if cfg.Conv1D_use_attention_encoder_stages[0] else None
@@ -152,14 +152,13 @@ class Conv1dEncoderDecoderModule(nn.Module):
             ResidualBlock1D(
                 in_channels=current_channels,
                 out_channels=cfg.Conv1D_res_block_encoder_channels[0],
-                stride=1,
+                stride=2,
                 attention_module_class=attn_class_stage1,
                 num_attention_heads=cfg.Conv1D_num_attention_heads
             )
         )
         current_channels = cfg.Conv1D_res_block_encoder_channels[0]
 
-        # 第二个编码器残差块 (通常降采样)
         attn_class_stage2 = SelfAttention1D if len(cfg.Conv1D_use_attention_encoder_stages) > 1 and cfg.Conv1D_use_attention_encoder_stages[1] else None
         self.encoder_blocks.append(
             ResidualBlock1D(
@@ -171,7 +170,18 @@ class Conv1dEncoderDecoderModule(nn.Module):
             )
         )
         current_channels = cfg.Conv1D_res_block_encoder_channels[1]
-        # 编码后的序列长度大约是 sequence_length / 2
+    
+        attn_class_stage3 = SelfAttention1D if len(cfg.Conv1D_use_attention_encoder_stages) > 1 and cfg.Conv1D_use_attention_encoder_stages[1] else None
+        self.encoder_blocks.append(
+            ResidualBlock1D(
+                in_channels=current_channels,
+                out_channels=cfg.Conv1D_res_block_encoder_channels[2],
+                stride=2, # 降采样
+                attention_module_class=attn_class_stage3,
+                num_attention_heads=cfg.Conv1D_num_attention_heads
+            )
+        )
+        current_channels = cfg.Conv1D_res_block_encoder_channels[2]
 
         # --- 解码器 ---
         self.decoder_blocks = nn.ModuleList()
@@ -218,6 +228,30 @@ class Conv1dEncoderDecoderModule(nn.Module):
         self.final_conv = nn.Conv1d(current_channels, self.internal_input_channels, 
                                     kernel_size=3, stride=1, padding=1)
 
+    def forward_encoder(self, x):
+
+        B, T, N, L = x.shape
+        if L != self.sequence_length:
+            raise ValueError(f"输入张量的最后一个维度应为 {self.sequence_length}, 得到 {L}")
+        
+        # 处理 B*T*N = 0 的情况 (例如，在模型导出或空批次时)
+        if B * T * N == 0:
+            return torch.zeros_like(x) # 返回正确形状的零张量
+
+        # 1. Reshape for Conv1D: (B, T, N, L) -> (B*T*N, internal_input_channels, L)
+        x_reshaped = x.reshape(B * T * N, self.internal_input_channels, L)
+
+        encoded = self.initial_conv(x_reshaped)
+        encoded = self.encoder_blocks[0](encoded)
+        print(f'Encoded shape after encoder1 block: {encoded.shape}')
+        encoded = self.encoder_blocks[1](encoded) # 经过降采样
+        print(f'Encoded shape after encoder2 block: {encoded.shape}')
+        encoded = self.encoder_blocks[2](encoded) # 经过降采样
+        print(f'Encoded shape after encoder3 block: {encoded.shape}')        
+        encoded = encoded.reshape(B, T, -1)
+        print(f'Encoded shape after reshaping: {encoded.shape}')
+        return x
+
     def forward(self, x):
 
         B, T, N, L = x.shape
@@ -237,11 +271,13 @@ class Conv1dEncoderDecoderModule(nn.Module):
         # 3. 编码器残差块
         # 跳跃连接信息可以存储起来用于解码器 (类似U-Net)，但这里简化为串行
         encoded = self.encoder_blocks[0](encoded)
-        print(f'Encoded shape after first encoder block: {encoded.shape}')
+        print(f'Encoded shape after encoder1 block: {encoded.shape}')
         encoded = self.encoder_blocks[1](encoded) # 经过降采样
-        print(f'Encoded shape after second encoder block: {encoded.shape}')
-
-
+        print(f'Encoded shape after encoder2 block: {encoded.shape}')
+        encoded = self.encoder_blocks[2](encoded) # 经过降采样
+        print(f'Encoded shape after encoder3 block: {encoded.shape}')
+        encoded = encoded.reshape(B, T, -1)
+        print(f'Encoded shape after reshaping: {encoded.shape}')
         # 4. 解码器
         decoded = self.decoder_blocks[0](encoded) # ConvTranspose1d + BN + ReLU
         decoded = self.decoder_blocks[1](decoded) # ResidualBlock1D

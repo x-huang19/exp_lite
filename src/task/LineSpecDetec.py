@@ -35,6 +35,7 @@ class LineSpecDetecTask(BaseTask):
         # used to keep track of training/val accuracy
         self.metric_train_acc = torchmetrics.Accuracy()
         self.metric_train_loss = torchmetrics.MeanMetric()
+        self.metric_train_loss_cos = torchmetrics.MeanMetric()
         self.metric_val_acc = torchmetrics.Accuracy()
         self.metric_val_loss = torchmetrics.MeanMetric()
          
@@ -57,11 +58,12 @@ class LineSpecDetecTask(BaseTask):
     ):
         audio_input, label = self.prepare(batch)
         if self.label_exist:
-            loss = self.model(audio_input, label)
+            loss_Consistency, loss = self.model(audio_input, label)
         else:
             loss = self.model(audio_input)
         
         self._log_train_loss(loss.item(), batch_idx)
+        self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
         self.log('global_step', float(self.global_step))
         
         return {"loss": loss}
@@ -117,3 +119,16 @@ class LineSpecDetecTask(BaseTask):
                 prog_bar=True,
             )
             self.metric_train_loss.reset()
+
+    def _log_train_loss_cos(self, loss: torch.Tensor, batch_idx: int):
+
+        self.metric_train_loss_cos(loss)
+        if batch_idx % 10 == 0:
+            self.log(
+                "tra_loss_Consistency",
+                self.metric_train_loss_cos.compute(),
+                on_step=True,
+                on_epoch=False,
+                prog_bar=True,
+            )
+            self.metric_train_loss_cos.reset()

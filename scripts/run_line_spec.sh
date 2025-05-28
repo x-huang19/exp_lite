@@ -56,9 +56,13 @@ function run() {
     fi
     
     if [ $model == 'Conv1DEncoderDecoder' ]; then
-        config_model="model=conv1d_encoder_decoder
+        config_model="model=conv1d_encoder_decoder 
                       model.frame_num=64
                       model.freq_num=256"
+    elif [ $model == 'LineSpecDetec' ]; then
+        config_model="model=LineSpecDetec
+                      model.frame_num=64
+                      model.freq_num=256"        
     else
         echo invalid model: $model
         exit 1
@@ -88,6 +92,7 @@ function run() {
     path=$work_dir/train/lightning_logs
     
     config_stage1="$config_base $config_data1 $config_model $config_optim1 $config_train_common
+                    model.spec_sample_rate=2000
                     resume=False
                     trainer.max_epochs=2
                     callback.checkpoint.every_n_train_steps=1

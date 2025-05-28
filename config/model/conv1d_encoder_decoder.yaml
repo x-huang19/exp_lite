@@ -10,14 +10,14 @@ spec_low_cut: 0
 spec_high_cut: 256
 
 Conv1D_input_channels: 1
-Conv1D_initial_conv_out_channels: 16
-Conv1D_res_block_encoder_channels: [16, 32]
+Conv1D_initial_conv_out_channels: 8
+Conv1D_res_block_encoder_channels: [8, 16, 32]
 Conv1D_res_block_decoder_channels: [16, 16]
-Conv1D_sequence_length: 10
+Conv1D_sequence_length: 16
 Conv1D_use_attention_encoder_stages: [False, False]
 Conv1D_num_attention_heads: 4
 
 freq_num: 256
 frame_num: 32
-subspace_num: 10
+subspace_num: 16
 flip: True
