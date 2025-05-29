@@ -20,7 +20,7 @@ Conv1D_num_attention_heads: 4
 
 # decoder
 Transformer_hidden_dim: 256
-Transformer_num_layers: 4
+Transformer_num_layers: 2
 Transformer_num_heads: 8
 Transformer_ffn_dim: 1024
 Transformer_dropout: 0.1
@@ -35,4 +35,6 @@ flip: True
 batch_size: 32
 Conv1d_output_channel: 32
 Transformer_input_dim: 256
-ConsistencyLoss_weight: 0.1
+ConsistencyLoss_windows_size: 1
+ConsistencyLoss_weight: 0.4
+use_ConsistencyLoss: True

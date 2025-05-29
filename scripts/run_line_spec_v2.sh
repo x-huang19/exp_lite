@@ -21,17 +21,18 @@ function run() {
     if [ $option == 'debug' ]; then
         pro=debug
         config_debug="gpus=1 trainer.max_epochs=1 
-            trainer.limit_train_batches=10
+            trainer.limit_train_batches=5
             trainer.progress_bar_refresh_rate=1
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=0"
     else
-        pro='Freq_Block_0525_conv1dencoder_transformerdecoder'
+        pro='0529_'
         config_debug=""
     fi
     exp=$model
     config_base="project_name=$pro experiment_name=$exp task=LineSpecDetec"
     config_data_common="data.dataloader.num_workers=10"
+    batch_size=32
     # 指定数据位置的配置文件
     if [ $data == 'line_dataset' ]; then
         config_data_common="$config_data_common"
@@ -43,12 +44,12 @@ function run() {
                      data.dataset.name=[ssl_simulate_line]
                      data.dataset.ground_truths=[/workplace/exp_lite/data/ssl_line_spec/ssl_simulate_line_v2.txt]
                      sample_rate=5000
-                     data.dataloader.batch_size=32"
+                     data.dataloader.batch_size=$batch_size"
 
         config_data2="data/dataset=ssl_line_dataset
                      $config_data_common
                      data.dataset.sample_rate=5000
-                     data.dataloader.batch_size=32
+                     data.dataloader.batch_size=$batch_size
                      sample_rate=5000"
 
     else
@@ -62,16 +63,16 @@ function run() {
                       model.freq_num=256"
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec 
-                      model.frame_num=64
-                      model.freq_num=256"        
+                      model.frame_num=64 model.freq_num=256
+                      model.batch_size=$batch_size model.use_ConsistencyLoss=False"        
     else
         echo invalid model: $model
         exit 1
     fi
-    one_epoch=70
+    one_epoch=100
     if [ $lrconfig == 'cycv1' ]; then
         half_cycle=$((one_epoch*2))
-        cycle_num=2
+        cycle_num=10
         config_optim1="optim/algo=adamw optim.algo.weight_decay=1e-4 optim/schedule=cyclic
             optim.schedule.scheduler.step_size_up=$half_cycle
             optim.schedule.scheduler.step_size_down=$half_cycle"
@@ -85,7 +86,6 @@ function run() {
     config_train_common="
         callback.checkpoint.every_n_train_steps=$((one_cycle))
         callback.checkpoint.save_top_k=5
-        trainer.val_check_interval=1.0 trainer.limit_val_batches=1.0
         trainer.detect_anomaly=false trainer.sync_batchnorm=false
         trainer.progress_bar_refresh_rate=10
         mod=$mod gpus=$gpu_num trainer.precision=16 git_commit=$commit"
@@ -93,8 +93,9 @@ function run() {
     path=$work_dir/train/lightning_logs
     
     config_stage1="$config_base $config_data1 $config_model $config_optim1 $config_train_common
+                    mix_train=False
+                    trainer.max_steps=null
                     resume=False
-                    trainer.max_steps=$((one_cycle*cycle_num))
                     model.spec_sample_rate=5000
                     model.spec_n_fft=5000
                     callback.checkpoint.every_n_train_steps=$one_epoch
@@ -108,7 +109,7 @@ function run() {
                     trainer.max_steps=$((one_cycle*cycle_num))
                     label_exist=False"
 
-    export CUDA_VISIBLE_DEVICES=0,1
+    export CUDA_VISIBLE_DEVICES=0
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug

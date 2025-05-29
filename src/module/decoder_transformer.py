@@ -114,9 +114,6 @@ class TransformerDecoderModule(nn.Module):
             ) for _ in range(cfg.Transformer_num_layers)
         ])
         
-        # 输出投影层
-        self.output_projection = nn.Linear(cfg.Transformer_hidden_dim, cfg.Transformer_hidden_dim)
-        
         # 初始化参数
         self._init_parameters()
     
@@ -154,7 +151,4 @@ class TransformerDecoderModule(nn.Module):
         for layer in self.decoder_layers:
             x = layer(x, src_mask=causal_mask)
         
-        # 输出投影
-        output = self.output_projection(x)
-    
-        return output
+        return x

@@ -144,26 +144,24 @@ class TemporalConsistencyLoss(nn.Module):
         self.weight = weight
 
     def forward(self, features):
+        
         # features: [B, T, D]
         batch_size, seq_len, feature_dim = features.size()
-        
-        # 防止窗口超出序列长度
         effective_window = int(min(self.window_size, seq_len - 1))
         if effective_window <= 0:
             return torch.tensor(0.0, device=features.device)
         
-        # Normalize the features along feature dimension
         normalized_features = F.normalize(features, p=2, dim=-1)  # [B, T, D]
         
-        # Prepare a matrix to store all differences
         differences = torch.zeros(batch_size, seq_len - effective_window, effective_window, device=features.device)
-        
-        # Compute cosine similarities for all frames in the window using matrix multiplication
+        val_len = seq_len - effective_window
+
         for i in range(effective_window):
-            current_frame = normalized_features[:, (i + effective_window):seq_len, :]  # [B, T-i-W, D]
-            previous_frames = normalized_features[:, i:(seq_len-effective_window+i), :]  # [B, T-i-W, D]
-            
-            # Compute cosine similarity [B, T-i-W]
+
+            offset = i + 1
+            # 偏移i帧后与原来的作内积
+            current_frame = normalized_features[:, offset:val_len + offset, :]  # [B, T-i-W, D]
+            previous_frames = normalized_features[:, :val_len, :]  # [B, T-i-W, D]
             similarities = torch.sum(current_frame * previous_frames, dim=-1)  # [B, T-i-W]
             
             # Differences from similarity
@@ -171,12 +169,10 @@ class TemporalConsistencyLoss(nn.Module):
         
         # Weight by the frame distance and sum over all previous frames for each current frame
         weights = torch.arange(effective_window, 0, -1, device=features.device) / effective_window  # [W]
-        
+
         weighted_differences = differences * weights.unsqueeze(0).unsqueeze(0)  # Broadcast to [B, T-i-W, W]
-        
         # Mean over the batch and sequence length
         loss = weighted_differences.mean()
-        
         return self.weight * loss
 
 @dataclass
@@ -192,7 +188,9 @@ class LineSpecDetecModelConfig(
     Conv1d_output_channel: int = 32
     Transformer_input_dim: int = 256
 
+    ConsistencyLoss_windows_size: int = 1
     ConsistencyLoss_weight: float = 0.1
+    use_ConsistencyLoss: bool = False
     flip: bool = True
 
     pass
@@ -207,8 +205,9 @@ class LineSpecDetecModel(LightningModule):
         self.encoder = Conv1dEncoderModule(cfg)
         self.decoder = TransformerDecoderModule(cfg)
         self.BCELoss = nn.BCEWithLogitsLoss()
-        self.ConsistencyLoss = TemporalConsistencyLoss(cfg.ConsistencyLoss_weight)
+        self.ConsistencyLoss = TemporalConsistencyLoss(cfg.ConsistencyLoss_windows_size, cfg.ConsistencyLoss_weight)
         self.pool1d = nn.AdaptiveAvgPool1d(1)
+        self.use_ConsistencyLoss = cfg.use_ConsistencyLoss
 
         self.freq_num = cfg.freq_num
         self.batch_size = cfg.batch_size
@@ -216,6 +215,7 @@ class LineSpecDetecModel(LightningModule):
         self.subspace_num = cfg.subspace_num
         num = (self.freq_num - self.subspace_num) // (self.subspace_num // 2) + 1
         self.proj = nn.Linear(cfg.Conv1d_output_channel * num, cfg.Transformer_input_dim)
+        self.output_proj = nn.Linear(cfg.Transformer_input_dim, cfg.freq_num)
 
         self.flip = cfg.flip
         self.p_flip = 0.5
@@ -297,7 +297,7 @@ class LineSpecDetecModel(LightningModule):
         """
         x, _ = extract_compensated_spectrum(x) # 背景均衡
 
-        frame_start = torch.randint(0, 6, (1,), device=x.device).item()
+        frame_start = torch.randint(0, 150, (1,), device=x.device).item()
         x = x[:, 0:self.freq_num, frame_start:frame_start + self.frame_num]
         x = x.transpose(1,2) # B T F 每一列是频率
         label = label.squeeze(1)
@@ -336,10 +336,15 @@ class LineSpecDetecModel(LightningModule):
         encoded = self.proj(encoded)
 
         loss_Consistency = self.ConsistencyLoss(encoded)
+        
         pred = self.decoder(encoded)
+        pred = self.output_proj(pred)
 
-        loss = self.BCELoss(pred, label) + loss_Consistency
-
+        if self.use_ConsistencyLoss:
+            loss = self.BCELoss(pred, label) + loss_Consistency
+        else:
+            loss = self.BCELoss(pred, label)
+            
         return loss_Consistency, loss
 
     def debug(self, x: Tensor, label = None):
@@ -367,7 +372,7 @@ class LineSpecDetecModel(LightningModule):
         encoded = self.proj(encoded)
 
         pred = self.decoder(encoded)
-        
+
         return x_feat, pred, label
     
     @staticmethod

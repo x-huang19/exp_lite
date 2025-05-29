@@ -35,7 +35,25 @@ logdir: null
 version: version_0
 tag: ${now:%Y-%m-%d_%H-%M-%S}
 label_exist: True
+mix_train: True
 
+datasets:
+  - name: ["-20dB"]
+    ground_truths: ["/workplace/exp_lite/data/ssl_line_spec/simulate_line_snr-20.txt"]
+    max_epochs: 25
+  - name: ["-24dB"]
+    ground_truths: ["/home/data/exp_lite/data/ssl_line_spec/simulate_line_snr-24.txt"]
+    max_epochs: 25
+  - name: ["-26dB"]
+    ground_truths: ["/home/data/exp_lite/data/ssl_line_spec/simulate_line_snr-26.txt"]
+    max_epochs: 25
+  - name: ["-28dB"]
+    ground_truths: ["/workplace/exp_lite/data/ssl_line_spec/simulate_line_snr-28.txt"]
+    max_epochs: 25
+  - name: ["mix"]
+    ground_truths: ["/workplace/exp_lite/data/ssl_line_spec/ssl_simulate_line_v2.txt"]
+    max_epochs: 50
+    
 hydra:
   run:
     dir: ${oc.env:PWD}/log/${project_name}/${experiment_name}/${mod}/${stage}

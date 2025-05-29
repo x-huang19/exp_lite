@@ -6,9 +6,9 @@ checkpoint:
   _target_: pytorch_lightning.callbacks.model_checkpoint.ModelCheckpoint
   
   dirpath: null
-  filename: '{global_step}-{train_loss:.3f}'
+  filename: '{global_step}-{tra_loss:.3f}'
   save_on_train_epoch_end: False
-  monitor: train_loss
+  monitor: global_step
   mode: min
   save_top_k: 10
   every_n_train_steps: null

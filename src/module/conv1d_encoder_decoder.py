@@ -271,13 +271,9 @@ class Conv1dEncoderDecoderModule(nn.Module):
         # 3. 编码器残差块
         # 跳跃连接信息可以存储起来用于解码器 (类似U-Net)，但这里简化为串行
         encoded = self.encoder_blocks[0](encoded)
-        print(f'Encoded shape after encoder1 block: {encoded.shape}')
         encoded = self.encoder_blocks[1](encoded) # 经过降采样
-        print(f'Encoded shape after encoder2 block: {encoded.shape}')
         encoded = self.encoder_blocks[2](encoded) # 经过降采样
-        print(f'Encoded shape after encoder3 block: {encoded.shape}')
-        encoded = encoded.reshape(B, T, -1)
-        print(f'Encoded shape after reshaping: {encoded.shape}')
+
         # 4. 解码器
         decoded = self.decoder_blocks[0](encoded) # ConvTranspose1d + BN + ReLU
         decoded = self.decoder_blocks[1](decoded) # ResidualBlock1D
