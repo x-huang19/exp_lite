@@ -26,7 +26,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=0"
     else
-        pro='0529_'
+        pro='0529_mixtrain_wo_cons'
         config_debug=""
     fi
     exp=$model
@@ -72,7 +72,7 @@ function run() {
     one_epoch=100
     if [ $lrconfig == 'cycv1' ]; then
         half_cycle=$((one_epoch*2))
-        cycle_num=10
+        cycle_num=15
         config_optim1="optim/algo=adamw optim.algo.weight_decay=1e-4 optim/schedule=cyclic
             optim.schedule.scheduler.step_size_up=$half_cycle
             optim.schedule.scheduler.step_size_down=$half_cycle"

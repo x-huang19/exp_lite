@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import List, Tuple, Optional
 import torch
+import torch.nn as nn
 import kaldiio
 import soundfile
 from tqdm import tqdm
@@ -47,7 +48,6 @@ class Dataset:
         # 加载wav和label的npy文件
         wav = np.load(wav_path)
         label = np.load(label_path)
-        # 在此处 TODO 数据增强
 
         wav_tensor = torch.tensor(wav, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
@@ -81,6 +81,7 @@ def LLA_metric(pred, label, threshold_pred, lambd):
 
 def predict(cfg: DictConfig):
 
+    # 输入要求是固定长度
     testlist = [Path(cfg.testlist)]
     name = ['test']
     prediction = Path(cfg.prediction)
@@ -94,14 +95,14 @@ def predict(cfg: DictConfig):
     confusion_matrix = ConfusionMatrix(num_classes=2, threshold=threshold).cuda(device=device)
     lla_matrix = MeanMetric().cuda(device=device)
     test_set = Dataset(name, testlist)
-
+    segment_length = cfg.segment_length
     test_dataloader = DataLoader(test_set,
-                batch_size=16,
+                batch_size=cfg.batch_size,
                 shuffle=False,
                 num_workers=2,
                 collate_fn=SLDB.default_collate_fn
                 )
-    
+    test_sigmoid = nn.Sigmoid()
     num_batch = 0
     total_logit = []
     for batch in tqdm(test_dataloader):
@@ -110,20 +111,22 @@ def predict(cfg: DictConfig):
         wav = batch.network_input # B 1 2000*500
         label = batch.ground_truth
         label = label.squeeze(dim=1)
+        print(label.shape)
 
         B = wav.shape[0]
+        total_frame = wav.shape[2] // sample_rate
+        num_segments = total_frame // segment_length
 
-        frame_start = random.randint(0, 240) # 随机取256*256
-        wav = wav[:, :, sample_rate * frame_start:sample_rate * (frame_start + 256)]
-        label = label[:, frame_start:frame_start + 256,:]
-        with torch.no_grad():
-            pred, feat = model.inference(wav.cuda(device=device)) 
-        pred = pred.squeeze(dim=1)
-
-        if logits_save_path:
-            total_logit.append(pred.cpu().numpy())
-
-        feat = feat.transpose(1,2).cpu().numpy()
+        for seg_idx in range(num_segments):
+            frame_start = seg_idx * segment_length
+            if frame_start + segment_length > total_frame:
+                break
+            segment_wav = wav[:, :, sample_rate * frame_start: sample_rate * (frame_start + segment_length)]
+            segment_label = label[:, frame_start:frame_start + segment_length]
+            with torch.no_grad():
+                x_feat, pred, label = model.inference(segment_wav, label)
+            pred = pred.squeeze(dim=1)
+            pred = test_sigmoid(pred)
 
         pred_binary_numpy = (pred > threshold).long().cpu().numpy()  # 转换为二值矩阵
         confusion_matrix.update(pred, label.long().cuda(device=device))
@@ -166,10 +169,6 @@ def predict(cfg: DictConfig):
                     plt.savefig(f'{prediction}/{num_batch}_{b}_combined.png', bbox_inches='tight')
                     plt.close()
 
-    if logits_save_path:
-        total_logit_array = np.concatenate(total_logit, axis=0)
-        np.save(f'{logits_save_path}/logits.npy', total_logit_array)  
-
     lla = lla_matrix.compute()
     c = confusion_matrix.compute()
     print(c)
@@ -180,8 +179,6 @@ def predict(cfg: DictConfig):
     with open(f'{prediction}/confusion.txt', 'w') as f:
         # 将 Tensor 转换为 NumPy 数组
         c_array = c.cpu().numpy()
-        recall_array = recall.cpu().numpy()
-        far_array = far.cpu().numpy()
         # 使用 NumPy 的 savetxt 函数将数组写入文件
         f.write('confusion:\n')
         np.savetxt(f, c_array, fmt='%.4f')  # fmt 控制数值的格式

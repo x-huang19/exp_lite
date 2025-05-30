@@ -1,6 +1,7 @@
 *.png
 log/*
 ./png
+result/*
 # # folder
 # /analysis
 # /data

@@ -16,7 +16,6 @@ def train(cfg: DictConfig):
 # mix dataset pretraining
     else:
 ##### mix simalute training #####
-        trainer = build_trainer(cfg)
         task = build_task(cfg)
         for dataset_config in cfg.datasets:
             print(f"Training with dataset: {dataset_config.name}")
@@ -28,5 +27,5 @@ def train(cfg: DictConfig):
             cfg.trainer.max_epochs = dataset_config.max_epochs
             dataset = build_dataset(cfg)
             # resume: need checkpoint and continue training model
-            
+            trainer = build_trainer(cfg)
             trainer.fit(task, datamodule=dataset)

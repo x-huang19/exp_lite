@@ -13,20 +13,25 @@ function run() {
     model=$1
     echo $model
     exp=$model
+    batch_size=32
     config_base="project_name=$pro experiment_name=$exp task=classification"
     if [ $model == 'FLDNet' ]; then
         config_model="model=FLDNet model.spec_norm=True"
+    elif [ $model == 'LineSpecDetec' ]; then
+        config_model="model=LineSpecDetec
+                      model.frame_num=64 model.freq_num=256
+                      model.batch_size=$batch_size model.use_ConsistencyLoss=False"
     else
         echo invalid model: $model
         exit 1
     fi
-    pro="line_simulate_mixtraining"
-    mod="line_dataset_constant"
+    pro="0529_mixtrain_wo_cons"
+    mod="line_dataset_cycv1"
     path="$PWD/log/$pro/$exp/$mod/train/lightning_logs"
-    filename="snr_-24dB_val"
-    testlist=$PWD/data/specline/$filename.txt
+    filename="ssl_simulate_line"
+    testlist=$PWD/data/ssl_line_spec/$filename.txt
     modelname="last.ckpt"
-    version='version_27'
+    version='version_0'
     prediction=$PWD/result/$version/$filename/$modelname
     logits_save_path=$PWD/spec_line_logtis/$version/$filename/$modelname
 
@@ -38,16 +43,17 @@ function run() {
         echo "文件夹已存在: $prediction"
     fi
 
-    if [ ! -d "$logits_save_path" ]; then
-    # 如果不存在，则创建文件夹
-        mkdir -p "$logits_save_path"
-        echo "文件夹已创建: $logits_save_path"
-    else
-        echo "文件夹已存在: $logits_save_path"
-    fi
+#    if [ ! -d "$logits_save_path" ]; then
+#    # 如果不存在，则创建文件夹
+#        mkdir -p "$logits_save_path"
+#        echo "文件夹已创建: $logits_save_path"
+#    else
+#        echo "文件夹已存在: $logits_save_path"
+#    fi
 
     config_stage1="$config_base $config_data $config_model
-                   checkpoint=$path/lightning_logs/$version/checkpoints/$modelname
+                   batch_size=$batch_size
+                   checkpoint=$path/$version/checkpoints/$modelname
                    testlist=$testlist
                    prediction=$prediction
                    logits_save_path=$logits_save_path

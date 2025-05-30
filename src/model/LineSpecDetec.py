@@ -299,7 +299,7 @@ class LineSpecDetecModel(LightningModule):
 
         frame_start = torch.randint(0, 150, (1,), device=x.device).item()
         x = x[:, 0:self.freq_num, frame_start:frame_start + self.frame_num]
-        x = x.transpose(1,2) # B T F 每一列是频率
+        x = x.transpose(1, 2) # B T F 每一列是频率
         label = label.squeeze(1)
         label = label[:, frame_start:frame_start + self.frame_num, :]
 
@@ -323,6 +323,38 @@ class LineSpecDetecModel(LightningModule):
         x_norm = (x_norm - min_vals) / (max_vals - min_vals + 1e-9)
 
         return x_feat, x_norm, label       
+
+    def preprocess_inference(self, x, label):
+        """
+        x: B F T
+        add OTA filter
+        add data augmetation
+        只对x进行拆分 之后解码器进行还原
+        """
+        x, _ = extract_compensated_spectrum(x) # 背景均衡
+        x = x.transpose(1, 2) # B T F 每一列是频率
+        label = label.squeeze(1)
+
+        # 随机进行水平或垂直翻转
+        if self.flip:
+            if torch.rand(1) < self.p_flip:
+                x = torch.flip(x, dims=[2])  # 水平翻转图像
+                label = torch.flip(label, dims=[2])  # 水平翻转标签
+            if torch.rand(1) < self.p_flip:
+                x = torch.flip(x, dims=[1])  # 垂直翻转图像
+                label = torch.flip(label, dims=[1])  # 垂直翻转标签
+
+        x_feat = x.clone()
+
+        x_unfold = x.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
+        x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
+
+        x_norm = x_unfold.clone()
+        min_vals = torch.min(x_norm, dim=2, keepdim=True).values
+        max_vals = torch.max(x_norm, dim=2, keepdim=True).values
+        x_norm = (x_norm - min_vals) / (max_vals - min_vals + 1e-9)
+
+        return x_feat, x_norm, label
 
     def forward(self, x: Tensor, label: Tensor = None):
 
@@ -372,7 +404,8 @@ class LineSpecDetecModel(LightningModule):
         encoded = self.proj(encoded)
 
         pred = self.decoder(encoded)
-
+        pred = self.output_proj(pred)
+        
         return x_feat, pred, label
     
     @staticmethod

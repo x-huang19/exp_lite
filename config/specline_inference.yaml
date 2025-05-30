@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  - model: FLDNet
+  - model: LineSpecDetec
 
 project_name: extract
 # <dataset>_<featur>_<model>_<loss>
@@ -21,6 +21,8 @@ tag: ${now:%Y-%m-%d_%H-%M-%S}
 sample_rate: 2000
 plot: False
 th: 0.5
+batch_size: 32
+segment_length: 64
 
 hydra:
   run:

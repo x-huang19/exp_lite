@@ -8,7 +8,7 @@ checkpoint:
   dirpath: null
   filename: '{global_step}-{tra_loss:.3f}'
   save_on_train_epoch_end: False
-  monitor: global_step
+  monitor: tra_loss
   mode: min
   save_top_k: 10
   every_n_train_steps: null
