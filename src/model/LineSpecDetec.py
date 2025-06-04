@@ -175,6 +175,158 @@ class TemporalConsistencyLoss(nn.Module):
         loss = weighted_differences.mean()
         return self.weight * loss
 
+class Local_loss(nn.Module):
+    def __init__(self):
+        super(Local_loss, self).__init__()
+
+    def temporal_continuity_loss(self, pred, target, window_size=1):
+        """
+        只比较当前帧中标签为1的点与前几帧中同样位置也标签为1的点之间的预测值差异         每个窗口位置先计算平均损失
+        Args:
+            pred: 预测值，形状为 [B, T, F]
+            target: 目标值，形状为 [B, T, F]
+            window_size: 向前考虑的时间窗口大小
+            epsilon: 数值稳定性的小常数
+
+        Returns:
+            时间维度上的连续性损失
+        """
+        # 确保输入维度正确
+        assert pred.dim() == 3 and target.dim() == 3, "输入应为3维张量 [B, T, F]"
+        assert pred.shape == target.shape, "预测和目标形状必须相同"
+
+        B, T, F = pred.shape
+        device = pred.device
+        if T <= window_size:
+            return torch.tensor(0.0, device=device)
+
+        # 找到目标中值为1的点
+        target_ones = (target == 1).float()  # [B, T, F]
+
+        # 从第window_size个时间帧开始计算，确保有足够的前导帧
+        current_ones = target_ones[:, window_size:, :]  # [B, T-window_size, F]
+        current_pred = pred[:, window_size:, :]  # [B, T-window_size, F]
+
+        # 创建存储所有窗口位置平均损失的列表
+        window_avg_losses = []
+        for w in range(1, window_size + 1):
+
+            previous_ones = target_ones[:, window_size - w:T - w, :]  # [B, T-window_size, F]
+            previous_pred = pred[:, window_size - w:T - w, :]  # [B, T-window_size, F
+
+            both_one_mask = current_ones * previous_ones  # [B, T-window_size, F] 创建掩码，找出当前帧和前w帧都是标签为1的位置
+            valid_count = both_one_mask.sum().item()
+
+            # 如果没有有效点，跳过当前窗口
+            if valid_count == 0:
+                continue
+
+            # 计算当前帧与前w帧预测值的差异平方，仅在两帧都为1的位置
+            diff_squared = (current_pred - previous_pred).pow(2)  # [B, T-window_size, F]
+            masked_diff = diff_squared * both_one_mask  # [B, T-window_size, F]
+
+            # 计算平均损失
+            window_avg_loss = masked_diff.sum() / valid_count
+            window_avg_losses.append(window_avg_loss)
+
+        # 如果没有有效窗口，返回零损失
+        if not window_avg_losses:
+            return torch.tensor(0.0, device=device)
+
+        # 计算所有窗口平均损失的平均值
+        avg_loss = torch.stack(window_avg_losses).mean()
+
+        return avg_loss
+
+    def frequency_edge_loss(self, pred, target, window_size=2, epsilon=1e-8):
+        """
+        Args:
+            pred: 预测值，形状为 [B, T, F]
+            target: 目标值，形状为 [B, T, F]
+            window_size: 上下考虑的频率窗口大小
+            epsilon: 数值稳定性的小常数
+        Returns:
+            频率维度上的边缘损失
+        """
+        B, T, F = pred.shape
+        device = pred.device
+
+        # 如果频率维度太小，则返回零损失
+        if F <= window_size:
+            return torch.tensor(0.0, device=device)
+        ones = (target == 1)
+        zeros = (target == 0)
+        center_indices = torch.nonzero(ones, as_tuple=True)    # 查找标签为1的位置
+        if len(center_indices[0]) == 0:
+            return torch.tensor(0.0, device=device)
+
+        b_idx, t_idx, f_idx = center_indices    # 提取中心点的批次、时间和频率索引
+        center_values = pred[b_idx, t_idx, f_idx]  # [N]
+
+        all_diffs = []
+        all_valid_counts = []
+
+        for offset in range(-window_size, window_size + 1):
+            if offset == 0:
+                continue
+
+            offset_f = f_idx + offset   # 计算偏移后的频率索引
+            valid = (offset_f >= 0) & (offset_f < F)    # 过滤有效的索引（在范围内）
+            if not valid.any():
+                continue
+
+            # 提取有效索引
+            valid_b = b_idx[valid]
+            valid_t = t_idx[valid]
+            valid_f = offset_f[valid]
+            valid_centers = center_values[valid]
+
+            is_zero = zeros[valid_b, valid_t, valid_f]  # 检查偏移量中是否是标签为0
+            if not is_zero.any():
+                continue
+
+            # 最终有效的位置
+            final_b = valid_b[is_zero]  # is_zero里的是valid_b中标签为0的位置，bool索引
+            final_t = valid_t[is_zero]
+            final_f = valid_f[is_zero]
+            final_centers = valid_centers[is_zero]
+
+            offset_preds = pred[final_b, final_t, final_f]
+
+            # 计算损失：我们希望预测值差异大（差异的平方接近1）
+            # 使用1-差异平方，这样差异大时损失小
+            diffs = 1.0 - (offset_preds - final_centers).pow(2)
+
+            # 收集此偏移的损失
+            all_diffs.append(diffs.sum())
+            all_valid_counts.append(len(diffs))
+
+        # 计算总损失
+        if not all_diffs:  # 如果没有有效点
+            return torch.tensor(0.0, device=device)
+
+        total_diff = sum(all_diffs)
+        total_count = sum(all_valid_counts) + epsilon
+
+        return total_diff / total_count
+
+    def forward(self, pred, target, temporal_window=2, freq_window=2, alpha=0.5):
+        """
+        结合时间连续性损失和频率边缘损失
+        Args:
+            pred: 预测值，形状为 [B, T, F]
+            target: 目标值，形状为 [B, T, F]
+            temporal_window: 时间窗口大小
+            freq_window: 频率窗口大小
+            alpha: 平衡两种损失的权重
+        Returns:
+            组合的局部结构损失
+        """
+        cont_loss = self.temporal_continuity_loss(pred, target, temporal_window)
+        edge_loss = self.frequency_edge_loss(pred, target, freq_window)
+        total_loss = cont_loss + edge_loss
+        return total_loss
+
 @dataclass
 class LineSpecDetecModelConfig(
     SpecModuleConfig,
@@ -190,7 +342,10 @@ class LineSpecDetecModelConfig(
 
     ConsistencyLoss_windows_size: int = 1
     ConsistencyLoss_weight: float = 0.1
+    local_loss_weight: float = 0.5
     use_ConsistencyLoss: bool = False
+    use_local_loss: bool = False
+    use_random_length: bool = True
     flip: bool = True
 
     pass
@@ -208,10 +363,16 @@ class LineSpecDetecModel(LightningModule):
         self.ConsistencyLoss = TemporalConsistencyLoss(cfg.ConsistencyLoss_windows_size, cfg.ConsistencyLoss_weight)
         self.pool1d = nn.AdaptiveAvgPool1d(1)
         self.use_ConsistencyLoss = cfg.use_ConsistencyLoss
+        self.use_local_loss = cfg.use_local_loss
+        self.local_loss_weight = cfg.local_loss_weight
+        self.local_loss = Local_loss()
+        self.use_random_length = cfg.use_random_length
+        self.sigmoid = nn.Sigmoid()
 
         self.freq_num = cfg.freq_num
         self.batch_size = cfg.batch_size
-        self.frame_num = cfg.frame_num
+        self.frame_num_max = cfg.frame_num # 设置最大帧长
+        self.frame_num = cfg.frame_num // 2 # 初始化帧长
         self.subspace_num = cfg.subspace_num
         num = (self.freq_num - self.subspace_num) // (self.subspace_num // 2) + 1
         self.proj = nn.Linear(cfg.Conv1d_output_channel * num, cfg.Transformer_input_dim)
@@ -220,7 +381,7 @@ class LineSpecDetecModel(LightningModule):
         self.flip = cfg.flip
         self.p_flip = 0.5
         self.step = 0
-    
+
     def on_after_backward(self) -> None:
         self.step += 1
 
@@ -296,13 +457,18 @@ class LineSpecDetecModel(LightningModule):
         只对x进行拆分 之后解码器进行还原
         """
         x, _ = extract_compensated_spectrum(x) # 背景均衡
-
         frame_start = torch.randint(0, 150, (1,), device=x.device).item()
-        x = x[:, 0:self.freq_num, frame_start:frame_start + self.frame_num]
+        x = x[:, 0:self.freq_num, frame_start:frame_start + self.frame_num_max]
         x = x.transpose(1, 2) # B T F 每一列是频率
         label = label.squeeze(1)
-        label = label[:, frame_start:frame_start + self.frame_num, :]
+        label = label[:, frame_start:frame_start + self.frame_num_max, :]
 
+        if self.use_random_length: # 每个batch随机长度进行训练
+            self.frame_num = torch.randint(self.frame_num_max // 2, self.frame_num_max, (1,), device=x.device).item()
+            x = x[:, :self.frame_num, :]
+            label = label[:, :self.frame_num]
+        else:
+            self.frame_num = self.frame_num_max
         # 随机进行水平或垂直翻转
         if self.flip:
             if torch.rand(1) < self.p_flip:
@@ -325,6 +491,40 @@ class LineSpecDetecModel(LightningModule):
         return x_feat, x_norm, label       
 
     def preprocess_inference(self, x, label):
+        """
+        x: B F T
+        add OTA filter
+        add data augmetation
+        只对x进行拆分 之后解码器进行还原
+        """
+        B, T, F = label.shape
+        x, _ = extract_compensated_spectrum(x) # 背景均衡
+        x = x.transpose(1, 2) # B T F 每一列是频率
+        x = x[:, :T, :self.freq_num]
+        label = label.squeeze(1)
+
+        # 随机进行水平或垂直翻转
+        if self.flip:
+            if torch.rand(1) < self.p_flip:
+                x = torch.flip(x, dims=[2])  # 水平翻转图像
+                label = torch.flip(label, dims=[2])  # 水平翻转标签
+            if torch.rand(1) < self.p_flip:
+                x = torch.flip(x, dims=[1])  # 垂直翻转图像
+                label = torch.flip(label, dims=[1])  # 垂直翻转标签
+
+        x_feat = x.clone()
+
+        x_unfold = x.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
+        x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
+
+        x_norm = x_unfold.clone()
+        min_vals = torch.min(x_norm, dim=2, keepdim=True).values
+        max_vals = torch.max(x_norm, dim=2, keepdim=True).values
+        x_norm = (x_norm - min_vals) / (max_vals - min_vals + 1e-9)
+
+        return x_feat, x_norm, label
+
+    def preprocess_test(self, x, label):
         """
         x: B F T
         add OTA filter
@@ -362,22 +562,28 @@ class LineSpecDetecModel(LightningModule):
             x = self.feature(x)
             _, x, label = self.preprocess_input_only(x, label)
 
+        label = (label > 0.5).to(torch.float32)
+
         encoded = self.encoder(x.unsqueeze_(1))
         encoded = self.pool1d(encoded)
         encoded = encoded.reshape(self.batch_size, self.frame_num, -1)
         encoded = self.proj(encoded)
 
-        loss_Consistency = self.ConsistencyLoss(encoded)
-        
         pred = self.decoder(encoded)
         pred = self.output_proj(pred)
+        pred_sigmoid = self.sigmoid(pred)
 
         if self.use_ConsistencyLoss:
-            loss = self.BCELoss(pred, label) + loss_Consistency
+            loss = self.BCELoss(pred, label) + self.ConsistencyLoss(encoded)
         else:
             loss = self.BCELoss(pred, label)
-            
-        return loss_Consistency, loss
+
+        if self.use_local_loss:
+            local_loss = self.local_loss(pred_sigmoid, label)
+            loss = loss + local_loss * self.local_loss_weight
+        else:
+            local_loss = torch.tensor(0.0, device=pred.device)
+        return local_loss, loss
 
     def debug(self, x: Tensor, label = None):
 
@@ -396,11 +602,13 @@ class LineSpecDetecModel(LightningModule):
 
         with torch.cuda.amp.autocast(False):
             x = self.feature(x)
-            x_feat, x, label = self.preprocess_input_only(x, label)
+
+        B, T, F = label.shape
+        x_feat, x, label = self.preprocess_inference(x, label)
 
         encoded = self.encoder(x.unsqueeze_(1))
         encoded = self.pool1d(encoded)
-        encoded = encoded.reshape(self.batch_size, self.frame_num, -1)
+        encoded = encoded.reshape(B, T, -1)
         encoded = self.proj(encoded)
 
         pred = self.decoder(encoded)

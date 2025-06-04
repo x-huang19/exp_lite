@@ -37,4 +37,7 @@ Conv1d_output_channel: 32
 Transformer_input_dim: 256
 ConsistencyLoss_windows_size: 1
 ConsistencyLoss_weight: 0.4
-use_ConsistencyLoss: True
+use_ConsistencyLoss: False
+use_local_loss: True
+use_random_length: True
+local_loss_weight: 0.4

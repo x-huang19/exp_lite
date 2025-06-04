@@ -30,7 +30,9 @@ class Dataset:
             lines = self.load_one_dataset(ground_truth)
             print(f'{ground_truth}: {len(lines)} samples')
             for line in lines:
-                wav, label = line.split()
+                cell = line.split()
+                wav = cell[0]
+                label = cell[1]
                 self.datalist.append([wav, label])
 
     @staticmethod
@@ -85,8 +87,6 @@ def predict(cfg: DictConfig):
     testlist = [Path(cfg.testlist)]
     name = ['test']
     prediction = Path(cfg.prediction)
-    logits_save_path = Path(cfg.logits_save_path)
-    gpu_num = int(cfg.gpu_num)
     gpu_id = int(cfg.gpu_id)
     device = f'cuda:{gpu_id}'
     model = build_model(cfg).cuda(device=device).eval()
@@ -108,10 +108,9 @@ def predict(cfg: DictConfig):
     for batch in tqdm(test_dataloader):
 
         num_batch += 1
-        wav = batch.network_input # B 1 2000*500
-        label = batch.ground_truth
+        wav = batch.network_input.to(device) # B 1 2000*500
+        label = batch.ground_truth.to(device)
         label = label.squeeze(dim=1)
-        print(label.shape)
 
         B = wav.shape[0]
         total_frame = wav.shape[2] // sample_rate
@@ -122,29 +121,32 @@ def predict(cfg: DictConfig):
             if frame_start + segment_length > total_frame:
                 break
             segment_wav = wav[:, :, sample_rate * frame_start: sample_rate * (frame_start + segment_length)]
-            segment_label = label[:, frame_start:frame_start + segment_length]
+            segment_label = label[:, frame_start:frame_start + segment_length, :]
             with torch.no_grad():
-                x_feat, pred, label = model.inference(segment_wav, label)
-            pred = pred.squeeze(dim=1)
-            pred = test_sigmoid(pred)
+                x_feat, segment_pred, segment_label = model.inference(segment_wav, segment_label)
+            segment_label = (segment_label > 0.5).to(torch.float32)
+            segment_pred = segment_pred.squeeze(dim=1)
+            segment_pred = test_sigmoid(segment_pred)
 
-        pred_binary_numpy = (pred > threshold).long().cpu().numpy()  # 转换为二值矩阵
-        confusion_matrix.update(pred, label.long().cuda(device=device))
+        x_feat_numpy = x_feat.cpu().numpy()
+        segment_label_numpy = segment_label.cpu().numpy()
+        pred_binary_numpy = (segment_pred > threshold).long().cpu().numpy()  # 转换为二值矩阵
+        confusion_matrix.update(segment_pred, segment_label.long().cuda(device=device))
 
         for b in range(B):
-            pred_temp = pred[b,:,:].squeeze(dim=1)
-            label_temp = label[b,:,:].squeeze(dim=1)
+            pred_temp = segment_pred[b,:,:].squeeze(dim=1)
+            label_temp = segment_label[b,:,:].squeeze(dim=1)
             lla_matrix(LLA_metric(pred_temp.float(), label_temp.float().cuda(device=device), threshold, 1))
 
         if cfg.plot:
 
             for b in range(B):
-                if b % 8 == 0:  
-                    
+                if b % 16 == 0:
+
                     plt.figure(figsize=(16, 8), dpi=100)  # 设置图形大小
                     # 绘制原始频谱图
-                    plt.subplot(1, 2, 1)  # 1行2列的第1个子图
-                    plt.pcolormesh(10*np.log10(feat[b,:,:]),  # 转换为dB尺度
+                    plt.subplot(1, 3, 1)  # 1行2列的第1个子图
+                    plt.pcolormesh(np.log10(x_feat_numpy[b,:,:] + 1e-9),  # 转换为dB尺度
                                 shading='gouraud',  # 平滑渲染
                                 cmap='winter',  # 使用turbo颜色映射
                                 rasterized=True)  # 栅格化以减小文件大小
@@ -155,8 +157,19 @@ def predict(cfg: DictConfig):
                     plt.ylabel('Time [frame]')
                     plt.title('Short-Time Fourier Transform Spectrogram')
 
-                    plt.subplot(1, 2, 2)  # 1行2列的第2个子图
+                    plt.subplot(1, 3, 2)  # 1行2列的第2个子图
                     plt.pcolormesh(pred_binary_numpy[b,:,:],  # 转换为dB尺度
+                                shading='gouraud',  # 平滑渲染
+                                cmap='binary',  # 使用turbo颜色映射
+                                rasterized=True)  # 栅格化以减小文件大小
+                    plt.xlim(0, 255)  # 设置频率范围
+                    plt.colorbar(label='Intensity [dB]')  # 添加颜色条
+                    plt.gca().invert_yaxis()
+                    plt.xlabel('Frequency [Hz]')
+                    plt.ylabel('Time [frame]')
+
+                    plt.subplot(1, 3, 3)  # 1行2列的第2个子图
+                    plt.pcolormesh(segment_label_numpy[b, :, :],  # 转换为dB尺度
                                 shading='gouraud',  # 平滑渲染
                                 cmap='binary',  # 使用turbo颜色映射
                                 rasterized=True)  # 栅格化以减小文件大小

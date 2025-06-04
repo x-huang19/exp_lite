@@ -46,8 +46,6 @@ class Dataset:
         # 加载wav和label的npy文件
         wav = np.load(wav_path)
         label = np.load(label_path)
-        # 在此处 TODO 数据增强
-
         wav_tensor = torch.tensor(wav, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
         

@@ -5,12 +5,14 @@
 # source scripts/path_data.sh
 # source scripts/ga24/func_base.sh
 
-option=$1
-gpu_num=$2
-model=$3
+model=$1
 
 function run() {
     model=$1
+    pro=$2
+    filename=$3
+    version=$4
+    th=$5
     echo $model
     exp=$model
     batch_size=32
@@ -20,19 +22,19 @@ function run() {
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec
                       model.frame_num=64 model.freq_num=256
-                      model.batch_size=$batch_size model.use_ConsistencyLoss=False"
+                      model.batch_size=$batch_size model.use_ConsistencyLoss=False
+                      model.flip=False"
     else
         echo invalid model: $model
         exit 1
     fi
-    pro="0529_mixtrain_wo_cons"
     mod="line_dataset_cycv1"
     path="$PWD/log/$pro/$exp/$mod/train/lightning_logs"
-    filename="ssl_simulate_line"
+
     testlist=$PWD/data/ssl_line_spec/$filename.txt
     modelname="last.ckpt"
-    version='version_0'
-    prediction=$PWD/result/$version/$filename/$modelname
+
+    prediction=$PWD/result/$pro/$version/$filename/$modelname
     logits_save_path=$PWD/spec_line_logtis/$version/$filename/$modelname
 
     if [ ! -d "$prediction" ]; then
@@ -59,11 +61,23 @@ function run() {
                    logits_save_path=$logits_save_path
                    gpu_num=$gpu_num
                    gpu_id=0
-                   plot=True
-                   th=0.5
+                   plot=False
+                   th=$th
                    "
-    export CUDA_VISIBLE_DEVICES=0,1
+    export CUDA_VISIBLE_DEVICES=1
     python specline_inference.py $config_stage1
 }
 
-run $model
+pro="0603_mixtrain_stronglabel"
+version='version_0'
+th=0.5
+filename_list=("simulate_line_snr-28" "simulate_line_snr-20" "test_simulate_line_snr-20" "test_simulate_line_snr-28" "ssl_simulate_line")
+
+list_length=${#filename_list[@]}
+index=0
+while [ $index -lt $list_length ]; do
+  filename="${filename_list[$index]}"
+  echo $filename
+  run $model $pro $filename $version $th
+  index=$((index + 1))
+done

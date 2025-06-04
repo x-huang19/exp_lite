@@ -21,18 +21,18 @@ function run() {
     if [ $option == 'debug' ]; then
         pro=debug
         config_debug="gpus=1 trainer.max_epochs=1 
-            trainer.limit_train_batches=5
+            trainer.limit_train_batches=2
             trainer.progress_bar_refresh_rate=1
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=0"
     else
-        pro='0529_mixtrain_wo_cons'
+        pro='0603_mixtrain_stronglabel'
         config_debug=""
     fi
     exp=$model
     config_base="project_name=$pro experiment_name=$exp task=LineSpecDetec"
     config_data_common="data.dataloader.num_workers=10"
-    batch_size=32
+    batch_size=64
     # 指定数据位置的配置文件
     if [ $data == 'line_dataset' ]; then
         config_data_common="$config_data_common"
@@ -63,8 +63,9 @@ function run() {
                       model.freq_num=256"
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec 
-                      model.frame_num=64 model.freq_num=256
-                      model.batch_size=$batch_size model.use_ConsistencyLoss=False"        
+                      model.frame_num=32 model.freq_num=256
+                      model.batch_size=$batch_size model.use_ConsistencyLoss=False
+                      model.use_local_loss=True"
     else
         echo invalid model: $model
         exit 1
@@ -79,7 +80,10 @@ function run() {
         one_cycle=$((half_cycle*2))
     elif [ $lrconfig == 'constant' ]; then
         config_optim1="optim/algo=adam optim.algo.weight_decay=1e-4 optim.algo.lr=1e-3
-                       optim/schedule=constant"
+                       optim/schedule=constant "
+    else
+        echo invalid lrconfig: $lrconfig
+        exit 1
     fi
 
     mod=${data}_${lrconfig}
@@ -93,8 +97,8 @@ function run() {
     path=$work_dir/train/lightning_logs
     
     config_stage1="$config_base $config_data1 $config_model $config_optim1 $config_train_common
-                    mix_train=False
-                    trainer.max_steps=null
+                    mix_train=True
+                    trainer.max_steps=$((one_cycle*cycle_num))
                     resume=False
                     model.spec_sample_rate=5000
                     model.spec_n_fft=5000
@@ -109,11 +113,12 @@ function run() {
                     trainer.max_steps=$((one_cycle*cycle_num))
                     label_exist=False"
 
-    export CUDA_VISIBLE_DEVICES=0
+    export CUDA_VISIBLE_DEVICES=1
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug
     fi
 }
 # bash ./scripts/run_line_spec.sh train 1 line_dataset Conv1DEncoderDecoder cycv1
+# bash ./scripts/run_line_spec_v2.sh train 1 line_dataset LineSpecDetec cycv1
 run $option $gpu_num $data $model $lrconfig

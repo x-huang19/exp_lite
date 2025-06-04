@@ -43,13 +43,13 @@ datasets:
     max_epochs: 50
   - name: ["-24dB"]
     ground_truths: ["/workplace/exp_lite/data/ssl_line_spec/simulate_line_snr-24.txt"]
-    max_epochs: 50
+    max_epochs: 55
   - name: ["-26dB"]
     ground_truths: ["/workplace/exp_lite/data/ssl_line_spec/simulate_line_snr-26.txt"]
-    max_epochs: 50
+    max_epochs: 60
   - name: ["-28dB"]
     ground_truths: ["/workplace/exp_lite/data/ssl_line_spec/simulate_line_snr-28.txt"]
-    max_epochs: 50
+    max_epochs: 65
   - name: ["mix"]
     ground_truths: ["/workplace/exp_lite/data/ssl_line_spec/ssl_simulate_line_v2.txt"]
     max_epochs: 75

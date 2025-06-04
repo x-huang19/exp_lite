@@ -105,6 +105,7 @@ def build_task(cfg: DictConfig) -> BaseTask:
 
     model = build_model(cfg)
     optimizer, scheduler = build_optimizer(cfg, model)
+    print(scheduler)
     if cfg.task == 'classification':
         task = ClassificationTask(cfg, model, optimizer, scheduler)
     elif cfg.task == 'Rebuild':
