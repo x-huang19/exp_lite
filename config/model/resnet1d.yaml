@@ -1,0 +1,52 @@
+# File: exp_lite/config/model/resnet1d.yaml
+
+# _target_ points to the ResNet1DModuleConfig class.
+# Ensure this path matches the actual location of your ResNet1DModuleConfig class.
+_target_: src.module.resnet1d.ResNet1DModuleConfig
+
+# ---- ResNet1D Model Parameters ----
+
+# Number of input channels for the 1D signal
+in_channels: 1
+
+# Number of filters in the first convolutional block (base filter count)
+base_filters: 64
+
+# Kernel size for the convolutional layers within BasicBlocks
+kernel_size: 16
+
+# Stride to be used for downsampling operations within BasicBlocks
+# The BasicBlock itself uses stride=1 for non-downsampling convs.
+stride: 2 # Example: downsample by a factor of 2 when downsampling is active
+
+# Number of groups for convolutions (1 for standard ResNet, >1 for ResNeXt-like)
+groups: 1
+
+# Total number of BasicBlocks in the ResNet1D model
+n_block: 12 # e.g., 3 stages of 4 blocks if increasefilter_gap is 4
+
+# Number of output classes for the final classification layer
+n_classes: 5
+
+# --- Block Structure Control ---
+
+# Downsample occurs after every 'downsample_gap' blocks (more precisely,
+# if i_block > 0 and i_block % downsample_gap == 1, downsampling is True)
+downsample_gap: 2 # Downsample at blocks 1, 3, 5... (0-indexed loop)
+
+# Filter count doubles after every 'increasefilter_gap' blocks (more precisely,
+# if i_block > 0 and i_block % increasefilter_gap == 0, channels increase)
+increasefilter_gap: 4 # Increase filters at blocks 4, 8... (0-indexed loop)
+
+# --- Regularization and Normalization ---
+
+# Whether to use Batch Normalization layers
+use_bn: True
+
+# Whether to use Dropout layers
+use_do: True
+
+# --- Other ---
+
+# Enable verbose output during the forward pass (for debugging)
+verbose: True

@@ -2,6 +2,10 @@
 log/*
 ./png
 result/*
+hmm2d_result/
+hmm2d_results/
+spec_line_logtis/
+.gitignore
 # # folder
 # /analysis
 # /data
