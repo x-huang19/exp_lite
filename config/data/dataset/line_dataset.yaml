@@ -1,4 +1,4 @@
-_target_: src.data.module.line_dataset.WavDataModuleConfig
+_target_: src.data.module.simulate_line_dataset.WavDataModuleConfig
 
 name:
   - -22dB
@@ -14,3 +14,4 @@ ground_truths_val:
 
 has_valid: false
 sample_rate: 16000
+Online: false

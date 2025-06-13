@@ -2,10 +2,10 @@ _target_: src.model.LineSpecDetec.LineSpecDetecModelConfig
 
 # spec
 spec_pre_emphasis: False
-spec_sample_rate: 5000
+spec_sample_rate: 2000
 spec_frame_length: 1000 # ms
 spec_frame_shift: 1000 # ms
-spec_n_fft: 5000
+spec_n_fft: 2000
 spec_norm: False
 spec_low_cut: 0
 spec_high_cut: 256
@@ -19,25 +19,27 @@ Conv1D_use_attention_encoder_stages: [False, False]
 Conv1D_num_attention_heads: 4
 
 # decoder
-Transformer_hidden_dim: 256
+Transformer_hidden_dim: 512
 Transformer_num_layers: 2
 Transformer_num_heads: 8
 Transformer_ffn_dim: 1024
-Transformer_dropout: 0.1
+Transformer_dropout: 0.3
 Transformer_max_seq_len: 1000     # 位置编码参数
 Transformer_use_causal_mask: True  # 启用因果掩码
 
 # others
 freq_num: 256
 frame_num: 32
+frame_num_val: 32
 subspace_num: 16
 flip: True
 batch_size: 32
 Conv1d_output_channel: 32
-Transformer_input_dim: 256
+Transformer_input_dim: 512
 ConsistencyLoss_windows_size: 1
 ConsistencyLoss_weight: 0.4
 use_ConsistencyLoss: False
 use_local_loss: True
 use_random_length: True
 local_loss_weight: 0.4
+local_norm: False

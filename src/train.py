@@ -1,31 +1,214 @@
 from omegaconf import DictConfig
 from pytorch_lightning.loggers import TensorBoardLogger
-from src.build import build_task, build_dataset, build_trainer
+from src.build import build_pipeline, build_task, build_dataset, build_trainer, build_model
 from pytorch_lightning import seed_everything
+from torch.utils.data import DataLoader
+from src.utils import print, visualize_spec_and_label
+import os
+import torch
+
+def OTA_smooth(p: torch.Tensor):
+    # 对数据进行OTA平滑
+    """
+    频谱平滑算法，用于水下被动声纳信号处理中去除连续谱的干扰
+    
+    参数:
+        p: 输入频谱矩阵 (torch.Tensor)，形状为 [B, nf, nt]
+           其中 B 为批次大小 nf 为频率点数 nt 为时间点数
+        
+    返回:
+        out: 平滑后的频谱矩阵 (torch.Tensor)，与输入 p 形状相同 [B, nf, nt]
+    """
+    # p 的原始形状是 [B, nf, nt]
+    # 将 nf 和 nt 维度交换，得到 [B, nt, nf] 以便按列（原始频率）处理
+    p_t = p.permute(0, 2, 1)
+    B, nt, nf = p_t.shape
+
+    M = 1  # 窗口大小
+    alpha = 1.2  # 阈值系数
+
+    # 边缘填充
+    # p_t[:, :, 0:1] 形状为 [B, nt, 1]。将其扩展为 [B, nt, M]
+    pad_val_start = p_t[:, :, 0:1].expand(-1, -1, M)
+    # p_t[:, :, -1:] 形状为 [B, nt, 1]。将其扩展为 [B, nt, M]
+    pad_val_end = p_t[:, :, -1:].expand(-1, -1, M)
+    
+    # 沿维度2（nf 维度）拼接
+    padded_p = torch.cat((pad_val_start, p_t, pad_val_end), dim=2)  # 形状为 [B, nt, M + nf + M]
+
+    out = torch.zeros_like(p_t, device=p.device, dtype=p.dtype) # 形状为 [B, nt, nf]
+
+    for k_col_padded in range(M, M + nf):  # k_col_padded 遍历 padded_p 中的中心列的原始索引范围 (对应 nf 维度)
+        
+        window = padded_p[:, :, k_col_padded - M : k_col_padded + M + 1]  # 获取窗口数据; 形状 [B, nt, 2*M+1]
+        tmp_sorted, _ = torch.sort(window, dim=2)  # 对窗口内的值进行排序 (沿维度2, 即窗口维度)
+        
+        # 确保 tmp_sorted 是浮点型以便计算均值
+        tmp_mean = torch.mean(tmp_sorted.float(), dim=2, keepdim=True)  # 计算窗口内的平均值; 形状 [B, nt, 1]
+        tmp_flag = tmp_sorted < (alpha * tmp_mean)  # 标记小于阈值(alpha*平均值)的点; BoolTensor, 形状 [B, nt, 2*M+1]
+        
+        # 只对标记点进行加权平均
+        denominator = torch.sum(tmp_flag, dim=2, dtype=p.dtype) # 分母; 形状 [B, nt]
+        numerator = torch.sum(tmp_sorted * tmp_flag, dim=2)  # 分子; 形状 [B, nt]
+        
+        # 处理可能的除零情况
+        final_mean = torch.zeros(B, nt, device=p.device, dtype=p.dtype) # 形状 [B, nt]
+        
+        nonzero_idx = torch.abs(denominator) > 1e-9 # 选择分母不为零的索引, 形状 [B, nt]
+        
+        final_mean[nonzero_idx] = numerator[nonzero_idx] / denominator[nonzero_idx]
+        
+        # out 的列索引对应于 p_t 的列索引
+        out[:, :, k_col_padded - M] = final_mean
+
+    return out.permute(0, 2, 1) # 转置回原始形状 [B, nf, nt]
+
+def extract_compensated_spectrum(P: torch.Tensor, eps=1e-9):
+    """
+    提取补偿后的频谱图，包含连续谱估计、减去连续谱并进行补偿和归一化
+    
+    参数:
+        P: 输入频谱矩阵 (torch.Tensor)，形状为 [B, nf, nt]，
+           其中 B 为批次大小，nf 为频率点数，nt 为时间点数
+        
+    返回:
+        compensated_spectrum: 补偿后的频谱矩阵 (torch.Tensor)，形状为 [B, nf, nt]
+    """ 
+    # P 的形状为 [B, nf, nt]
+    
+    continuous_spectrum = OTA_smooth(P)  # P 是张量, 返回张量, 形状 [B, nf, nt]
+    sf = P
+    sf_smooth = continuous_spectrum  # 形状 [B, nf, nt]
+    
+    # 频谱补偿
+    y_before_compensate = sf - sf_smooth  # 形状 [B, nf, nt]
+    
+    # 计算 sf_smooth 每列的最小值和最大值 (沿维度1，即频率轴 nf)
+    # .values 用于获取值张量，丢弃索引张量
+    sf_smooth_min_vals = torch.min(sf_smooth, dim=1, keepdim=True).values  # 形状 [B, 1, nt]
+    sf_smooth_max_vals = torch.max(sf_smooth, dim=1, keepdim=True).values  # 形状 [B, 1, nt]
+
+    sf_smooth_range = sf_smooth_max_vals - sf_smooth_min_vals  # 形状 [B, 1, nt]
+    
+    # 归一化 sf_smooth 用于计算补偿因子
+    # (sf_smooth - 其对应频率轴的最小值) / (其对应频率轴的范围 + eps)
+    # PyTorch 会自动进行广播
+    sf_compensate = (sf_smooth - sf_smooth_min_vals) / (sf_smooth_range + eps)  # 形状 [B, nf, nt]
+    
+    y = y_before_compensate / (1 + sf_compensate + eps)  # 形状 [B, nf, nt], 为分母也添加eps
+    
+    # 归一化 y
+    # 计算 y 每列的最小值和最大值 (沿维度1，即频率轴 nf)
+    y_min_vals = torch.min(y, dim=1, keepdim=True).values  # 形状 [B, 1, nt]
+    y_max_vals = torch.max(y, dim=1, keepdim=True).values  # 形状 [B, 1, nt]
+
+    y_range = y_max_vals - y_min_vals  # 形状 [B, 1, nt]
+    
+    # (y - 其对应频率轴的最小值) / (其对应频率轴的范围 + eps)
+    y_normalized = (y - y_min_vals) / (y_range + eps)  # 形状 [B, nf, nt]
+    
+    # 存储结果
+    compensated_spectrum = y_normalized
+    
+    return y, compensated_spectrum
+
+def preprocess_spec_train(x, label):
+    """
+    x: B F T
+    add OTA filter
+    add data augmetation
+    只对x进行拆分 之后解码器进行还原
+    """
+    x, _ = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
+    x = x.transpose(1, 2) # B T F
+    x_feat = x.clone()
+
+    return x_feat, label
 
 def train(cfg: DictConfig):
 
+    # 利用dataset中数据增强方法生成离线数据
+    # for snr in range(10, 16, 2):
+
+    #     dataset = build_dataset(cfg)
+    #     device = torch.device('cuda:0')
+    #     dataloader = dataset.train_dataloader()
+    #     m = 0
+    #     for batch in dataloader:
+    #         spec = batch.network_input.squeeze_(1)
+    #         label = batch.ground_truth.squeeze_(1)
+    #         x_feat, label = preprocess_spec_train(spec, label)
+    #         print(spec.shape)
+    #         visualize_spec_and_label(spec.squeeze(), label.squeeze(), pred = x_feat.squeeze(), save_path = f'/workplace/exp_lite/log/simulate_data_png_06111445_-16db/{m}.png')
+    #         m += 1
+    #         if m > 0:
+    #             break
+
+    seed_everything(cfg.seed, workers=True)
+
     if cfg.mix_train:
-        seed_everything(cfg.seed, workers=True)
+        
         dateset = build_dataset(cfg)  # 构建数据集
         task = build_task(cfg)
         trainer = build_trainer(cfg)  # 构建训练器
-
         trainer.fit(task,datamodule=dateset)
     
-# mix dataset pretraining
     else:
-##### mix simalute training #####
-        task = build_task(cfg)
-        for dataset_config in cfg.datasets:
-            print(f"Training with dataset: {dataset_config.name}")
+        ##### mix simalute training #####
+        if cfg.train_type == 'online':
+
+            task = build_task(cfg)
+            dataset_dir = '/workplace/exp_lite/data/simulate_line_train'
             
-            # 更新数据集配置到主配置文件中
-            cfg.data.dataset.name = dataset_config.name
-            cfg.data.dataset.ground_truths = dataset_config.ground_truths
-            # print(cfg.data.dataset)
-            cfg.trainer.max_epochs = dataset_config.max_epochs
+            snr_range = [10, 12, 14, 16]
+
+            for snr in snr_range:
+
+                ### stage1 simple distubance default
+                print(f"Training with dataset: {snr}")
+                cfg.data.dataset.name = [f"snr_-{snr}"]
+                cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"snr_-{snr}.txt")]
+                cfg.data.pipeline.augment_add_Intermittency.on_prob = 1
+                cfg.data.pipeline.augment_add_FrequencyShift.shift_prob = 0
+                cfg.trainer.max_epochs = 40
+                dataset = build_dataset(cfg)
+                trainer = build_trainer(cfg)
+                trainer.fit(task, datamodule=dataset)
+
+                ### stage2 complex distubance
+                cfg.data.pipeline.augment_add_Intermittency.on_prob = 0.9
+                cfg.data.pipeline.augment_add_FrequencyShift.shift_prob = 0
+                cfg.trainer.max_epochs = 40
+                dataset = build_dataset(cfg)
+                trainer = build_trainer(cfg)
+
+                trainer.fit(task, datamodule=dataset)
+        
+        else:
+
+            task = build_task(cfg)
+            dataset_dir = '/workplace/exp_lite/data/simulate_data_train_only_intermittency'
+            snr_range = [12, 16, 20, 22, 24]
+            cfg.trainer.max_epochs = 45
+            for snr in snr_range:
+
+                print(f"Training with dataset: -{snr}")
+                cfg.data.dataset.name = [f"snr_-{snr}"]
+                cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"snr_-{snr}_train.txt")]
+                cfg.data.dataset.name_val = [f"snr_-{snr}_val"]
+                cfg.data.dataset.ground_truths_val = [os.path.join(dataset_dir, f"snr_-{snr}_val.txt")]
+                cfg.trainer.max_epochs += 5
+                dataset = build_dataset(cfg)
+                trainer = build_trainer(cfg)
+                trainer.fit(task, datamodule=dataset)
+
+            print(f"MixTraining") 
+            cfg.trainer.max_epochs += 5
+            cfg.data.dataset.name = [f"mix" for snr in snr_range]
+            cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"snr_-{snr}_train.txt") for snr in snr_range]
+            cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
+            cfg.data.dataset.ground_truths_val = [os.path.join(dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
             dataset = build_dataset(cfg)
-            # resume: need checkpoint and continue training model
             trainer = build_trainer(cfg)
-            trainer.fit(task, datamodule=dataset)
+            trainer.fit(task, datamodule=dataset)            
+

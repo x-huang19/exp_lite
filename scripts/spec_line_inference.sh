@@ -15,15 +15,19 @@ function run() {
     th=$5
     echo $model
     exp=$model
+    local_norm=False
     batch_size=32
     config_base="project_name=$pro experiment_name=$exp task=classification"
     if [ $model == 'FLDNet' ]; then
         config_model="model=FLDNet model.spec_norm=True"
     elif [ $model == 'LineSpecDetec' ]; then
-        config_model="model=LineSpecDetec
+        config_model="model=LineSpecDetec 
                       model.frame_num=64 model.freq_num=256
+                      model.frame_num_val=64
                       model.batch_size=$batch_size model.use_ConsistencyLoss=False
-                      model.flip=False"
+                      model.use_local_loss=False model.local_norm=$local_norm
+                      model.Transformer_hidden_dim=512 model.Transformer_input_dim=512
+                      model.Transformer_dropout=0.3"
     else
         echo invalid model: $model
         exit 1
@@ -31,7 +35,7 @@ function run() {
     mod="line_dataset_cycv1"
     path="$PWD/log/$pro/$exp/$mod/train/lightning_logs"
 
-    testlist=$PWD/data/ssl_line_spec/$filename.txt
+    testlist=$PWD/data/simulate_data_train_only_intermittency/$filename.txt
     modelname="last.ckpt"
 
     prediction=$PWD/result/$pro/$version/$filename/$modelname
@@ -61,18 +65,18 @@ function run() {
                    logits_save_path=$logits_save_path
                    gpu_num=$gpu_num
                    gpu_id=0
-                   plot=False
+                   plot=True
                    th=$th
                    "
-    export CUDA_VISIBLE_DEVICES=1
+    export CUDA_VISIBLE_DEVICES=0
     python specline_inference.py $config_stage1
 }
 
-pro="0603_mixtrain_stronglabel"
-version='version_0'
+pro="0611_offline"
+version='version_9'
 th=0.5
-filename_list=("simulate_line_snr-28" "simulate_line_snr-20" "test_simulate_line_snr-20" "test_simulate_line_snr-28" "ssl_simulate_line")
-
+filename_list=("snr_-20_val" "snr_-18_train")
+  
 list_length=${#filename_list[@]}
 index=0
 while [ $index -lt $list_length ]; do

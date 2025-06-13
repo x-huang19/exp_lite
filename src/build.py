@@ -30,7 +30,7 @@ def build_pipeline(cfg: DictConfig):
 
     pipeline = [
         instantiate(cfg.data.pipeline[n])
-        if (cfg.data.pipeline[n]["_target_"] != "src.data.preprocess.augment.Augmenter")
+        if (cfg.data.pipeline[n]["_target_"] != "src.data.preprocess.spec_augment.SpectralAugmenter")
         else instantiate(cfg.data.pipeline[n], augmenters=augment_wrappers)
         for n in cfg.data.pipeline.train_pipeline
     ]
@@ -46,10 +46,10 @@ def build_dataset(cfg: DictConfig):
     # 根据配置文件中指定的config类路径构建相应的config对象
     dataset_cfg = instantiate(cfg.data.dataset)
     dataloader_cfg = instantiate(cfg.data.dataloader)
-    # train_pipeline = build_pipeline(cfg)
+    train_pipeline = build_pipeline(cfg)
 
-    # dataset = dataset_class(dataset_cfg, dataloader_cfg, train_pipeline)
-    dataset = dataset_class(dataset_cfg, dataloader_cfg)
+    dataset = dataset_class(dataset_cfg, dataloader_cfg, train_pipeline)
+    #  dataset = dataset_class(dataset_cfg, dataloader_cfg)
     dataset.setup()
     dataset.summary()
     return dataset

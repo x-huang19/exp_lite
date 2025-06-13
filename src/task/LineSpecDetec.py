@@ -13,6 +13,23 @@ import matplotlib.pyplot as plt
 
 log = logging.getLogger(__name__)
 
+def LLA_metric(pred, label, threshold_pred, lambd):
+    
+    pred_indices = torch.nonzero(pred > threshold_pred)
+    P = pred_indices.flip(1)  # 转换为 (x, y) 坐标
+    # 获取标签点集：矩阵中等于 1 的点的坐标
+    label_indices = torch.nonzero(label > threshold_pred)
+    F = label_indices.flip(1)  # 转换为 (x, y) 坐标   
+    max_points = max(P.size(0), F.size(0))
+    # 计算所有点对之间的欧几里得距离平方
+    distances_squared = torch.sum((P.unsqueeze(1) - F.unsqueeze(0)) ** 2, dim=2)
+    # 找到每个预测点到真实点集的最小距离平方
+    min_distances_squared = torch.min(distances_squared, dim=1).values
+    # 计算每个预测点的分数
+    scores = 1.0 / (1.0 + lambd * min_distances_squared)
+    # 计算 LLA
+    lla = torch.sum(scores) / max_points   
+    return lla
 
 class LineSpecDetecTask(BaseTask):
     def __init__(
@@ -38,7 +55,8 @@ class LineSpecDetecTask(BaseTask):
         self.metric_train_loss_cos = torchmetrics.MeanMetric()
         self.metric_val_acc = torchmetrics.Accuracy()
         self.metric_val_loss = torchmetrics.MeanMetric()
-         
+        self.metric_val_LLA = torchmetrics.MeanMetric()
+
         self.my_epoch = 0
         # self.confusion = torchmetrics.ConfusionMatrix(num_classes=2)
         # self.metric_train_LLA = LineLocationMetric()
@@ -57,6 +75,7 @@ class LineSpecDetecTask(BaseTask):
         optimized_idx: Optional[int] = None,
     ):
         audio_input, label = self.prepare(batch)
+        # 在首次训练进行数据保存
         if self.label_exist:
             loss_Consistency, loss = self.model(audio_input, label)
         else:
@@ -74,25 +93,22 @@ class LineSpecDetecTask(BaseTask):
         batch_idx: int
     ):  
         audio_input, label = self.prepare(batch)
+        label = (label > 0.2).float()
+        batch_size_val = audio_input.shape[0]
         with torch.cuda.amp.autocast(False) and torch.no_grad():
-            loss = self.model(audio_input)
-
+            loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
+        
         self.metric_val_loss(loss.item())
+        for b in range(batch_size_val):
+            self.metric_val_LLA(LLA_metric(pred_sigmoid[b,:,:].squeeze(), label[b,:,:].squeeze(), self.threshold, 1))
 
     def validation_epoch_end(self, outputs):
 
-        avg_loss = self.metric_val_loss.compute()
-        avg_acc = self.metric_val_acc.compute()
-
-        # 记录验证损失和准确率
-        self.log("val_loss", avg_loss, on_epoch=True, prog_bar=True)
-        self.log("val_acc", avg_acc, on_epoch=True, prog_bar=True)
-        self.my_epoch += 1
-        self.log('my_epoch', self.my_epoch, on_epoch=True, prog_bar=True)
-
-        # 重置指标
+        self.log("val_loss", self.metric_val_loss.compute(), on_epoch=True, prog_bar=True)
         self.metric_val_loss.reset()
-        self.metric_val_acc.reset()
+
+        self.log("val_LLA", self.metric_val_LLA.compute(), on_epoch=True, prog_bar=True)
+        self.metric_val_LLA.reset()
 
     def _log_train_acc(self, prediction: torch.Tensor, label: torch.Tensor, batch_idx: int):
         

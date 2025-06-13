@@ -5,6 +5,9 @@ result/*
 hmm2d_result/
 hmm2d_results/
 spec_line_logtis/
+data/
+exp.bundle
+.idea/
 .gitignore
 # # folder
 # /analysis

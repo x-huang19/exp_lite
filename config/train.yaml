@@ -29,13 +29,15 @@ load_optim: False
 resume: False
 spk_offset: -1
 trials: no_trials
-threshold: 0.55
+threshold: 0.5
 sample_rate: 2000
 logdir: null
 version: version_0
 tag: ${now:%Y-%m-%d_%H-%M-%S}
 label_exist: True
 mix_train: True
+train_type: offline
+
 
 datasets:
   - name: ["-20dB"]

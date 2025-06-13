@@ -1,6 +1,6 @@
 from abc import abstractmethod
 
-from src.data.training_batch import SpeakerClassificationDataSample
+from src.data.training_batch import SpecLineDataSample
 
 ################################################################################
 # base preprocessor
@@ -8,8 +8,8 @@ from src.data.training_batch import SpeakerClassificationDataSample
 class Preprocessor:
     @abstractmethod
     def process(
-        self, sample: SpeakerClassificationDataSample
-    ) -> SpeakerClassificationDataSample:
+        self, sample: SpecLineDataSample
+    ) -> SpecLineDataSample:
         # process a sample in a particular way and generate one or more
         # new samples
         pass

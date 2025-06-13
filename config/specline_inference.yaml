@@ -18,7 +18,7 @@ gpu_num: 1
 gpu_id: 0
 spk_offset: -1
 tag: ${now:%Y-%m-%d_%H-%M-%S}
-sample_rate: 5000
+sample_rate: 2000
 plot: False
 th: 0.5
 batch_size: 32

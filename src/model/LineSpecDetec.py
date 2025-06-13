@@ -15,6 +15,26 @@ from src.module.conv1d_encoder import Conv1dEncoderModule, Conv1dEncoderModuleCo
 
 from torch import nn
 
+def LLA_metric(pred, label, threshold_pred, lambd):
+    
+    pred_indices = torch.nonzero(pred > threshold_pred)
+    P = pred_indices.flip(1)  # 转换为 (x, y) 坐标
+    # 获取标签点集：矩阵中等于 1 的点的坐标
+    label_indices = torch.nonzero(label > threshold_pred)
+    F = label_indices.flip(1)  # 转换为 (x, y) 坐标   
+    max_points = max(P.size(0), F.size(0))
+    # 计算所有点对之间的欧几里得距离平方
+    distances_squared = torch.sum((P.unsqueeze(1) - F.unsqueeze(0)) ** 2, dim=2)
+    # 找到每个预测点到真实点集的最小距离平方
+    min_distances_squared = torch.min(distances_squared, dim=1).values
+    # 计算每个预测点的分数
+    scores = 1.0 / (1.0 + lambd * min_distances_squared)
+    
+    # 计算 LLA
+    lla = torch.sum(scores) / max_points   
+
+    return lla
+
 def add_weight_decay(model, weight_decay=1e-5, skip_list=()):
     decay = []
     no_decay = []
@@ -335,6 +355,7 @@ class LineSpecDetecModelConfig(
 ):
     freq_num: int = 300
     frame_num: int = 150
+    frame_num_val: int = 150
     subspace_num: int = 10
     batch_size: int = 1
     Conv1d_output_channel: int = 32
@@ -347,6 +368,7 @@ class LineSpecDetecModelConfig(
     use_local_loss: bool = False
     use_random_length: bool = True
     flip: bool = True
+    local_norm: bool = True
 
     pass
 
@@ -372,11 +394,13 @@ class LineSpecDetecModel(LightningModule):
         self.freq_num = cfg.freq_num
         self.batch_size = cfg.batch_size
         self.frame_num_max = cfg.frame_num # 设置最大帧长
+        self.frame_num_val = cfg.frame_num_val # 验证集的帧长 首先以固定帧长进行
         self.frame_num = cfg.frame_num // 2 # 初始化帧长
         self.subspace_num = cfg.subspace_num
         num = (self.freq_num - self.subspace_num) // (self.subspace_num // 2) + 1
         self.proj = nn.Linear(cfg.Conv1d_output_channel * num, cfg.Transformer_input_dim)
         self.output_proj = nn.Linear(cfg.Transformer_input_dim, cfg.freq_num)
+        self.local_norm = cfg.local_norm
 
         self.flip = cfg.flip
         self.p_flip = 0.5
@@ -457,7 +481,7 @@ class LineSpecDetecModel(LightningModule):
         只对x进行拆分 之后解码器进行还原
         """
         x, _ = extract_compensated_spectrum(x) # 背景均衡
-        frame_start = torch.randint(0, 150, (1,), device=x.device).item()
+        frame_start = torch.randint(0, 80, (1,), device=x.device).item()
         x = x[:, 0:self.freq_num, frame_start:frame_start + self.frame_num_max]
         x = x.transpose(1, 2) # B T F 每一列是频率
         label = label.squeeze(1)
@@ -469,14 +493,6 @@ class LineSpecDetecModel(LightningModule):
             label = label[:, :self.frame_num]
         else:
             self.frame_num = self.frame_num_max
-        # 随机进行水平或垂直翻转
-        if self.flip:
-            if torch.rand(1) < self.p_flip:
-                x = torch.flip(x, dims=[2])  # 水平翻转图像
-                label = torch.flip(label, dims=[2])  # 水平翻转标签
-            if torch.rand(1) < self.p_flip:
-                x = torch.flip(x, dims=[1])  # 垂直翻转图像
-                label = torch.flip(label, dims=[1])  # 垂直翻转标签
 
         x_feat = x.clone()
 
@@ -490,79 +506,98 @@ class LineSpecDetecModel(LightningModule):
 
         return x_feat, x_norm, label       
 
-    def preprocess_inference(self, x, label):
+    def preprocess_spec_inference(self, x, label):
         """
-        x: B F T
+        x: B T F
         add OTA filter
         add data augmetation
         只对x进行拆分 之后解码器进行还原
         """
-        B, T, F = label.shape
-        x, _ = extract_compensated_spectrum(x) # 背景均衡
-        x = x.transpose(1, 2) # B T F 每一列是频率
-        x = x[:, :T, :self.freq_num]
-        label = label.squeeze(1)
-
-        # 随机进行水平或垂直翻转
-        if self.flip:
-            if torch.rand(1) < self.p_flip:
-                x = torch.flip(x, dims=[2])  # 水平翻转图像
-                label = torch.flip(label, dims=[2])  # 水平翻转标签
-            if torch.rand(1) < self.p_flip:
-                x = torch.flip(x, dims=[1])  # 垂直翻转图像
-                label = torch.flip(label, dims=[1])  # 垂直翻转标签
-
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
+        x = x.transpose(1, 2)
+        x_norm_global = x_norm_global.transpose(1, 2)
         x_feat = x.clone()
+        x = x[:, :self.frame_num_val, :self.freq_num]
+        x_norm_global = x_norm_global[:, :self.frame_num_val, :self.freq_num]
 
-        x_unfold = x.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
-        x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
+        label = label[:, :self.frame_num_val, :self.freq_num]
 
-        x_norm = x_unfold.clone()
-        min_vals = torch.min(x_norm, dim=2, keepdim=True).values
-        max_vals = torch.max(x_norm, dim=2, keepdim=True).values
-        x_norm = (x_norm - min_vals) / (max_vals - min_vals + 1e-9)
+        if self.local_norm:
+
+            x_unfold = x.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
+            x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
+
+            x_norm = x_unfold.clone()
+            min_vals = torch.min(x_norm, dim=2, keepdim=True).values
+            max_vals = torch.max(x_norm, dim=2, keepdim=True).values
+            x_norm = (x_norm - min_vals) / (max_vals - min_vals + 1e-9)
+
+        else:
+
+            x_unfold = x_norm_global.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
+            x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
+            x_norm = x_unfold 
 
         return x_feat, x_norm, label
 
-    def preprocess_test(self, x, label):
+    def preprocess_spec_train(self, x, label):
         """
-        x: B F T
+        x: B T F
         add OTA filter
         add data augmetation
         只对x进行拆分 之后解码器进行还原
         """
-        x, _ = extract_compensated_spectrum(x) # 背景均衡
-        x = x.transpose(1, 2) # B T F 每一列是频率
-        label = label.squeeze(1)
-
-        # 随机进行水平或垂直翻转
-        if self.flip:
-            if torch.rand(1) < self.p_flip:
-                x = torch.flip(x, dims=[2])  # 水平翻转图像
-                label = torch.flip(label, dims=[2])  # 水平翻转标签
-            if torch.rand(1) < self.p_flip:
-                x = torch.flip(x, dims=[1])  # 垂直翻转图像
-                label = torch.flip(label, dims=[1])  # 垂直翻转标签
-
+        B, T, F = x.shape
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
+        x = x.transpose(1, 2) # B T F
+        x_norm_global = x_norm_global.transpose(1, 2)
         x_feat = x.clone()
+            
+        # 随机裁剪时间 限定频率范围
+        frame_start = torch.randint(0, T - self.frame_num_max - 1, (1,), device=x.device).item()
+        x = x[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+        x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+        label = label[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
 
-        x_unfold = x.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
-        x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
+        # 每个batch随机长度进行训练
+        if self.use_random_length: 
+            self.frame_num = torch.randint(self.frame_num_max // 2, self.frame_num_max, (1,), device=x.device).item()
+            x = x[:, :self.frame_num, :]
+            x_norm_global = x_norm_global[:, :self.frame_num, :]
+            label = label[:, :self.frame_num, :]
+        else:
+            self.frame_num = self.frame_num_max
 
-        x_norm = x_unfold.clone()
-        min_vals = torch.min(x_norm, dim=2, keepdim=True).values
-        max_vals = torch.max(x_norm, dim=2, keepdim=True).values
-        x_norm = (x_norm - min_vals) / (max_vals - min_vals + 1e-9)
+        if self.local_norm:
+
+            x_unfold = x.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
+            x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
+
+            x_norm = x_unfold.clone()
+            min_vals = torch.min(x_norm, dim=2, keepdim=True).values
+            max_vals = torch.max(x_norm, dim=2, keepdim=True).values
+            x_norm = (x_norm - min_vals) / (max_vals - min_vals + 1e-9)
+
+        else:
+
+            x_unfold = x_norm_global.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
+            x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
+            x_norm = x_unfold    
 
         return x_feat, x_norm, label
 
     def forward(self, x: Tensor, label: Tensor = None):
 
-        with torch.cuda.amp.autocast(False):
-            x = self.feature(x)
-            _, x, label = self.preprocess_input_only(x, label)
+        # with torch.cuda.amp.autocast(False):
+        #     x = self.feature(x)
+        #     _, x, label = self.preprocess_input_only(x, label)
+        
+        # 直接对仿真的频谱图处理
 
-        label = (label > 0.5).to(torch.float32)
+        x = x.squeeze_(1)
+        label = label.squeeze_(1)
+        with torch.cuda.amp.autocast(False):
+            _, x, label = self.preprocess_spec_train(x, label)
 
         encoded = self.encoder(x.unsqueeze_(1))
         encoded = self.pool1d(encoded)
@@ -581,41 +616,95 @@ class LineSpecDetecModel(LightningModule):
         if self.use_local_loss:
             local_loss = self.local_loss(pred_sigmoid, label)
             loss = loss + local_loss * self.local_loss_weight
+
         else:
             local_loss = torch.tensor(0.0, device=pred.device)
+
         return local_loss, loss
 
     def debug(self, x: Tensor, label = None):
+        
+        b, t, f = x.shape
+        x = x.squeeze_(1)
+        label = label.squeeze_(1)
+        with torch.cuda.amp.autocast(False):
+            _, x, label = self.preprocess_spec_train(x, label)
 
-        _, x, label = self.preprocess(x, label)
+        print(f'x shape: {x.shape}')
         encoded = self.encoder(x.unsqueeze_(1))
+        print(f'Encoded shape after encoder: {encoded.shape}')
         encoded = self.pool1d(encoded)
-
-        encoded = encoded.reshape(self.batzh_size, self.frame_num, -1)
+        print(f'Encoded shape after pool1d: {encoded.shape}')
+        encoded = encoded.reshape(b, t, -1)
         print(f'Encoded shape after reshaping: {encoded.shape}')
         encoded = self.proj(encoded)
         print(f'Encoded shape after projection: {encoded.shape}')
         pred = self.decoder(encoded)        
         print(f'Pred shape after decoding: {pred.shape}')
 
-    def inference(self, x: Tensor, label: Tensor = None):
+    def forward_val(self, x: Tensor, label: Tensor = None):
 
+        # 针对仿真的频谱图处理
+        x = x.squeeze_(1)
+        b, t = x.shape[0], x.shape[1]
+        label = label.squeeze_(1)
         with torch.cuda.amp.autocast(False):
-            x = self.feature(x)
-
-        B, T, F = label.shape
-        x_feat, x, label = self.preprocess_inference(x, label)
-
+            x_feat, x, label = self.preprocess_spec_inference(x, label)
+        
         encoded = self.encoder(x.unsqueeze_(1))
         encoded = self.pool1d(encoded)
-        encoded = encoded.reshape(B, T, -1)
+        encoded = encoded.reshape(b, self.frame_num_val, -1)
+
         encoded = self.proj(encoded)
 
         pred = self.decoder(encoded)
         pred = self.output_proj(pred)
+        pred_sigmoid = self.sigmoid(pred)
+
+        if self.use_ConsistencyLoss:
+            loss = self.BCELoss(pred, label) + self.ConsistencyLoss(encoded)
+        else:
+            loss = self.BCELoss(pred, label)
+
+        if self.use_local_loss:
+            local_loss = self.local_loss(pred_sigmoid, label)
+            loss = loss + local_loss * self.local_loss_weight
+        else:
+            local_loss = torch.tensor(0.0, device=pred.device)
+
+        return local_loss, loss, pred_sigmoid, label
+
+    def forward_inference(self, x: Tensor, label: Tensor = None):
+
+        # 针对仿真的频谱图处理
+        x = x.squeeze_(1)
+        b, t = x.shape[0], x.shape[1]
+        label = label.squeeze_(1)
+        with torch.cuda.amp.autocast(False):
+            x_feat, x, label = self.preprocess_spec_inference(x, label)
+
+        encoded = self.encoder(x.unsqueeze_(1))
+        encoded = self.pool1d(encoded)
+        encoded = encoded.reshape(b, t, -1)
+        encoded = self.proj(encoded)
+
+        pred = self.decoder(encoded)
+        pred = self.output_proj(pred)
+        pred_sigmoid = self.sigmoid(pred)
+
+        if self.use_ConsistencyLoss:
+            loss = self.BCELoss(pred, label) + self.ConsistencyLoss(encoded)
+        else:
+            loss = self.BCELoss(pred, label)
+
+        if self.use_local_loss:
+            local_loss = self.local_loss(pred_sigmoid, label)
+            loss = loss + local_loss * self.local_loss_weight
+        else:
+            local_loss = torch.tensor(0.0, device=pred.device)
+
+        return x_feat, pred_sigmoid, label    
         
-        return x_feat, pred, label
-    
     @staticmethod
     def build(
         cfg: LineSpecDetecModelConfig,
