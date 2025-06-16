@@ -6,10 +6,12 @@ import torch
 import torch.nn
 import torch.nn as nn
 import torchmetrics
+import os
 from omegaconf import DictConfig
 from src.task.base import BaseTask
 from src.data.training_batch import SpecLineDataBatch as SLDB
 import matplotlib.pyplot as plt
+import numpy as np
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +50,8 @@ class LineSpecDetecTask(BaseTask):
         self.threshold = hyperparameter_config.threshold
         self.sample_rate = hyperparameter_config.sample_rate
         self.label_exist = hyperparameter_config.label_exist
+        self.save_flag = hyperparameter_config.save_flag # 决定是否保存训练数据
+        self.save_dir = '/data/gpfs/liuzhengkun/cds/huangxian/train_online_0613'
 
         # used to keep track of training/val accuracy
         self.metric_train_acc = torchmetrics.Accuracy()
@@ -67,6 +71,11 @@ class LineSpecDetecTask(BaseTask):
         label = batch.ground_truth
 
         return audio_input, label
+    
+    def on_train_epoch_start(self):
+        
+        if self.save_flag:
+            os.makedirs(os.path.join(self.save_dir, f'train_online_{self.my_epoch}'), exist_ok=True)
 
     def training_step(
         self,
@@ -75,7 +84,16 @@ class LineSpecDetecTask(BaseTask):
         optimized_idx: Optional[int] = None,
     ):
         audio_input, label = self.prepare(batch)
-        # 在首次训练进行数据保存
+        
+        # 每个step保存一次数据
+        if self.save_flag:
+            save_path = os.path.join(self.save_dir, f'train_online_{self.my_epoch}')
+            for b in range(audio_input.shape[0]):
+                spec_numpy = audio_input[b].squeeze().cpu().numpy()
+                label_numpy = label[b].squeeze().cpu().numpy()
+                np.save(os.path.join(save_path, f'{self.global_step}_{batch_idx}_{b}_spec.npy'), spec_numpy)
+                np.save(os.path.join(save_path, f'{self.global_step}_{batch_idx}_{b}_label.npy'), label_numpy)
+
         if self.label_exist:
             loss_Consistency, loss = self.model(audio_input, label)
         else:
@@ -109,6 +127,8 @@ class LineSpecDetecTask(BaseTask):
 
         self.log("val_LLA", self.metric_val_LLA.compute(), on_epoch=True, prog_bar=True)
         self.metric_val_LLA.reset()
+
+        self.my_epoch += 1
 
     def _log_train_acc(self, prediction: torch.Tensor, label: torch.Tensor, batch_idx: int):
         

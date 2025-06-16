@@ -116,32 +116,47 @@ def process_dataset(dataset_file, detector, threshold=0.5, lambd=1.0):
     max_lines_per_band = 3
     freq_length = 10
     freq_shift = 5
+    freq_num = 256
     freq_bands = [
             (i, i + freq_length - 1) for i in range(10, freq_num - 20, freq_shift)
             ]
     overlapping_lines_th = 2
 
     results = []
+    
     for i, line in enumerate(tqdm(lines, desc="处理数据集")):
 
+        # spec input
         data = line.split()
-        signal_path = data[0]
+        spec_path = data[0]
         label_path = data[1]
-        filename = os.path.basename(signal_path)[:-4]
-
-        signal = np.load(signal_path)
+        spec = np.load(spec_path)
         label = np.load(label_path)
-
+        filename = os.path.basename(spec_path)[:-4]
         T, F = label.shape
-        _, _, Sxx = scipy.signal.spectrogram(signal, fs=fs, nperseg=fs, noverlap=0)
-        spectrum_data = Sxx[:256, :T].T
         num_segments = T // segment_length
+        spectrum_data = spec
 
+        # wav input
+        # data = line.split()
+        # signal_path = data[0]
+        # label_path = data[1]
+        # filename = os.path.basename(signal_path)[:-4]
+
+        # signal = np.load(signal_path)
+        # label = np.load(label_path)
+
+        # T, F = label.shape
+        # _, _, Sxx = scipy.signal.spectrogram(signal, fs=fs, nperseg=fs, noverlap=0)
+        # spectrum_data = Sxx[:256, :T].T
+        # num_segments = T // segment_length
+
+        seg_recall = 0
+        seg_far = 0
+        seg_lla = 0
+        
         for seg_idx in range(num_segments):
 
-            seg_recall = 0
-            seg_far = 0
-            seg_lla = 0
             segment_data = spectrum_data[seg_idx * segment_length:(seg_idx + 1) * segment_length, :]
             segment_label = label[seg_idx * segment_length:(seg_idx + 1) * segment_length, :]
             # 检测线谱
@@ -187,7 +202,7 @@ def process_dataset(dataset_file, detector, threshold=0.5, lambd=1.0):
 
         # 保存结果
         results.append({
-            'file': Path(signal_path).stem,
+            'file': Path(spec_path).stem,
             'recall': recall,
             'far': far,
             'lla': lla
@@ -221,7 +236,7 @@ if __name__ == "__main__":
     parser.add_argument('--lambd', type=float, default=1.0, help='LLA指标距离权重')
     args = parser.parse_args()
     
-    sys.path.append('../hmm/')
+    sys.path.append('../hmm_line_spec')
     from hmm_main_SAMVv1 import HMMSpecLineDetector
 
     output_dir = Path(args.output_dir)

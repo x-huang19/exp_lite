@@ -1,5 +1,11 @@
-python test.py --dataset /workplace/exp_lite/data/ssl_line_spec/ssl_simulate_line.txt --output_dir /workplace/exp_lite/result/hmm_result --output_name ssl_simulate_line
-
-python test.py --dataset /workplace/exp_lite/data/ssl_line_spec/test_simulate_line_snr-28.txt --output_dir /workplace/exp_lite/result/hmm_result --output_name test_simulate_line_snr-28
-
-python test.py --dataset /workplace/exp_lite/data/ssl_line_spec/ssl_simulate_line_v2.txt --output_dir /workplace/exp_lite/result/hmm_result --output_name ssl_simulate_line_v2
+# filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val")
+filename_list=("snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val")
+list_length=${#filename_list[@]}
+index=0
+while [ $index -lt $list_length ]; do
+  filename="${filename_list[$index]}"
+  echo $filename
+  testlist=/workplace/exp_lite/data/simulate_data_train_only_intermittency/$filename.txt
+  python hmm_test.py --dataset $testlist --output_dir /workplace/exp_lite/result/hmm_result --output_name $filename
+  index=$((index + 1))
+done

@@ -13,6 +13,7 @@ function run() {
     filename=$3
     version=$4
     th=$5
+    dataset_dir=$6
     echo $model
     exp=$model
     local_norm=False
@@ -25,7 +26,7 @@ function run() {
                       model.frame_num=64 model.freq_num=256
                       model.frame_num_val=64
                       model.batch_size=$batch_size model.use_ConsistencyLoss=False
-                      model.use_local_loss=False model.local_norm=$local_norm
+                      model.use_local_loss=True model.local_norm=$local_norm
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512
                       model.Transformer_dropout=0.3"
     else
@@ -35,10 +36,10 @@ function run() {
     mod="line_dataset_cycv1"
     path="$PWD/log/$pro/$exp/$mod/train/lightning_logs"
 
-    testlist=$PWD/data/simulate_data_train_only_intermittency/$filename.txt
+    testlist=$PWD/data/$dataset_dir/$filename.txt
     modelname="last.ckpt"
 
-    prediction=$PWD/result/$pro/$version/$filename/$modelname
+    prediction=$PWD/result/$pro/$dataset_dir/$version/$filename/$modelname
     logits_save_path=$PWD/spec_line_logtis/$version/$filename/$modelname
 
     if [ ! -d "$prediction" ]; then
@@ -68,20 +69,23 @@ function run() {
                    plot=True
                    th=$th
                    "
-    export CUDA_VISIBLE_DEVICES=0
+    export CUDA_VISIBLE_DEVICES=1
     python specline_inference.py $config_stage1
 }
 
-pro="0611_offline"
-version='version_9'
+pro="0615_online_lr1e-31e-5_outdim512_localloss_addfreqshift_0.1dropout"
+dataset_dir="simulate_data_train_only_intermittency"
+# dataset_dir="simulate_data_add_freqshift"
+version='version_13'
 th=0.5
-filename_list=("snr_-20_val" "snr_-18_train")
-  
+
+filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val")
+# filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
 list_length=${#filename_list[@]}
 index=0
 while [ $index -lt $list_length ]; do
   filename="${filename_list[$index]}"
   echo $filename
-  run $model $pro $filename $version $th
+  run $model $pro $filename $version $th $dataset_dir
   index=$((index + 1))
 done

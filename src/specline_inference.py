@@ -140,7 +140,7 @@ def predict(cfg: DictConfig):
         if cfg.plot:
 
             for b in range(B):
-                if b % 8 == 0:
+                if b % 16 == 0:
 
                     plt.figure(figsize=(16, 8), dpi=100)  # 设置图形大小
                     # 绘制原始频谱图

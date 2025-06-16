@@ -127,11 +127,15 @@ def preprocess_spec_train(x, label):
 
 def train(cfg: DictConfig):
 
-    # 利用dataset中数据增强方法生成离线数据
-    # for snr in range(10, 16, 2):
+    seed_everything(cfg.seed, workers=True)
 
+    # cfg.data.dataset.Online = True
+    # cfg.data.dataset.Generate = True
+    # cfg.data.dataset.has_valid = False
+    # for snr in [10, 20, 28]:
+
+    #     cfg.data.dataset.snr = snr * -1
     #     dataset = build_dataset(cfg)
-    #     device = torch.device('cuda:0')
     #     dataloader = dataset.train_dataloader()
     #     m = 0
     #     for batch in dataloader:
@@ -139,76 +143,134 @@ def train(cfg: DictConfig):
     #         label = batch.ground_truth.squeeze_(1)
     #         x_feat, label = preprocess_spec_train(spec, label)
     #         print(spec.shape)
-    #         visualize_spec_and_label(spec.squeeze(), label.squeeze(), pred = x_feat.squeeze(), save_path = f'/workplace/exp_lite/log/simulate_data_png_06111445_-16db/{m}.png')
+    #         visualize_spec_and_label(spec.squeeze(), label.squeeze(), pred = x_feat.squeeze(), save_path = f'/workplace/exp_lite/log/simulate_data_png_0616_online_ger/{snr * -1}_{m}.png')
     #         m += 1
-    #         if m > 0:
+    #         if m > 2:
     #             break
 
-    seed_everything(cfg.seed, workers=True)
-
-    if cfg.mix_train:
+    if cfg.train_type == 'mix':
         
         dateset = build_dataset(cfg)  # 构建数据集
         task = build_task(cfg)
         trainer = build_trainer(cfg)  # 构建训练器
         trainer.fit(task,datamodule=dateset)
-    
-    else:
+
+    elif cfg.train_type == 'online_ger':
+
         ##### mix simalute training #####
-        if cfg.train_type == 'online':
+        cfg.data.dataset.Online = True
+        cfg.data.dataset.Generate = True
+        cfg.data.dataset.has_valid = True
+        task = build_task(cfg)
+        dataset_dir = '/workplace/exp_lite/data/simulate_data_v2'
+        val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_only_intermittency'
+        snr_range = [12, 16, 20, 22, 24]
+        cfg.trainer.max_epochs = 20
 
-            task = build_task(cfg)
-            dataset_dir = '/workplace/exp_lite/data/simulate_line_train'
-            
-            snr_range = [10, 12, 14, 16]
+        for snr in snr_range:
 
-            for snr in snr_range:
-
-                ### stage1 simple distubance default
-                print(f"Training with dataset: {snr}")
-                cfg.data.dataset.name = [f"snr_-{snr}"]
-                cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"snr_-{snr}.txt")]
-                cfg.data.pipeline.augment_add_Intermittency.on_prob = 1
-                cfg.data.pipeline.augment_add_FrequencyShift.shift_prob = 0
-                cfg.trainer.max_epochs = 40
-                dataset = build_dataset(cfg)
-                trainer = build_trainer(cfg)
-                trainer.fit(task, datamodule=dataset)
-
-                ### stage2 complex distubance
-                cfg.data.pipeline.augment_add_Intermittency.on_prob = 0.9
-                cfg.data.pipeline.augment_add_FrequencyShift.shift_prob = 0
-                cfg.trainer.max_epochs = 40
-                dataset = build_dataset(cfg)
-                trainer = build_trainer(cfg)
-
-                trainer.fit(task, datamodule=dataset)
-        
-        else:
-
-            task = build_task(cfg)
-            dataset_dir = '/workplace/exp_lite/data/simulate_data_train_only_intermittency'
-            snr_range = [12, 16, 20, 22, 24]
-            cfg.trainer.max_epochs = 45
-            for snr in snr_range:
-
-                print(f"Training with dataset: -{snr}")
-                cfg.data.dataset.name = [f"snr_-{snr}"]
-                cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"snr_-{snr}_train.txt")]
-                cfg.data.dataset.name_val = [f"snr_-{snr}_val"]
-                cfg.data.dataset.ground_truths_val = [os.path.join(dataset_dir, f"snr_-{snr}_val.txt")]
-                cfg.trainer.max_epochs += 5
-                dataset = build_dataset(cfg)
-                trainer = build_trainer(cfg)
-                trainer.fit(task, datamodule=dataset)
-
-            print(f"MixTraining") 
-            cfg.trainer.max_epochs += 5
-            cfg.data.dataset.name = [f"mix" for snr in snr_range]
-            cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"snr_-{snr}_train.txt") for snr in snr_range]
-            cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
-            cfg.data.dataset.ground_truths_val = [os.path.join(dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
+            ### stage1 simple distubance default
+            cfg.data.dataset.snr = snr * -1
+            cfg.data.dataset.name_val = [f"mix_val"]
+            cfg.data.dataset.num_lines_type = 'S'
+            cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt")]
+            cfg.data.dataset.intermittency_on_prob = 0.9
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
-            trainer.fit(task, datamodule=dataset)            
+            trainer.fit(task, datamodule=dataset)
+
+            ### stage2 complex distubance
+            cfg.data.dataset.num_lines_type = 'L'
+            cfg.data.dataset.intermittency_on_prob = 0.8
+            cfg.data.dataset.jitter_prob = 0.05
+            cfg.trainer.max_epochs += 5
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            trainer.fit(task, datamodule=dataset)
+        
+        print(f"MixTraining") 
+        cfg.trainer.max_epochs += 10
+        cfg.data.dataset.num_lines_type = 'L'
+        cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
+        cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
+        cfg.data.dataset.intermittency_on_prob = 0.7
+        cfg.data.dataset.jitter_prob = 0.1    
+        dataset = build_dataset(cfg)
+        trainer = build_trainer(cfg)
+        trainer.fit(task, datamodule=dataset)
+    
+    elif cfg.train_type == 'online':
+
+        ##### mix simalute training #####
+        cfg.data.dataset.Online = True
+        cfg.data.dataset.Generate = False
+        task = build_task(cfg)
+        dataset_dir = '/workplace/exp_lite/data/simulate_data_v2'
+        val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_only_intermittency'
+        snr_range = [12, 14, 16, 20, 22, 24]
+        cfg.trainer.max_epochs = 20
+        for snr in snr_range:
+            ### stage1 simple distubance default
+            print(f"Training with dataset: {snr}")
+            cfg.data.dataset.name = [f"snr_-{snr}"]
+            cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"snr_--{snr}.txt")]
+            cfg.data.dataset.name_val = [f"snr_-{snr}_val"]
+            cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt")]
+            cfg.data.pipeline.augment_add_Intermittency.on_prob = 0.9
+            cfg.data.pipeline.augment_add_FrequencyShift.shift_prob = 0.01
+            cfg.trainer.max_epochs += 5
+
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            trainer.fit(task, datamodule=dataset)
+
+            ### stage2 complex distubance
+            cfg.data.pipeline.augment_add_Intermittency.on_prob = 0.8
+            cfg.data.pipeline.augment_add_FrequencyShift.shift_prob = 0.05
+            cfg.trainer.max_epochs += 5
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            trainer.fit(task, datamodule=dataset)
+        
+        print(f"MixTraining") 
+        cfg.trainer.max_epochs += 10
+        cfg.data.dataset.name = [f"mix" for snr in snr_range]
+        cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"snr_--{snr}.txt") for snr in snr_range]
+        cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
+        cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
+        cfg.data.pipeline.augment_add_Intermittency.on_prob = 0.7
+        cfg.data.pipeline.augment_add_FrequencyShift.shift_prob = 0.1    
+        dataset = build_dataset(cfg)
+        trainer = build_trainer(cfg)
+        trainer.fit(task, datamodule=dataset)       
+        
+    elif cfg.train_type == 'offline':
+
+        cfg.data.dataset.Online = False
+        cfg.data.dataset.Generate = False
+        task = build_task(cfg)
+        dataset_dir = '/workplace/exp_lite/data/simulate_data_add_freqshift'
+        snr_range = [12, 16, 20, 22, 24]
+        cfg.trainer.max_epochs = 45
+        for snr in snr_range:
+
+            print(f"Training with dataset: -{snr}")
+            cfg.data.dataset.name = [f"snr_-{snr}"]
+            cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"snr_--{snr}_train.txt")]
+            cfg.data.dataset.name_val = [f"snr_-{snr}_val"]
+            cfg.data.dataset.ground_truths_val = [os.path.join(dataset_dir, f"snr_--{snr}_val.txt")]
+            cfg.trainer.max_epochs += 5
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            trainer.fit(task, datamodule=dataset)
+
+        print(f"MixTraining") 
+        cfg.trainer.max_epochs += 5
+        cfg.data.dataset.name = [f"mix" for snr in snr_range]
+        cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"snr_--{snr}_train.txt") for snr in snr_range]
+        cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
+        cfg.data.dataset.ground_truths_val = [os.path.join(dataset_dir, f"snr_--{snr}_val.txt") for snr in snr_range]
+        dataset = build_dataset(cfg)
+        trainer = build_trainer(cfg)
+        trainer.fit(task, datamodule=dataset)       
 

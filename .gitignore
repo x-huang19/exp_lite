@@ -1,11 +1,12 @@
 *.png
-log/*
+*.pyc
+/log/*
 ./png
 result/*
 hmm2d_result/
 hmm2d_results/
 spec_line_logtis/
-data/
+/data/*
 exp.bundle
 .idea/
 .gitignore

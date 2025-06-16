@@ -17,18 +17,21 @@ function run() {
     data=$3
     model=$4
     lrconfig=$5
-    online=False
+    train_type='online_ger' # online_ger online offline mix
     local_norm=False
+    local_loss=False
+    save_flag=False
+    random_length=True
     echo $option
     if [ $option == 'debug' ]; then
         pro=debug
-        config_debug="gpus=1 trainer.max_epochs=1 
+        config_debug="gpus=1 trainer.max_epochs=2
             trainer.limit_train_batches=2
             trainer.progress_bar_refresh_rate=1
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0613_offline_lr1e-3_outdim512"
+        pro="0616_onlineger_lr1e-31e-7_outdim512_0.1dropout_randomlength"
         config_debug=""
     fi
     exp=$model
@@ -45,11 +48,6 @@ function run() {
                      $config_data_common
                      data.dataset.sample_rate=2000
                      data.dataset.has_valid=True
-                     data.dataset.name_val=[simulate_line_test]
-                     data.dataset.ground_truths_val=[/workplace/exp_lite/data/simulate_line_test/snr_mixed_all.txt]
-                     data.dataset.name=[ssl_simulate_line]
-                     data.dataset.ground_truths=[/workplace/exp_lite/data/simulate_line/snr_16.txt]
-                     data.dataset.Online=$online
                      sample_rate=2000
                      data.dataloader.batch_size=$batch_size"
 
@@ -72,8 +70,8 @@ function run() {
         config_model="model=LineSpecDetec 
                       model.frame_num=64 model.freq_num=256
                       model.batch_size=$batch_size model.use_ConsistencyLoss=False
-                      model.use_local_loss=False model.local_norm=$local_norm
-                      model.Transformer_hidden_dim=512 model.Transformer_input_dim=512
+                      model.use_local_loss=$local_loss model.local_loss_weight=0.3 model.local_norm=$local_norm
+                      model.Transformer_hidden_dim=512 model.Transformer_input_dim=512 model.use_random_length=$random_length
                       model.Transformer_dropout=0.5"
     else
         echo invalid model: $model
@@ -110,7 +108,6 @@ function run() {
     
     config_stage1="$config_base $config_data1 $config_model $config_optim1 $config_train_common
                     mix_train=False
-                    train_type=$online
                     trainer.max_steps=null
                     trainer.limit_val_batches=1
                     trainer.check_val_every_n_epoch=1
@@ -119,7 +116,9 @@ function run() {
                     model.spec_n_fft=2000
                     callback.checkpoint.every_n_train_steps=$one_epoch
                     callback.checkpoint.save_last=True
-                    label_exist=True" # simulate
+                    label_exist=True
+                    save_flag=$save_flag
+                    train_type=$train_type" # simulate
 
     config_stage2="$config_base $config_data2 $config_model $config_optim1 $config_train_common
                     resume=False checkpoint=$path/version_0/checkpoints/last.ckpt
@@ -128,7 +127,7 @@ function run() {
                     trainer.max_steps=$((one_cycle*cycle_num))
                     label_exist=False"
 
-    export CUDA_VISIBLE_DEVICES=0,1
+    export CUDA_VISIBLE_DEVICES=2
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug

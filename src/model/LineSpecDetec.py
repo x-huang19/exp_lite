@@ -343,8 +343,8 @@ class Local_loss(nn.Module):
             组合的局部结构损失
         """
         cont_loss = self.temporal_continuity_loss(pred, target, temporal_window)
-        edge_loss = self.frequency_edge_loss(pred, target, freq_window)
-        total_loss = cont_loss + edge_loss
+        # edge_loss = self.frequency_edge_loss(pred, target, freq_window) # TODO 在当前标签标准下边缘损失无效
+        total_loss = cont_loss
         return total_loss
 
 @dataclass

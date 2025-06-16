@@ -1,0 +1,33 @@
+train_pipeline:
+  - augmenter
+
+augmenter:
+  _target_: src.data.preprocess.spec_augment.SpectralAugmenter
+  weights: [0.2, 0.2, 0.2]
+  aug_type: serial
+
+# define all the augmentations to add to the `augmenter`
+augmentations:
+  - augment_add_Intermittency
+  - augment_add_FrequencyShift
+  - augment_add_Flip
+
+augment_add_Intermittency:
+  _target_: src.data.preprocess.spec_augment.SpectralIntermittencyAugment
+  name: add_Intermittency
+  block_size: [2, 5]
+  on_prob: 0.9
+  on_variation: [0.7, 1.2]
+  off_scale: 0.2
+
+augment_add_FrequencyShift:
+  _target_: src.data.preprocess.spec_augment.SpectralFrequencyShiftAugment
+  name: add_FrequencyShift
+  max_shift: 2  
+  shift_prob: 0.1
+  segment_size: [1, 3]
+
+augment_add_Flip:
+  _target_: src.data.preprocess.spec_augment.SpectralFlipAugment
+  name: add_Flip
+  flip_prob: 0.5

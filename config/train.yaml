@@ -37,7 +37,7 @@ tag: ${now:%Y-%m-%d_%H-%M-%S}
 label_exist: True
 mix_train: True
 train_type: offline
-
+save_flag: False
 
 datasets:
   - name: ["-20dB"]
