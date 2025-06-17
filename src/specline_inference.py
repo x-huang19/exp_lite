@@ -92,6 +92,7 @@ def predict(cfg: DictConfig):
     model = build_model(cfg).cuda(device=device).eval()
     sample_rate = int(cfg.sample_rate)
     threshold = cfg.th
+    test_type = cfg.test_type
     confusion_matrix = ConfusionMatrix(num_classes=2, threshold=threshold).cuda(device=device)
     lla_matrix = MeanMetric().cuda(device=device)
     test_set = Dataset(name, testlist)
@@ -114,28 +115,56 @@ def predict(cfg: DictConfig):
         label = batch.ground_truth.to(device)
         label = label.squeeze(dim=1)
         B, T, F = spec.shape
-        num_segments = T // segment_length
 
-        for seg_idx in range(num_segments):
-            frame_start = seg_idx * segment_length
-            if frame_start + segment_length > T:
-                break
-            segment_spec = spec[:, frame_start:frame_start + segment_length, :]
-            segment_label = label[:, frame_start:frame_start + segment_length, :]
-            with torch.no_grad():
-                x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
-            segment_label = (segment_label > 0.1).to(torch.float32)
-            segment_pred = segment_pred.squeeze(dim=1)
+        random.seed(777) # 固定种子 使得每个测试随机长度一致
+        if test_type == 'random_length':
+
+            # 随机长度
+            min_seg_len = segment_length // 2   # 你可以根据实际情况调整
+            max_seg_len = segment_length
+            frame_start = 0
+            while frame_start < T:
+                rand_seg_len = random.randint(min_seg_len, max_seg_len)
+                if frame_start + rand_seg_len > T:
+                    rand_seg_len = T - frame_start
+                segment_spec = spec[:, frame_start:frame_start + rand_seg_len, :]
+                segment_label = label[:, frame_start:frame_start + rand_seg_len, :]
+                with torch.no_grad():
+                    x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
+                segment_label = (segment_label > 0.1).to(torch.float32)
+                segment_pred = segment_pred.squeeze(dim=1)
+                frame_start += rand_seg_len
+
+                pred_binary_numpy = (segment_pred > threshold).long().cpu().numpy()  # 转换为二值矩阵
+                confusion_matrix.update(segment_pred, segment_label.long().cuda(device=device))
+                for b in range(B):
+                    pred_temp = segment_pred[b,:,:].squeeze(dim=1)
+                    label_temp = segment_label[b,:,:].squeeze(dim=1)
+                    lla_matrix(LLA_metric(pred_temp.float(), label_temp.float().cuda(device=device), threshold, 1))
+                
+        else:
+
+            num_segments = T // segment_length
+            for seg_idx in range(num_segments):
+                frame_start = seg_idx * segment_length
+                if frame_start + segment_length > T:
+                    break
+                segment_spec = spec[:, frame_start:frame_start + segment_length, :]
+                segment_label = label[:, frame_start:frame_start + segment_length, :]
+                with torch.no_grad():
+                    x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
+                segment_label = (segment_label > 0.1).to(torch.float32)
+                segment_pred = segment_pred.squeeze(dim=1)
+
+                pred_binary_numpy = (segment_pred > threshold).long().cpu().numpy()  # 转换为二值矩阵
+                confusion_matrix.update(segment_pred, segment_label.long().cuda(device=device))
+                for b in range(B):
+                    pred_temp = segment_pred[b,:,:].squeeze(dim=1)
+                    label_temp = segment_label[b,:,:].squeeze(dim=1)
+                    lla_matrix(LLA_metric(pred_temp.float(), label_temp.float().cuda(device=device), threshold, 1))
 
         x_feat_numpy = x_feat.cpu().numpy()
         segment_label_numpy = segment_label.cpu().numpy()
-        pred_binary_numpy = (segment_pred > threshold).long().cpu().numpy()  # 转换为二值矩阵
-        confusion_matrix.update(segment_pred, segment_label.long().cuda(device=device))
-
-        for b in range(B):
-            pred_temp = segment_pred[b,:,:].squeeze(dim=1)
-            label_temp = segment_label[b,:,:].squeeze(dim=1)
-            lla_matrix(LLA_metric(pred_temp.float(), label_temp.float().cuda(device=device), threshold, 1))
 
         if cfg.plot:
 

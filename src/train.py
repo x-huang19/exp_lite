@@ -164,7 +164,7 @@ def train(cfg: DictConfig):
         task = build_task(cfg)
         dataset_dir = '/workplace/exp_lite/data/simulate_data_v2'
         val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_only_intermittency'
-        snr_range = [12, 16, 20, 22, 24]
+        snr_range = [18, 20, 22, 24, 26, 28]
         cfg.trainer.max_epochs = 20
 
         for snr in snr_range:

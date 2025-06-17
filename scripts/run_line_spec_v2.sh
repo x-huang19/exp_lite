@@ -19,7 +19,7 @@ function run() {
     lrconfig=$5
     train_type='online_ger' # online_ger online offline mix
     local_norm=False
-    local_loss=False
+    local_loss=True
     save_flag=False
     random_length=True
     echo $option
@@ -31,7 +31,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0616_onlineger_lr1e-31e-7_outdim512_0.1dropout_randomlength"
+        pro="0617_lowsnr_onlineger_lr1e-31e-6_outdim512_0.1dropout_randomlength_localloss0.3"
         config_debug=""
     fi
     exp=$model
@@ -72,7 +72,7 @@ function run() {
                       model.batch_size=$batch_size model.use_ConsistencyLoss=False
                       model.use_local_loss=$local_loss model.local_loss_weight=0.3 model.local_norm=$local_norm
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512 model.use_random_length=$random_length
-                      model.Transformer_dropout=0.5"
+                      model.Transformer_dropout=0.1"
     else
         echo invalid model: $model
         exit 1
@@ -85,7 +85,7 @@ function run() {
         config_optim1="optim/algo=adamw optim.algo.weight_decay=1e-4 optim/schedule=cyclic
             optim.schedule.scheduler.step_size_up=$half_cycle
             optim.schedule.scheduler.step_size_down=$half_cycle
-            optim.schedule.scheduler.max_lr=1e-3 optim.schedule.scheduler.base_lr=1e-7"
+            optim.schedule.scheduler.max_lr=1e-3 optim.schedule.scheduler.base_lr=1e-6"
         one_cycle=$((half_cycle*2))
 
     elif [ $lrconfig == 'constant' ]; then
@@ -127,7 +127,7 @@ function run() {
                     trainer.max_steps=$((one_cycle*cycle_num))
                     label_exist=False"
 
-    export CUDA_VISIBLE_DEVICES=2
+    export CUDA_VISIBLE_DEVICES=0
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug

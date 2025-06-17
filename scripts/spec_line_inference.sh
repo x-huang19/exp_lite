@@ -69,14 +69,13 @@ function run() {
                    plot=True
                    th=$th
                    "
-    export CUDA_VISIBLE_DEVICES=1
+    export CUDA_VISIBLE_DEVICES=0
     python specline_inference.py $config_stage1
 }
-
-pro="0615_online_lr1e-31e-5_outdim512_localloss_addfreqshift_0.1dropout"
+pro="0616_onlineger_lr1e-31e-5_outdim512_0.1dropout_norandomlength"
 dataset_dir="simulate_data_train_only_intermittency"
 # dataset_dir="simulate_data_add_freqshift"
-version='version_13'
+version='version_10'
 th=0.5
 
 filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val")
