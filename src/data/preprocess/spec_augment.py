@@ -1,6 +1,7 @@
-import torch
+import random
 from typing import List, Tuple, Optional
 import scipy
+import torch
 import numpy as np
 from torch import Tensor
 from src.data.preprocess.base import Preprocessor
@@ -26,9 +27,9 @@ def generate_spec(snr: int = -10,
     T = 2000
     fs = 2000
     if num_lines_type == 'S':
-        num_lines_conf = {1: int(torch.randint(1, 5, (1,)).item()), 2: int(torch.randint(1, 3, (1,)).item()), 5: 0}
+        num_lines_conf = {1: random.randint(1, 4), 2: random.randint(1, 2), 5: 0}
     else:
-        num_lines_conf = {1: int(torch.randint(4, 7, (1,)).item()), 2: int(torch.randint(1, 4, (1,)).item()), 5: 0}
+        num_lines_conf = {1: random.randint(4, 6), 2: random.randint(1, 3), 5: 0}
 
     freq_intervals_conf = {}
     total_freq_intervals = []
@@ -37,7 +38,7 @@ def generate_spec(snr: int = -10,
         freq_intervals = []
         freq_lists = []
         while len(freq_intervals) < num_lines_conf[line_type]:
-            start_freq = int(torch.randint(10, n_freq - 5, (1,)).item())
+            start_freq = random.randint(10, n_freq - 5)
             end_freq = start_freq + 5
             overlap = False
             for s, e in total_freq_intervals:
@@ -48,17 +49,17 @@ def generate_spec(snr: int = -10,
                 total_freq_intervals.append((start_freq, end_freq))
                 freq_intervals.append((start_freq, end_freq))
                 if line_type == 1 or line_type == 5:
-                    freq_lists.append(int(torch.randint(start_freq, end_freq + 1, (1,)).item()))
+                    freq_lists.append(random.randint(start_freq, end_freq))
 
         freq_intervals_conf[line_type] = freq_intervals
         freq_list[line_type] = freq_lists 
 
     # 成簇      
     if group:
-        nums_group = int(torch.randint(2, 4, (1,)).item())
+        nums_group = random.randint(2,3)
         create = False
         while True:
-            start_freq = int(torch.randint(10, n_freq - 5, (1,)).item())
+            start_freq = random.randint(10, n_freq - 5)
             end_freq = start_freq + nums_group * 3
             overlap = False
             for s, e in total_freq_intervals:
@@ -68,9 +69,9 @@ def generate_spec(snr: int = -10,
                 
             if not overlap:
                 total_freq_intervals.append((start_freq, end_freq))
-                temp_freq_list = torch.randperm((end_freq - start_freq) // 3 + 1)[:nums_group] * 3 + start_freq
-                for cell in temp_freq_list.tolist():
-                    freq_list[1].append(int(cell))
+                temp_freq_list = random.sample(list(range(start_freq, end_freq + 1, 3)), nums_group)
+                for cell in temp_freq_list:
+                    freq_list[1].append(cell)
                 break
 
     freqs = {t: [] for t in [1,2]}
@@ -84,8 +85,8 @@ def generate_spec(snr: int = -10,
     k2 = num_lines_conf.get(2)
     for k in range(k2):
         freq_start, freq_end = freq_intervals_conf[2][k]
-        f_start = float(torch.empty(1).uniform_(freq_start, freq_end).item())
-        f_end = float(torch.empty(1).uniform_(freq_start, min(freq_end, freq_start + 4)).item())
+        f_start = np.random.uniform(freq_start, freq_end)  # 随机起始频率
+        f_end= np.random.uniform(freq_start, min(freq_end, freq_start + 4))  # 随机结束频率(大于起始频率)
         freqs[2].append((np.linspace(f_start, f_end, M), np.linspace(f_start, f_end, M)))  # 生成线性变化频率序列
 
     freq_dict = freqs
@@ -95,7 +96,7 @@ def generate_spec(snr: int = -10,
     K = len(all_freqs)  # 总频率线数量
 
     total_lines = sum([len(v) for v in freq_list.values()]) + num_lines_conf[2]
-    base_amps = [round(float(torch.empty(1).uniform_(0.5, 1).item()), 2) for _ in range(total_lines)] # aug1 强弱线谱
+    base_amps = [round(random.uniform(0.5, 1), 2) for _ in range(total_lines)] # aug1 强弱线谱
     t = np.arange(T)  # 时间序列
     an = np.tile(base_amps, (M, 1))
 
@@ -106,12 +107,12 @@ def generate_spec(snr: int = -10,
             frame_idx = 0
             while frame_idx < M:
                 # 决定块的状态和大小
-                is_on = torch.rand(1).item() < intermittency_on_prob
-                block_length = int(torch.randint(block_size[0], block_size[1] + 1, (1,)).item())
+                is_on = np.random.random() < intermittency_on_prob
+                block_length = random.randint(block_size[0], block_size[1]+1)
                 end_idx = min(frame_idx + block_length, M)
                 
                 if is_on:
-                    segment_variation = float(torch.empty(1).uniform_(intermittency_on_variation[0], intermittency_on_variation[1]).item())
+                    segment_variation = np.random.uniform(intermittency_on_variation[0], intermittency_on_variation[1])
                     an[frame_idx:end_idx, k] *= segment_variation
                 else:
                     an[frame_idx:end_idx, k] *= intermittency_offscale  # 减弱但不完全消失
@@ -120,7 +121,7 @@ def generate_spec(snr: int = -10,
     # aug3 频率扰动并生成时域信号
     a = an
     a = np.maximum(a, 0.0)
-    phi = torch.empty((M, K)).uniform_(0, 2 * np.pi).numpy()  # 随机生成初始相位
+    phi = np.random.uniform(0, 2*np.pi, size=(M, K))  # 随机生成初始相位
 
     # 生成信号
     S = np.zeros((M, T))  # 初始化信号矩阵 帧
@@ -135,8 +136,8 @@ def generate_spec(snr: int = -10,
                     f_total, label_total = freq_dict[freq_type][idx]
                     f = f_total[m]
                     if freq_shift:
-                        if torch.rand(1).item() < jitter_prob:
-                            f += float(torch.empty(1).uniform_(-jitter_range, jitter_range).item())
+                        if random.random() < jitter_prob:
+                            f += np.random.uniform(-jitter_range, jitter_range)
                     label_m = label_total[m]
                     break
                 total_length += len(freq_dict[freq_type])
@@ -150,7 +151,7 @@ def generate_spec(snr: int = -10,
     signal_power = np.mean(a**2/2)  # 计算信号功率
     snr_linear = 10**(snr/10)  # 将dB转换为线性比例
     noise_var = signal_power / snr_linear  # 计算噪声方差
-    noise = torch.normal(0, np.sqrt(noise_var), S.shape).numpy()
+    noise = np.random.normal(0, np.sqrt(noise_var), S.shape)  # 生成高斯白噪声
 
     # 将噪声加入信号
     S += noise
@@ -207,13 +208,13 @@ class SpectralIntermittencyAugment(AugmentWrapper):
         frame_idx = 0
         while frame_idx < time_dim:
             # 决定块的状态和大小
-            is_on = torch.rand(1).item() < self.on_prob
-            block_length = int(torch.randint(self.block_size[0], self.block_size[1], (1,)).item())
+            is_on = random.random() < self.on_prob
+            block_length = random.randint(self.block_size[0], self.block_size[1])
             end_idx = min(frame_idx + block_length, time_dim)
             
             if is_on:
                 # 对打开状态应用随机变化
-                segment_variation = float(torch.empty(1).uniform_(self.on_variation[0], self.on_variation[1]).item())
+                segment_variation = random.uniform(self.on_variation[0], self.on_variation[1])
                 result[frame_idx:end_idx, :] *= segment_variation
             else:
                 # 对关闭状态应用低缩放因子
@@ -266,13 +267,13 @@ class SpectralFrequencyShiftAugment(AugmentWrapper):
         # 按时间帧应用频率移位
         frame_idx = 0
         while frame_idx < time_dim:
-            if torch.rand(1).item() < self.shift_prob:
+            if random.random() < self.shift_prob:
                 # 决定段的大小
-                seg_length = int(torch.randint(self.segment_size[0], self.segment_size[1], (1,)).item())
+                seg_length = random.randint(self.segment_size[0], self.segment_size[1])
                 end_idx = min(frame_idx + seg_length, time_dim)
                 
                 # 决定频移量
-                shift = int(torch.randint(-self.max_shift, self.max_shift, (1,)).item())
+                shift = random.randint(-self.max_shift, self.max_shift)
                 
                 # 应用频移
                 if shift > 0:  # 右移
@@ -284,7 +285,7 @@ class SpectralFrequencyShiftAugment(AugmentWrapper):
                     result[frame_idx:end_idx, -shift:] = 0
             
             # 移动到下一段
-            frame_idx += int(torch.randint(self.segment_size[0], self.segment_size[1], (1,)).item())
+            frame_idx += random.randint(self.segment_size[0], self.segment_size[1])
         
         return result
 
@@ -318,10 +319,10 @@ class SpectralFlipAugment(AugmentWrapper):
         """对单个频谱图应用时间频率翻转"""
         # 频谱图形状 [freq, time]
         time_dim, freq_dim = spec.shape
-        if torch.rand(1).item() < self.flip_prob:
+        if torch.rand(1) < self.flip_prob:
             spec = torch.flip(spec, dims=[1])  # 水平翻转图像
             label = torch.flip(label, dims=[1])  # 水平翻转标签
-        if torch.rand(1).item() < self.flip_prob:
+        if torch.rand(1) < self.flip_prob:
             spec = torch.flip(spec, dims=[0])  # 垂直翻转图像 
             label = torch.flip(label, dims=[0])  # 垂直翻转标签
         return spec, label
