@@ -20,6 +20,8 @@ Generate: false
 # online simualte
 len_each_epoch: 2000
 snr: -10
+snr_range: [-26, -18]
+random_snr: False
 num_lines_type: S
 intermittency: True
 freq_shift: True

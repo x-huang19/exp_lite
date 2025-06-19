@@ -517,10 +517,10 @@ class LineSpecDetecModel(LightningModule):
         x = x.transpose(1, 2)
         x_norm_global = x_norm_global.transpose(1, 2)
         x_feat = x.clone()
-        x = x[:, :self.frame_num_val, :self.freq_num]
-        x_norm_global = x_norm_global[:, :self.frame_num_val, :self.freq_num]
+        x = x[:, :, :self.freq_num]
+        x_norm_global = x_norm_global[:, :, :self.freq_num]
 
-        label = label[:, :self.frame_num_val, :self.freq_num]
+        label = label[:, :, :self.freq_num]
 
         if self.local_norm:
 
@@ -616,7 +616,6 @@ class LineSpecDetecModel(LightningModule):
         if self.use_local_loss:
             local_loss = self.local_loss(pred_sigmoid, label)
             loss = loss + local_loss * self.local_loss_weight
-
         else:
             local_loss = torch.tensor(0.0, device=pred.device)
 

@@ -139,21 +139,27 @@ class DatasetOnlineGenerate:
     def __getitem__(self, idx):
 
         # seed everything 限制随机数种子
+        if self.cfg.random_snr == True:
+            snr = int(torch.randint(self.cfg.snr_range[0], self.cfg.snr_range[1], (1,)).item())
+        else:
+            snr = self.cfg.snr
+
         spec, label = generate_spec(
-                  self.cfg.snr, 
-                  self.cfg.num_lines_type, 
-                  self.cfg.intermittency, 
-                  self.cfg.freq_shift,
-                  self.cfg.group,
-                  self.cfg.block_size,        
-                  self.cfg.intermittency_on_prob,
-                  self.cfg.intermittency_on_variation,
-                  self.cfg.intermittency_offscale,
-                  self.cfg.jitter_prob,
-                  self.cfg.jitter_range,
-                  self.cfg.n_freq,
-                  self.cfg.n_frames
+                snr, 
+                self.cfg.num_lines_type, 
+                self.cfg.intermittency, 
+                self.cfg.freq_shift,
+                self.cfg.group,
+                self.cfg.block_size,        
+                self.cfg.intermittency_on_prob,
+                self.cfg.intermittency_on_variation,
+                self.cfg.intermittency_offscale,
+                self.cfg.jitter_prob,
+                self.cfg.jitter_range,
+                self.cfg.n_freq,
+                self.cfg.n_frames
         )
+
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
         
@@ -218,6 +224,8 @@ class TestDataset:
 class SimulateConfig:
     len_each_epoch: int = 2000
     snr: int = -10, 
+    snr_range: list = [-18,-26],
+    random_snr: bool = False,
     num_lines_type: str = 'S', 
     intermittency: bool = True, 
     freq_shift: bool = True,

@@ -94,10 +94,7 @@ class LineSpecDetecTask(BaseTask):
                 np.save(os.path.join(save_path, f'{self.global_step}_{batch_idx}_{b}_spec.npy'), spec_numpy)
                 np.save(os.path.join(save_path, f'{self.global_step}_{batch_idx}_{b}_label.npy'), label_numpy)
 
-        if self.label_exist:
-            loss_Consistency, loss = self.model(audio_input, label)
-        else:
-            loss = self.model(audio_input)
+        loss_Consistency, loss = self.model(audio_input, label)
         
         self._log_train_loss(loss.item(), batch_idx)
         self._log_train_loss_cos(loss_Consistency.item(), batch_idx)

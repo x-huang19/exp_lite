@@ -17,6 +17,7 @@ function run() {
     echo $model
     exp=$model
     local_norm=False
+    test_type=random_length
     batch_size=32
     config_base="project_name=$pro experiment_name=$exp task=classification"
     if [ $model == 'FLDNet' ]; then
@@ -62,6 +63,7 @@ function run() {
                    batch_size=$batch_size
                    checkpoint=$path/$version/checkpoints/$modelname
                    testlist=$testlist
+                   test_type=$test_type
                    prediction=$prediction
                    logits_save_path=$logits_save_path
                    gpu_num=$gpu_num
@@ -69,13 +71,13 @@ function run() {
                    plot=True
                    th=$th
                    "
-    export CUDA_VISIBLE_DEVICES=0
+    export CUDA_VISIBLE_DEVICES=1
     python specline_inference.py $config_stage1
 }
-pro="0616_onlineger_lr1e-31e-5_outdim512_0.1dropout_norandomlength"
+pro="0617_mixlowsnr_onlineger_lr1e-31e-6_outdim512_0.1dropout_randomlength_localloss0.3"
 dataset_dir="simulate_data_train_only_intermittency"
 # dataset_dir="simulate_data_add_freqshift"
-version='version_10'
+version='version_32'
 th=0.5
 
 filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val")

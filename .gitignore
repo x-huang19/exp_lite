@@ -10,6 +10,7 @@ spec_line_logtis/
 exp.bundle
 .idea/
 .gitignore
+src/__pycache__
 # # folder
 # /analysis
 # /data

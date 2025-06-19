@@ -17,11 +17,11 @@ function run() {
     data=$3
     model=$4
     lrconfig=$5
-    train_type='online_ger' # online_ger online offline mix
+    train_type='offline' # online_ger online offline mix
     local_norm=False
     local_loss=True
     save_flag=False
-    random_length=True
+    random_length=False
     echo $option
     if [ $option == 'debug' ]; then
         pro=debug
@@ -31,7 +31,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0617_lowsnr_onlineger_lr1e-31e-6_outdim512_0.1dropout_randomlength_localloss0.3"
+        pro="0619_mixlowsnr_offline_lr1e-31e-6_outdim512_0.1dropout_FLDNet"
         config_debug=""
     fi
     exp=$model
@@ -73,6 +73,8 @@ function run() {
                       model.use_local_loss=$local_loss model.local_loss_weight=0.3 model.local_norm=$local_norm
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512 model.use_random_length=$random_length
                       model.Transformer_dropout=0.1"
+    elif [ $model == 'FLDNet' ]; then
+        config_model="model=FLDNet"
     else
         echo invalid model: $model
         exit 1
@@ -127,7 +129,7 @@ function run() {
                     trainer.max_steps=$((one_cycle*cycle_num))
                     label_exist=False"
 
-    export CUDA_VISIBLE_DEVICES=0
+    export CUDA_VISIBLE_DEVICES=2
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug
