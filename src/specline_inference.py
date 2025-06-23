@@ -229,7 +229,7 @@ def predict(cfg: DictConfig):
     label_flat = torch.cat([l.flatten() for l in test_targets]).cpu().numpy()
     fpr, tpr, _ = roc_curve(label_flat, pred_flat)
     auc = roc_auc_score(label_flat, pred_flat)
-    np.save(np.array([fpr, tpr, auc]), f'{prediction}/roc_curve.npy')
+    np.save(f'{prediction}/roc_curve.npy', np.array([fpr, tpr, auc]))
 
     plt.figure(figsize=(8, 6))
     plt.plot(fpr, tpr, label=f'ROC Curve (AUC = {auc:.4f})')

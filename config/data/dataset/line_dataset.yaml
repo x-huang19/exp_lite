@@ -18,7 +18,7 @@ Online: false
 Generate: false
 
 # online simualte
-len_each_epoch: 2000
+len_each_epoch: 5400
 snr: -10
 snr_range: [-26, -18]
 random_snr: False

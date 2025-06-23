@@ -517,9 +517,10 @@ class LineSpecDetecModel(LightningModule):
         x = x.transpose(1, 2)
         x_norm_global = x_norm_global.transpose(1, 2)
         x_feat = x.clone()
+
+        # 测试时推理帧长由外部确定
         x = x[:, :, :self.freq_num]
         x_norm_global = x_norm_global[:, :, :self.freq_num]
-
         label = label[:, :, :self.freq_num]
 
         if self.local_norm:
@@ -553,19 +554,26 @@ class LineSpecDetecModel(LightningModule):
         x_norm_global = x_norm_global.transpose(1, 2)
         x_feat = x.clone()
             
-        # 随机裁剪时间 限定频率范围
-        frame_start = torch.randint(0, T - self.frame_num_max - 1, (1,), device=x.device).item()
-        x = x[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
-        x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
-        label = label[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+        # 每个batch随机长度进行训练 长度范围为设定的长度上下两个区间内
+        if self.use_random_length:
 
-        # 每个batch随机长度进行训练
-        if self.use_random_length: 
-            self.frame_num = torch.randint(self.frame_num_max // 2, self.frame_num_max, (1,), device=x.device).item()
+            half_frame_num_max = self.frame_num_max // 2
+            frame_start = torch.randint(0, T - self.frame_num_max - 1 - half_frame_num_max, (1,), device=x.device).item()
+            x = x[:, frame_start:frame_start + self.frame_num_max + half_frame_num_max, :self.freq_num]
+            x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max + half_frame_num_max, :self.freq_num]
+            label = label[:, frame_start:frame_start + self.frame_num_max + half_frame_num_max, :self.freq_num]
+
+            self.frame_num = torch.randint(half_frame_num_max, min(self.frame_num_max + half_frame_num_max, T), (1,), device=x.device).item() # 随机帧长
             x = x[:, :self.frame_num, :]
             x_norm_global = x_norm_global[:, :self.frame_num, :]
             label = label[:, :self.frame_num, :]
+
         else:
+            # 随机裁剪时间 限定频率范围
+            frame_start = torch.randint(0, T - self.frame_num_max - 1, (1,), device=x.device).item()
+            x = x[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+            x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+            label = label[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
             self.frame_num = self.frame_num_max
 
         if self.local_norm:

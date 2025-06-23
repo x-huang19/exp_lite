@@ -163,6 +163,22 @@ class FLDNetModel(LightningModule):
 
         return x_feat, x_norm_global, label
 
+    def preprocess_inference(self, x: Tensor, label: Tensor):
+        """
+        x: B T F
+        add OTA filter
+        """
+        B, T, F = x.shape
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
+        x = x.transpose(1, 2) # B T F
+        x_norm_global = x_norm_global.transpose(1, 2)
+        x_feat = x_norm_global.clone()
+            
+        x_norm_global = x_norm_global[:, :, :self.freq_num]
+        label = label[:, :, :self.freq_num]
+
+        return x_feat, x_norm_global, label
+
     def forward(self, x: Tensor, label: Tensor):
         """
             x : spec B 1 T F
@@ -203,6 +219,17 @@ class FLDNetModel(LightningModule):
             ls_loss = torch.tensor(0.0, device=pred.device)
 
         return ls_loss, loss, self.sigmoid(pred), label
+
+    def forward_inference(self, x: Tensor, label:Tensor):
+
+        x = x.squeeze_(1)
+        label = label.squeeze_(1)
+        x_feat, x, label = self.preprocess_inference(x, label)
+
+        x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
+        pred = torch.squeeze(x, dim=1)
+
+        return x_feat, self.sigmoid(pred), label    
 
     @staticmethod
     def build(

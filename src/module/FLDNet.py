@@ -928,6 +928,7 @@ class FLDNetModule(nn.Module):
 class CompositeLoss(nn.Module):
     def __init__(self, alpha=0.5):
         super(CompositeLoss, self).__init__()
+        self.sigmoid = nn.Sigmoid()
 
     def forward(self, pred, target):
         return self.local_structure_loss(self.sigmoid(pred), target)

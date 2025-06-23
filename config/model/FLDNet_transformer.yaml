@@ -1,0 +1,25 @@
+_target_: src.model.FLDNet_transformer.FLDNet_TransformerModelConfig
+
+FLDNet_input_channel: int = 1
+FLDNet_encoder_channel_num: [16, 32, 64, 128] # 编码器通道数
+FLDNet_encoder_layer_num: [1, 4, 6, 8] # 编码器层数
+FLDNet_decoder_channel_num: [64, 32, 16] # 解码器通道数
+FLDNet_decoder_layer_num: [3, 2, 1] # 解码器层数
+
+FLDNet_blocks: 'Bottleneck' # 编码器和解码器块类型
+FLDNet_block_drop_path: 0.
+FLDNet_block_kwargs: None
+FLDNet_manual_stride: None
+
+Transformer_hidden_dim: 256
+Transformer_num_layers: 2
+Transformer_num_heads: 8
+Transformer_ffn_dim: 1024
+Transformer_dropout: 0.3
+Transformer_max_seq_len: 1000     # 位置编码参数
+Transformer_use_causal_mask: True  # 启用因果掩码
+
+frame_num_max: 64
+freq_num: 256
+use_ls_loss: False
+ls_loss_weight: 0.3

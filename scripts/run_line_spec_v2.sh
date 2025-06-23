@@ -10,6 +10,7 @@ gpu_num=$2
 data=$3
 model=$4
 lrconfig=$5
+cuda_idx=$6
 
 function run() {
     option=$1
@@ -17,11 +18,14 @@ function run() {
     data=$3
     model=$4
     lrconfig=$5
-    train_type='offline' # online_ger online offline mix
+    cuda_idx=$6
+    train_type='online_ger' # online_ger online offline mix
     local_norm=False
-    local_loss=True
+    local_loss=False
     save_flag=False
     random_length=False
+    frame_num=128
+    dropout=0.5
     echo $option
     if [ $option == 'debug' ]; then
         pro=debug
@@ -31,7 +35,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0619_mixlowsnr_offline_lr1e-31e-6_outdim512_0.1dropout_FLDNet"
+        pro="0623_FLDNet-transformer_mixlowsnr_onlineger_lr1e-31e-6_outdim512_dropout$dropout-framelength$frame_num"
         config_debug=""
     fi
     exp=$model
@@ -72,9 +76,15 @@ function run() {
                       model.batch_size=$batch_size model.use_ConsistencyLoss=False
                       model.use_local_loss=$local_loss model.local_loss_weight=0.3 model.local_norm=$local_norm
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512 model.use_random_length=$random_length
-                      model.Transformer_dropout=0.1"
+                      model.Transformer_dropout=$dropout"
     elif [ $model == 'FLDNet' ]; then
         config_model="model=FLDNet"
+    elif [ $model == 'FLDNet_transformer' ]; then
+        config_model="model=FLDNet_transformer
+                      model.frame_num_max=$frame_num model.freq_num=256
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.05
+                      model.Transformer_hidden_dim=256
+                      model.Transformer_dropout=$dropout"   
     else
         echo invalid model: $model
         exit 1
@@ -114,8 +124,6 @@ function run() {
                     trainer.limit_val_batches=1
                     trainer.check_val_every_n_epoch=1
                     resume=False
-                    model.spec_sample_rate=2000
-                    model.spec_n_fft=2000
                     callback.checkpoint.every_n_train_steps=$one_epoch
                     callback.checkpoint.save_last=True
                     label_exist=True
@@ -124,17 +132,15 @@ function run() {
 
     config_stage2="$config_base $config_data2 $config_model $config_optim1 $config_train_common
                     resume=False checkpoint=$path/version_0/checkpoints/last.ckpt
-                    model.spec_sample_rate=5000
-                    model.spec_n_fft=5000
                     trainer.max_steps=$((one_cycle*cycle_num))
                     label_exist=False"
 
-    export CUDA_VISIBLE_DEVICES=2
+    export CUDA_VISIBLE_DEVICES=$cuda_idx
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug
     fi
 }
-# bash ./scripts/run_line_spec.sh train 1 line_dataset Conv1DEncoderDecoder cycv1
-# bash ./scripts/run_line_spec_v2.sh train 1 line_dataset LineSpecDetec cycv1
-run $option $gpu_num $data $model $lrconfig
+# bash ./scripts/run_line_spec.sh train 1 line_dataset Conv1DEncoderDecoder cycv1 1
+# bash ./scripts/run_line_spec_v2.sh train 1 line_dataset LineSpecDetec cycv1 1
+run $option $gpu_num $data $model $lrconfig $cuda_idx
