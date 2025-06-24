@@ -35,11 +35,13 @@ function run() {
     # 指定数据位置的配置文件
     if [ $data == 'line_dataset' ]; then
         config_data_common="$config_data_common"
-        config_data1="data/dataset=line_dataset 
-                     $config_data_common 
-                     data.dataloader.batch_size=64 
+        
+        config_data1="data/dataset=line_dataset
+                     $config_data_common
                      data.dataset.sample_rate=2000
-                     sample_rate=2000"
+                     data.dataset.has_valid=True
+                     sample_rate=2000
+                     data.dataloader.batch_size=$batch_size"
     else
         echo invalid dataset: $data
         exit 1

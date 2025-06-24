@@ -20,4 +20,7 @@ spec_norm: False
 spec_low_cut: 0
 spec_high_cut: 256
 
-feat_flip: True
+frame_num_max: 64
+freq_num: 256
+use_ls_loss: False
+ls_loss_weight: 0.3

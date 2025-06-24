@@ -928,20 +928,13 @@ class FLDNetModule(nn.Module):
 class CompositeLoss(nn.Module):
     def __init__(self, alpha=0.5):
         super(CompositeLoss, self).__init__()
-        self.alpha = alpha
-        self.ce_loss = nn.BCEWithLogitsLoss()
         self.sigmoid = nn.Sigmoid()
-        
+
     def forward(self, pred, target):
-        # 交叉熵损失
-        ce_loss = self.ce_loss(pred, target)
-        # 局部结构损失
-        ls_loss = self.local_structure_loss(self.sigmoid(pred), target)
-        # 总损失
-        return ce_loss, ls_loss
+        return self.local_structure_loss(self.sigmoid(pred), target)
 
     def local_structure_loss(self, pred, target):
-        # 这里简化处理，实际需要根据论文中的公式实现
+
         assert pred.shape == target.shape # 确保输入维度相同
         # 根据target=1分离patch
         B, H, W = pred.shape

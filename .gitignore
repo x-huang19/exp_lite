@@ -10,9 +10,13 @@ spec_line_logtis/
 *.bundle
 .idea/
 .gitignore
+<<<<<<< HEAD
 /model
 /model_0624
 *.pyc
+=======
+src/__pycache__
+>>>>>>> bundle-repo/exp
 # # folder
 # /analysis
 # /data

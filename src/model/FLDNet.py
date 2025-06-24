@@ -11,13 +11,120 @@ from pytorch_lightning import LightningModule
 from src.module.FLDNet import FLDNetModule, FLDNetModuleConfig, CompositeLoss
 from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
 
+def OTA_smooth(p: torch.Tensor):
+    # 对数据进行OTA平滑
+    """
+    频谱平滑算法，用于水下被动声纳信号处理中去除连续谱的干扰
+    
+    参数:
+        p: 输入频谱矩阵 (torch.Tensor)，形状为 [B, nf, nt]
+           其中 B 为批次大小 nf 为频率点数 nt 为时间点数
+        
+    返回:
+        out: 平滑后的频谱矩阵 (torch.Tensor)，与输入 p 形状相同 [B, nf, nt]
+    """
+    # p 的原始形状是 [B, nf, nt]
+    # 将 nf 和 nt 维度交换，得到 [B, nt, nf] 以便按列（原始频率）处理
+    p_t = p.permute(0, 2, 1)
+    B, nt, nf = p_t.shape
+
+    M = 1  # 窗口大小
+    alpha = 1.2  # 阈值系数
+
+    # 边缘填充
+    # p_t[:, :, 0:1] 形状为 [B, nt, 1]。将其扩展为 [B, nt, M]
+    pad_val_start = p_t[:, :, 0:1].expand(-1, -1, M)
+    # p_t[:, :, -1:] 形状为 [B, nt, 1]。将其扩展为 [B, nt, M]
+    pad_val_end = p_t[:, :, -1:].expand(-1, -1, M)
+    
+    # 沿维度2（nf 维度）拼接
+    padded_p = torch.cat((pad_val_start, p_t, pad_val_end), dim=2)  # 形状为 [B, nt, M + nf + M]
+
+    out = torch.zeros_like(p_t, device=p.device, dtype=p.dtype) # 形状为 [B, nt, nf]
+
+    for k_col_padded in range(M, M + nf):  # k_col_padded 遍历 padded_p 中的中心列的原始索引范围 (对应 nf 维度)
+        
+        window = padded_p[:, :, k_col_padded - M : k_col_padded + M + 1]  # 获取窗口数据; 形状 [B, nt, 2*M+1]
+        tmp_sorted, _ = torch.sort(window, dim=2)  # 对窗口内的值进行排序 (沿维度2, 即窗口维度)
+        
+        # 确保 tmp_sorted 是浮点型以便计算均值
+        tmp_mean = torch.mean(tmp_sorted.float(), dim=2, keepdim=True)  # 计算窗口内的平均值; 形状 [B, nt, 1]
+        tmp_flag = tmp_sorted < (alpha * tmp_mean)  # 标记小于阈值(alpha*平均值)的点; BoolTensor, 形状 [B, nt, 2*M+1]
+        
+        # 只对标记点进行加权平均
+        denominator = torch.sum(tmp_flag, dim=2, dtype=p.dtype) # 分母; 形状 [B, nt]
+        numerator = torch.sum(tmp_sorted * tmp_flag, dim=2)  # 分子; 形状 [B, nt]
+        
+        # 处理可能的除零情况
+        final_mean = torch.zeros(B, nt, device=p.device, dtype=p.dtype) # 形状 [B, nt]
+        
+        nonzero_idx = torch.abs(denominator) > 1e-9 # 选择分母不为零的索引, 形状 [B, nt]
+        
+        final_mean[nonzero_idx] = numerator[nonzero_idx] / denominator[nonzero_idx]
+        
+        # out 的列索引对应于 p_t 的列索引
+        out[:, :, k_col_padded - M] = final_mean
+
+    return out.permute(0, 2, 1) # 转置回原始形状 [B, nf, nt]
+
+def extract_compensated_spectrum(P: torch.Tensor, eps=1e-9):
+    """
+    提取补偿后的频谱图，包含连续谱估计、减去连续谱并进行补偿和归一化
+    
+    参数:
+        P: 输入频谱矩阵 (torch.Tensor)，形状为 [B, nf, nt]，
+           其中 B 为批次大小，nf 为频率点数，nt 为时间点数
+        
+    返回:
+        compensated_spectrum: 补偿后的频谱矩阵 (torch.Tensor)，形状为 [B, nf, nt]
+    """ 
+    # P 的形状为 [B, nf, nt]
+    
+    continuous_spectrum = OTA_smooth(P)  # P 是张量, 返回张量, 形状 [B, nf, nt]
+    sf = P
+    sf_smooth = continuous_spectrum  # 形状 [B, nf, nt]
+    
+    # 频谱补偿
+    y_before_compensate = sf - sf_smooth  # 形状 [B, nf, nt]
+    
+    # 计算 sf_smooth 每列的最小值和最大值 (沿维度1，即频率轴 nf)
+    # .values 用于获取值张量，丢弃索引张量
+    sf_smooth_min_vals = torch.min(sf_smooth, dim=1, keepdim=True).values  # 形状 [B, 1, nt]
+    sf_smooth_max_vals = torch.max(sf_smooth, dim=1, keepdim=True).values  # 形状 [B, 1, nt]
+
+    sf_smooth_range = sf_smooth_max_vals - sf_smooth_min_vals  # 形状 [B, 1, nt]
+    
+    # 归一化 sf_smooth 用于计算补偿因子
+    # (sf_smooth - 其对应频率轴的最小值) / (其对应频率轴的范围 + eps)
+    # PyTorch 会自动进行广播
+    sf_compensate = (sf_smooth - sf_smooth_min_vals) / (sf_smooth_range + eps)  # 形状 [B, nf, nt]
+    
+    y = y_before_compensate / (1 + sf_compensate + eps)  # 形状 [B, nf, nt], 为分母也添加eps
+    
+    # 归一化 y
+    # 计算 y 每列的最小值和最大值 (沿维度1，即频率轴 nf)
+    y_min_vals = torch.min(y, dim=1, keepdim=True).values  # 形状 [B, 1, nt]
+    y_max_vals = torch.max(y, dim=1, keepdim=True).values  # 形状 [B, 1, nt]
+
+    y_range = y_max_vals - y_min_vals  # 形状 [B, 1, nt]
+    
+    # (y - 其对应频率轴的最小值) / (其对应频率轴的范围 + eps)
+    y_normalized = (y - y_min_vals) / (y_range + eps)  # 形状 [B, nf, nt]
+    
+    # 存储结果
+    compensated_spectrum = y_normalized
+    
+    return y, compensated_spectrum
+
 @dataclass
 class FLDNetModelConfig(
     FLDNetModuleConfig,
     SpecModuleConfig
 ):
-    alpha: float = 0.5
-    feat_flip: bool = True
+    frame_num_max: int = 64
+    freq_num: int = 256
+    use_ls_loss: bool = False
+    ls_loss_weight: float = 0
     
 class FLDNetModel(LightningModule):
     def __init__(
@@ -28,57 +135,101 @@ class FLDNetModel(LightningModule):
         self.cfg = cfg
         self.feature = SpecModule(cfg)
         self.encoder = FLDNetModule(cfg)
-        self.loss_fn = CompositeLoss(cfg.alpha)
+        self.BCELoss = nn.BCEWithLogitsLoss()
+        self.ls_loss = CompositeLoss()
+        self.use_ls_loss = cfg.use_ls_loss
+        self.ls_loss_weight = cfg.ls_loss_weight
+
         self.sigmoid = nn.Sigmoid()
-        self.flip = cfg.feat_flip
-        self.p_flip = 0.5
+        self.frame_num_max = cfg.frame_num_max
+        self.freq_num = cfg.freq_num
 
     def preprocess_feat(self, x: Tensor, label: Tensor):
-        '''
-            inpur shape:
-            x : B F T
-            label: B 1 T F
-        '''
-        # 取随机时长
-        frame_start = random.randint(0, 240)
-        x = x[:, 0:256, frame_start:frame_start + 256]
-        x = x.transpose(1,2) # B T F 每一列是频率
-
-        label = label.squeeze(dim=1)
-        label = label[:, frame_start:frame_start + 256, :]
-        # 随机进行水平或垂直翻转
-        if self.flip:
-            if torch.rand(1) < self.p_flip:
-                x = torch.flip(x, dims=[2])  # 水平翻转图像
-                label = torch.flip(label, dims=[2])  # 水平翻转标签
-            if torch.rand(1) < self.p_flip:
-                x = torch.flip(x, dims=[1])  # 垂直翻转图像
-                label = torch.flip(label, dims=[1])  # 垂直翻转标签
+        """
+        x: B T F
+        add OTA filter
+        """
+        B, T, F = x.shape
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
+        x = x.transpose(1, 2) # B T F
+        x_norm_global = x_norm_global.transpose(1, 2)
+        x_feat = x_norm_global.clone()
             
-        return x, label
+        # 随机裁剪时间 限定频率范围
+        frame_start = torch.randint(0, T - self.frame_num_max - 1, (1,), device=x.device).item()
+        x = x[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+        x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+        label = label[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+
+        return x_feat, x_norm_global, label
+
+    def preprocess_inference(self, x: Tensor, label: Tensor):
+        """
+        x: B T F
+        add OTA filter
+        """
+        B, T, F = x.shape
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
+        x = x.transpose(1, 2) # B T F
+        x_norm_global = x_norm_global.transpose(1, 2)
+        x_feat = x_norm_global.clone()
+            
+        x_norm_global = x_norm_global[:, :, :self.freq_num]
+        label = label[:, :, :self.freq_num]
+
+        return x_feat, x_norm_global, label
 
     def forward(self, x: Tensor, label: Tensor):
         """
-            x : wav B, 1, T
+            x : spec B 1 T F
             label: label_matrix B, T, F
         """
-        with torch.cuda.amp.autocast(False):
-            x = self.feature(x) # B F T 256*500
-        x_new, label_new = self.preprocess_feat(x, label)
+        # with torch.cuda.amp.autocast(False):
+        #     x = self.feature(x) # B F T 256*500
+        x = x.squeeze_(1)
+        label = label.squeeze_(1)
+        _, x, label = self.preprocess_feat(x, label)
         
-        x = self.encoder(x_new.unsqueeze_(1)) # B 1 256 256
-        pred_map = torch.squeeze(x, dim=1)
-        ce_loss, ls_loss = self.loss_fn(pred_map, label_new)
-        return ce_loss, ls_loss, self.sigmoid(pred_map), label_new
-    
-    def inference(self, x: Tensor):
-        with torch.cuda.amp.autocast(False):
-            feat = self.feature(x)
+        x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
+        pred = torch.squeeze(x, dim=1)
 
-        feat = feat[:, 0:256, 0:256]
-        x = feat.transpose(1,2)
-        x = torch.squeeze(self.encoder(x.unsqueeze_(1)), dim=1) # B 256 256
-        return self.sigmoid(x), feat
+        loss = self.BCELoss(pred, label)
+        if self.use_ls_loss:
+            ls_loss = self.ls_loss(pred, label)
+            loss = loss + ls_loss * self.ls_loss_weight
+        else:
+            ls_loss = torch.tensor(0.0, device=pred.device)
+
+        return ls_loss, loss
+    
+    def forward_val(self, x: Tensor, label:Tensor):
+
+        x = x.squeeze_(1)
+        label = label.squeeze_(1)
+        _, x, label = self.preprocess_feat(x, label)
+        
+        x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
+        pred = torch.squeeze(x, dim=1)
+
+        loss = self.BCELoss(pred, label)
+        if self.use_ls_loss:
+            ls_loss = self.ls_loss(pred, label)
+            loss = loss + ls_loss * self.ls_loss_weight
+        else:
+            ls_loss = torch.tensor(0.0, device=pred.device)
+
+        return ls_loss, loss, self.sigmoid(pred), label
+
+    def forward_inference(self, x: Tensor, label:Tensor):
+
+        x = x.squeeze_(1)
+        label = label.squeeze_(1)
+        x_feat, x, label = self.preprocess_inference(x, label)
+
+        x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
+        pred = torch.squeeze(x, dim=1)
+
+        return x_feat, self.sigmoid(pred), label    
 
     @staticmethod
     def build(

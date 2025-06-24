@@ -127,7 +127,7 @@ def preprocess_spec_train(x, label):
 
 def train(cfg: DictConfig):
 
-    seed_everything(cfg.seed, workers=True)
+    seed_everything(cfg.seed, workers=True) # workers 保证不同work进程之间的seed也不一样
 
     # cfg.data.dataset.Online = True
     # cfg.data.dataset.Generate = True
@@ -164,9 +164,9 @@ def train(cfg: DictConfig):
         task = build_task(cfg)
         dataset_dir = '/workplace/exp_lite/data/simulate_data_v2'
         val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_only_intermittency'
-        snr_range = [18, 20, 22, 24, 26, 28]
+        snr_range = [18, 20, 22, 24, 26]
         cfg.trainer.max_epochs = 20
-
+        cfg.data.dataset.random_snr = False
         for snr in snr_range:
 
             ### stage1 simple distubance default
@@ -188,7 +188,8 @@ def train(cfg: DictConfig):
             trainer = build_trainer(cfg)
             trainer.fit(task, datamodule=dataset)
         
-        print(f"MixTraining") 
+        print(f"MixTraining")
+        cfg.data.dataset.random_snr = True
         cfg.trainer.max_epochs += 10
         cfg.data.dataset.num_lines_type = 'L'
         cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
@@ -250,8 +251,8 @@ def train(cfg: DictConfig):
         cfg.data.dataset.Generate = False
         task = build_task(cfg)
         dataset_dir = '/workplace/exp_lite/data/simulate_data_add_freqshift'
-        snr_range = [12, 16, 20, 22, 24]
-        cfg.trainer.max_epochs = 45
+        snr_range = [18, 20, 22, 24, 26]
+        cfg.trainer.max_epochs = 40
         for snr in snr_range:
 
             print(f"Training with dataset: -{snr}")
@@ -265,7 +266,7 @@ def train(cfg: DictConfig):
             trainer.fit(task, datamodule=dataset)
 
         print(f"MixTraining") 
-        cfg.trainer.max_epochs += 5
+        cfg.trainer.max_epochs += 10
         cfg.data.dataset.name = [f"mix" for snr in snr_range]
         cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"snr_--{snr}_train.txt") for snr in snr_range]
         cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]

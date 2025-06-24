@@ -6,14 +6,21 @@
 # source scripts/ga24/func_base.sh
 
 model=$1
+pro=$2
+version_idx=$3
+cuda_idx=$4
 
-function run() {
+function run() 
+{
     model=$1
     pro=$2
     filename=$3
     version=$4
     th=$5
     dataset_dir=$6
+    cuda_idx=$7
+    segment_length=$8
+    test_type=$9
     echo $model
     exp=$model
     local_norm=False
@@ -24,7 +31,15 @@ function run() {
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec 
                       model.frame_num=64 model.freq_num=256
-                      model.frame_num_val=64
+                      model.frame_num_val=$segment_length
+                      model.batch_size=$batch_size model.use_ConsistencyLoss=False
+                      model.use_local_loss=True model.local_norm=$local_norm
+                      model.Transformer_hidden_dim=512 model.Transformer_input_dim=512
+                      model.Transformer_dropout=0.3"
+    elif [ $model == 'FLDNet_transformer' ]; then
+        config_model="model=LineSpecDetec 
+                      model.frame_num=64 model.freq_num=256
+                      model.frame_num_val=$segment_length
                       model.batch_size=$batch_size model.use_ConsistencyLoss=False
                       model.use_local_loss=True model.local_norm=$local_norm
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512
@@ -39,7 +54,12 @@ function run() {
     testlist=$PWD/data/$dataset_dir/$filename.txt
     modelname="last.ckpt"
 
-    prediction=$PWD/result/$pro/$dataset_dir/$version/$filename/$modelname
+    if [ "$test_type" == "random_length" ]; then
+        prediction=$PWD/result/$pro/$dataset_dir/$version/$test_type/$modelname/$filename
+    else
+        prediction=$PWD/result/$pro/$dataset_dir/$version/$test_type/$segment_length/$modelname/$filename
+    fi
+
     logits_save_path=$PWD/spec_line_logtis/$version/$filename/$modelname
 
     if [ ! -d "$prediction" ]; then
@@ -62,6 +82,8 @@ function run() {
                    batch_size=$batch_size
                    checkpoint=$path/$version/checkpoints/$modelname
                    testlist=$testlist
+                   test_type=$test_type
+                   segment_length=$segment_length
                    prediction=$prediction
                    logits_save_path=$logits_save_path
                    gpu_num=$gpu_num
@@ -69,22 +91,31 @@ function run() {
                    plot=True
                    th=$th
                    "
-    export CUDA_VISIBLE_DEVICES=0
+    export CUDA_VISIBLE_DEVICES=$cuda_idx
     python specline_inference.py $config_stage1
 }
-pro="0616_onlineger_lr1e-31e-5_outdim512_0.1dropout_norandomlength"
-dataset_dir="simulate_data_train_only_intermittency"
+
+dataset_dir="simulate_data_add_freqshift"
 # dataset_dir="simulate_data_add_freqshift"
-version='version_10'
+# simulate_data_train_only_intermittency
+version="version_$version_idx"
 th=0.5
 
-filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val")
-# filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
+# "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val"
+#  "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val"
+# filename_list=("snr_-10_val")
+
+filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
 list_length=${#filename_list[@]}
 index=0
 while [ $index -lt $list_length ]; do
   filename="${filename_list[$index]}"
   echo $filename
-  run $model $pro $filename $version $th $dataset_dir
+  run $model $pro $filename $version $th $dataset_dir $cuda_idx 32 norandom_length
+  run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 norandom_length
+  run $model $pro $filename $version $th $dataset_dir $cuda_idx 128 norandom_length
+  run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 random_length
   index=$((index + 1))
 done
+
+# bash ./scripts/spec_line_inference.sh FLDNet 0619_mixlowsnr_onlineger_lr1e-31e-6_outdim512_0.1dropout_FLDNet 22 1
