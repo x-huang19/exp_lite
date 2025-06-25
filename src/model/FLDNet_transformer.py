@@ -180,6 +180,16 @@ class FLDNet_TransformerModel(LightningModule):
 
         return x_feat, x_norm_global, label
 
+    def preprocess_x(self, x: Tensor):
+
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
+        x = x.transpose(1, 2) # B T F
+        x_norm_global = x_norm_global.transpose(1, 2)
+        x_feat = x_norm_global.clone()
+        x_norm_global = x_norm_global[:, :, :self.freq_num]
+
+        return x_feat, x_norm_global      
+
     def forward(self, x: Tensor, label: Tensor):
         """
             x : spec B 1 T F
@@ -233,6 +243,15 @@ class FLDNet_TransformerModel(LightningModule):
 
         return x_feat, self.sigmoid(pred), label    
 
+    def extract_embedding(self, x: Tensor):
+
+        x = x.squeeze_(1)
+        x_feat, x = self.preprocess_x(x)
+        x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
+        x_encoded = torch.squeeze(x, dim=1)
+
+        return x_feat, x_encoded       
+        
     @staticmethod
     def build(
         cfg: FLDNet_TransformerModelConfig,
