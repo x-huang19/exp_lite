@@ -24,23 +24,24 @@ import numpy as np
 import os
 import scipy
 
+model_type = 'FLDNet'
 device = 'cuda:0' if torch.cuda.is_available() else 'cpu'
-model_package = 'src.model.LineSpecDetec'
-cfg = OmegaConf.load('/workplace/exp_lite/config/model/LineSpecDetec.yaml')
-cfg.flip = False
-cfg.batch_size = 1
-name = 'LineSpecDetecModel'
+model_package = f'src.model.{model_type}'
+cfg = OmegaConf.load(f'/workplace/exp_lite/config/model/{model_type}.yaml')
+# cfg.flip = False
+# cfg.batch_size = 1
+name = f'{model_type}Model'
 model_class = getattr(import_module(model_package), name)
 print(f'{model_class}')
 
-train_param = '0613_offline_lr1e-3_outdim512_localnorm'
+train_param = '0619_mixlowsnr_offline_lr1e-31e-6_outdim512_0.1dropout_FLDNet'
 os.makedirs(f'./result/{train_param}', exist_ok=True)
-model_ckpt_path = f'/workplace/exp_lite/model/version_11/checkpoints/last.ckpt'
+model_ckpt_path = f'/workplace/exp_lite/model_0624/FLDNet/version_5/checkpoints/last.ckpt'
 model_name = os.path.basename(model_ckpt_path)[:-4]
 
 model_cfg = instantiate(cfg)
-model_cfg.Transformer_input_dim = 512
-model_cfg.local_norm = True
+# model_cfg.Transformer_input_dim = 512
+# model_cfg.local_norm = True
 
 model = model_class.build(
         model_cfg, model_ckpt_path)
@@ -113,7 +114,7 @@ else:
             # filename = os.path.basename(test_npy_path[:-4])
 
             _, _, Sxx = scipy.signal.spectrogram(wav, fs, nperseg=fs, noverlap=0)
-            spec = Sxx[:256,:].T # T, F
+            spec = Sxx[:256, :].T # T, F
             seg = True
             if seg:
                 segment_length = 64
@@ -219,6 +220,7 @@ else:
         f.close()
 
     else:
+
         print('...')
         # dataset_path = '/workplace'
 
