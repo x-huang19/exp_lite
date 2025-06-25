@@ -37,13 +37,11 @@ function run()
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512
                       model.Transformer_dropout=0.3"
     elif [ $model == 'FLDNet_transformer' ]; then
-        config_model="model=LineSpecDetec 
-                      model.frame_num=64 model.freq_num=256
-                      model.frame_num_val=$segment_length
-                      model.batch_size=$batch_size model.use_ConsistencyLoss=False
-                      model.use_local_loss=True model.local_norm=$local_norm
-                      model.Transformer_hidden_dim=512 model.Transformer_input_dim=512
-                      model.Transformer_dropout=0.3"
+        config_model="model=FLDNet_transformer
+                      model.frame_num_max=$frame_num model.freq_num=256
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.05
+                      model.Transformer_hidden_dim=256
+                      model.Transformer_dropout=0.5" 
     else
         echo invalid model: $model
         exit 1
@@ -88,7 +86,7 @@ function run()
                    logits_save_path=$logits_save_path
                    gpu_num=$gpu_num
                    gpu_id=0
-                   plot=True
+                   plot=False
                    th=$th
                    "
     export CUDA_VISIBLE_DEVICES=$cuda_idx
@@ -114,7 +112,7 @@ while [ $index -lt $list_length ]; do
   run $model $pro $filename $version $th $dataset_dir $cuda_idx 32 norandom_length
   run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 norandom_length
   run $model $pro $filename $version $th $dataset_dir $cuda_idx 128 norandom_length
-  run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 random_length
+#   run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 random_length
   index=$((index + 1))
 done
 

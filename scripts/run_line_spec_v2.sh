@@ -19,12 +19,12 @@ function run() {
     model=$4
     lrconfig=$5
     cuda_idx=$6
-    train_type='online_ger' # online_ger online offline mix
+    train_type='offline' # online_ger online offline mix
     local_norm=False
     local_loss=False
     save_flag=False
     random_length=False
-    frame_num=128
+    frame_num=64
     dropout=0.5
     echo $option
     if [ $option == 'debug' ]; then
