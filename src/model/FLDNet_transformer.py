@@ -249,8 +249,9 @@ class FLDNet_TransformerModel(LightningModule):
         x_feat, x = self.preprocess_x(x)
         x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
         x_encoded = torch.squeeze(x, dim=1)
+        pred = self.decoder(x_encoded)
 
-        return x_feat, x_encoded       
+        return x_feat, x_encoded, pred   
         
     @staticmethod
     def build(
