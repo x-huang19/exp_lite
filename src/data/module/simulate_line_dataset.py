@@ -150,6 +150,7 @@ class DatasetOnlineGenerate:
                 self.cfg.intermittency, 
                 self.cfg.freq_shift,
                 self.cfg.group,
+                self.cfg.strong_weak,
                 self.cfg.block_size,        
                 self.cfg.intermittency_on_prob,
                 self.cfg.intermittency_on_variation,
@@ -162,7 +163,10 @@ class DatasetOnlineGenerate:
 
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
-        
+        p = self.pipeline[0]
+        if self.cfg.time_masking:
+            spec_tensor = p.process_spec_TimeMasking_only(spec_tensor)
+
         sample = SLDS(
             key=f'random_generate_{idx}',  # 使用文件名+索引作为唯一标识
             ground_truth=label_tensor,  # 使用label作为ground_truth
@@ -228,9 +232,11 @@ class SimulateConfig:
     random_snr: bool = False,
     num_lines_type: str = 'S', 
     intermittency: bool = True, 
-    freq_shift: bool = True,
-    group: bool = True,
-    block_size: list = [2, 5],        
+    freq_shift: bool = True, 
+    group: bool = True, 
+    time_masking: bool = True, 
+    strong_weak: bool = False
+    block_size: list = [2, 5],   
     intermittency_on_prob: float = 0.7,
     intermittency_on_variation: list = [0.7, 1.3],
     intermittency_offscale: float = 0.2,

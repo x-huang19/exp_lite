@@ -19,13 +19,14 @@ function run() {
     model=$4
     lrconfig=$5
     cuda_idx=$6
-    train_type='offline' # online_ger online offline mix
+    train_type='online_ger' # online_ger online offline mix
     local_norm=False
     local_loss=False
     save_flag=False
     random_length=False
-    frame_num=64
+    frame_num=128
     dropout=0.5
+    batch_size=64
     echo $option
     if [ $option == 'debug' ]; then
         pro=debug
@@ -35,7 +36,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0623_FLDNet-transformer_mixlowsnr_onlineger_lr1e-31e-6_outdim512_dropout$dropout-framelength$frame_num"
+        pro="0627_FLDNet-transformer_mixlowsnr_addstrongweak_onlineger_lr1e-31e-6_outdim512_dropout$dropout-framelength$frame_num-batchsize$batch_size"
         config_debug=""
     fi
     exp=$model
@@ -43,7 +44,6 @@ function run() {
     config_data_common="data.dataloader.num_workers=10
                         data/pipeline=default_serial_spec
                         "
-    batch_size=32
     # 指定数据位置的配置文件
     if [ $data == 'line_dataset' ]; then
         config_data_common="$config_data_common"
@@ -72,7 +72,7 @@ function run() {
                       model.freq_num=300"
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec 
-                      model.frame_num=64 model.freq_num=256
+                      model.frame_num=$frame_num model.freq_num=256
                       model.batch_size=$batch_size model.use_ConsistencyLoss=False
                       model.use_local_loss=$local_loss model.local_loss_weight=0.3 model.local_norm=$local_norm
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512 model.use_random_length=$random_length
@@ -90,7 +90,7 @@ function run() {
         exit 1
     fi
 
-    one_epoch=200
+    one_epoch=100
     if [ $lrconfig == 'cycv1' ]; then
         half_cycle=$((one_epoch*2))
         cycle_num=15
@@ -143,4 +143,5 @@ function run() {
 }
 # bash ./scripts/run_line_spec.sh train 1 line_dataset Conv1DEncoderDecoder cycv1 1
 # bash ./scripts/run_line_spec_v2.sh train 1 line_dataset LineSpecDetec cycv1 1
+# bash ./scripts/run_line_spec_v2.sh train 1 line_dataset FLDNet_transformer cycv1 5
 run $option $gpu_num $data $model $lrconfig $cuda_idx

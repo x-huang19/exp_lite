@@ -24,7 +24,7 @@ function run()
     echo $model
     exp=$model
     local_norm=False
-    batch_size=32
+    batch_size=64
     config_base="project_name=$pro experiment_name=$exp task=classification"
     if [ $model == 'FLDNet' ]; then
         config_model="model=FLDNet model.spec_norm=True"
@@ -93,23 +93,20 @@ function run()
     python specline_inference.py $config_stage1
 }
 
-dataset_dir="simulate_data_add_freqshift"
+dataset_dir="simulate_data_add_strongweak"
 # dataset_dir="simulate_data_add_freqshift"
 # simulate_data_train_only_intermittency
 version="version_$version_idx"
 th=0.5
 
-# "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val"
-#  "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val"
-# filename_list=("snr_-10_val")
-
-filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
+filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val")
+# filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
 list_length=${#filename_list[@]}
 index=0
 while [ $index -lt $list_length ]; do
   filename="${filename_list[$index]}"
   echo $filename
-  run $model $pro $filename $version $th $dataset_dir $cuda_idx 32 norandom_length
+#   run $model $pro $filename $version $th $dataset_dir $cuda_idx 32 norandom_length
   run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 norandom_length
   run $model $pro $filename $version $th $dataset_dir $cuda_idx 128 norandom_length
 #   run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 random_length

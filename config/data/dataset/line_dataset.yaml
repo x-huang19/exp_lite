@@ -26,6 +26,8 @@ num_lines_type: S
 intermittency: True
 freq_shift: True
 group: True
+strong_weak: False
+time_masking: False
 block_size: [2, 5]    
 intermittency_on_prob: 0.7
 intermittency_on_variation: [0.7, 1.3]
