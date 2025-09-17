@@ -10,7 +10,9 @@ spec_line_logtis/
 *.bundle
 .idea/
 .gitignore
-/model
-/model_0624
 **/__pycache__
 model_test.py
+/model*
+output_0703/
+/output*
+*.zip

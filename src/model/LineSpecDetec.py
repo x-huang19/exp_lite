@@ -474,12 +474,6 @@ class LineSpecDetecModel(LightningModule):
         # Strategy2 one-hot with weights soft label
 
     def preprocess_real(self, x):
-        """
-        x: B F T
-        add OTA filter
-        add data augmetation
-        只对x进行拆分 之后解码器进行还原
-        """
 
         x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
         x = x.transpose(1, 2)
@@ -507,12 +501,7 @@ class LineSpecDetecModel(LightningModule):
         return x_feat, x_norm   
 
     def preprocess_spec_inference(self, x, label):
-        """
-        x: B T F
-        add OTA filter
-        add data augmetation
-        只对x进行拆分 之后解码器进行还原
-        """
+
         x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
         x = x.transpose(1, 2)
         x_norm_global = x_norm_global.transpose(1, 2)
@@ -681,7 +670,7 @@ class LineSpecDetecModel(LightningModule):
 
         return local_loss, loss, pred_sigmoid, label
 
-    def forward_inference(self, x: Tensor):
+    def forward_inference_x(self, x: Tensor):
 
         # 针对实际图处理 推理
         x = x.squeeze_(1)
@@ -697,9 +686,8 @@ class LineSpecDetecModel(LightningModule):
 
         pred = self.decoder(encoded)
         pred = self.output_proj(pred)
-        pred_sigmoid = self.sigmoid(pred)
 
-        return x_feat, pred_sigmoid   
+        return x_feat, self.sigmoid(encoded), self.sigmoid(pred) 
         
     @staticmethod
     def build(
