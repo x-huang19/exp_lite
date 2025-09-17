@@ -24,7 +24,7 @@ function run() {
     local_loss=False
     save_flag=False
     random_length=False
-    frame_num=128
+    frame_num=64
     dropout=0.5
     batch_size=64
     echo $option
@@ -36,7 +36,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0627_FLDNet-transformer_mixlowsnr_addstrongweak_onlineger_lr1e-31e-6_outdim512_dropout$dropout-framelength$frame_num-batchsize$batch_size"
+        pro="0913_$model-onlineger-lr1e-31e-6-outdim512-dropout$dropout-framelength$frame_num"
         config_debug=""
     fi
     exp=$model
@@ -78,13 +78,21 @@ function run() {
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512 model.use_random_length=$random_length
                       model.Transformer_dropout=$dropout"
     elif [ $model == 'FLDNet' ]; then
-        config_model="model=FLDNet"
+        config_model="model=FLDNet model.use_ls_loss=$local_loss model.ls_loss_weight=0.1"
     elif [ $model == 'FLDNet_transformer' ]; then
         config_model="model=FLDNet_transformer
                       model.frame_num_max=$frame_num model.freq_num=256
-                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.05
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.4
                       model.Transformer_hidden_dim=256
                       model.Transformer_dropout=$dropout"   
+    elif [ $model == 'FLDNet_lstm' ]; then
+        config_model="model=FLDNet_lstm
+                      model.frame_num_max=$frame_num model.freq_num=256
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.lstm_feature_size=256
+                      model.lstm_hidden_size=512
+                      model.lstm_dropout=$dropout"     
+    
     else
         echo invalid model: $model
         exit 1
@@ -111,7 +119,7 @@ function run() {
     mod=${data}_${lrconfig}
     config_train_common="
         callback.checkpoint.every_n_train_steps=$((one_cycle))
-        callback.checkpoint.save_top_k=5
+        callback.checkpoint.save_top_k=2
         trainer.detect_anomaly=false trainer.sync_batchnorm=false
         trainer.progress_bar_refresh_rate=10
         mod=$mod gpus=$gpu_num trainer.precision=16 git_commit=$commit"

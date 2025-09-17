@@ -10,7 +10,7 @@ class LSTMModuleConfig:
     lstm_dropout: float = 0.0
     lstm_bidirectional: bool = False
 
-class SpectrogramLSTM(nn.Module):
+class LSTMModule(nn.Module):
     def __init__(self, cfg):
         """
         初始化LSTM模型。
@@ -22,7 +22,7 @@ class SpectrogramLSTM(nn.Module):
             dropout (float): 如果num_layers > 1，则在LSTM层之间应用的dropout概率。默认为0.0。
             bidirectional (bool): 是否使用双向LSTM。默认为False。
         """
-        super(SpectrogramLSTM, self).__init__()
+        super(LSTMModule, self).__init__()
         self.feature_size = cfg.lstm_feature_size
         self.hidden_size = cfg.lstm_hidden_size
         self.num_layers = cfg.lstm_num_layers
@@ -31,18 +31,18 @@ class SpectrogramLSTM(nn.Module):
         # LSTM层
         # batch_first=True 表示输入和输出张量的维度格式为 (batch, seq, feature)
         self.lstm = nn.LSTM(
-            input_size=cfg.feature_size,
-            hidden_size=cfg.hidden_size,
-            num_layers=cfg.num_layers,
+            input_size=cfg.lstm_feature_size,
+            hidden_size=cfg.lstm_hidden_size,
+            num_layers=cfg.lstm_num_layers,
             batch_first=True,
-            dropout=cfg.dropout if cfg.num_layers > 1 else 0.0,
-            bidirectional=cfg.bidirectional
+            dropout=cfg.lstm_dropout if cfg.lstm_num_layers > 1 else 0.0,
+            bidirectional=cfg.lstm_bidirectional
         )
 
         # 全连接层，将LSTM的输出映射回原始的 feature_size
         # 如果是双向LSTM，则其输出维度是 hidden_size * 2
-        fc_input_features = cfg.hidden_size * 2 if cfg.bidirectional else cfg.hidden_size
-        self.fc = nn.Linear(fc_input_features, cfg.feature_size)
+        fc_input_features = cfg.lstm_hidden_size * 2 if cfg.lstm_bidirectional else cfg.lstm_hidden_size
+        self.fc = nn.Linear(fc_input_features, cfg.lstm_feature_size)
 
     def forward(self, x):
         """
@@ -61,11 +61,6 @@ class SpectrogramLSTM(nn.Module):
         # h_n 形状: (num_layers * num_directions, batch_size, hidden_size) (最后一个时间步的隐藏状态)
         # c_n 形状: (num_layers * num_directions, batch_size, hidden_size) (最后一个时间步的细胞状态)
         lstm_out, (h_n, c_n) = self.lstm(x)
-
-        # 将LSTM在每个时间步的输出通过全连接层
-        # lstm_out: (batch_size, seq_len, hidden_size * num_directions)
-        # self.fc 期望输入 (N, *, H_in)，输出 (N, *, H_out)
-        # 因此可以直接将 lstm_out 传递给 self.fc，它会作用于序列的每个时间步
         output = self.fc(lstm_out)
 
         return output

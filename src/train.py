@@ -165,30 +165,33 @@ def train(cfg: DictConfig):
         task = build_task(cfg)
         dataset_dir = '/workplace/exp_lite/data/simulate_data_v2'
         # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_only_intermittency'
-        val_dataset_dir = '/workplace/exp_lite/data/'
-        snr_range = [18, 20, 22, 24, 26]
+        # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_strongweak'
+        val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_freqshift'
+        # snr_range = [18, 20, 22, 24, 26]
+        snr_range = [12, 16, 20, 24, 28]
         cfg.data.dataset.random_snr = False
+        cfg.data.dataset.time_masking = True
+        cfg.data.dataset.strong_weak = False
         for snr in snr_range:
-
-            cfg.trainer.max_epochs = 15
+            
+            cfg.trainer.max_epochs = 5
             ### stage1 simple distubance default
             cfg.data.dataset.snr = snr * -1
             cfg.data.dataset.name_val = [f"mix_val"]
             cfg.data.dataset.num_lines_type = 'S'
             cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt")]
             cfg.data.dataset.intermittency_on_prob = 0.9
-            cfg.data.dataset.jitter_prob = 0.01
+            cfg.data.dataset.jitter_prob = 0.05
+            
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
             trainer.fit(task, datamodule=dataset)
 
             ### stage2 complex distubance
+            cfg.trainer.max_epochs = 20
             cfg.data.dataset.num_lines_type = 'L'
             cfg.data.dataset.intermittency_on_prob = 0.8
-            cfg.data.dataset.jitter_prob = 0.05
-            cfg.data.dataset.time_masking = True
-            cfg.data.dataset.strong_weak = True
-            cfg.trainer.max_epochs += 10
+            cfg.data.dataset.jitter_prob = 0.1
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
             trainer.fit(task, datamodule=dataset)
@@ -200,9 +203,7 @@ def train(cfg: DictConfig):
         cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
         cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
         cfg.data.dataset.intermittency_on_prob = 0.7
-        cfg.data.dataset.jitter_prob = 0.1
-        cfg.data.dataset.time_masking = True
-        cfg.data.dataset.strong_weak = True
+        cfg.data.dataset.jitter_prob = 0.2
         dataset = build_dataset(cfg)
         trainer = build_trainer(cfg)
         trainer.fit(task, datamodule=dataset)

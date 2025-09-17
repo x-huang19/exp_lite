@@ -68,17 +68,21 @@ def generate_spec(snr: int = -10,
                   jitter_prob: float = 0.05,
                   jitter_range: int = 2,
                   n_freq: int = 256,
-                  n_frames: int = 150
+                  n_frames: int = 150,
+                  res: int = 10
                   ):
     
     M = n_frames
-    T = 2000
     fs = 2000
+    T = fs * res
+    
     if num_lines_type == 'S':
         num_lines_conf = {1: random.randint(1, 4), 2: random.randint(1, 2), 5: 0}
     else:
         num_lines_conf = {1: random.randint(4, 6), 2: random.randint(1, 3), 5: 0}
 
+
+    # 获取每条线谱存在的区间 保证线谱无交叉
     freq_intervals_conf = {}
     total_freq_intervals = []
     freq_list = {}
@@ -97,14 +101,15 @@ def generate_spec(snr: int = -10,
                 total_freq_intervals.append((start_freq, end_freq))
                 freq_intervals.append((start_freq, end_freq))
                 if line_type == 1 or line_type == 5:
-                    freq_lists.append(random.randint(start_freq, end_freq))
+                    # freq_lists.append(random.randint(start_freq, end_freq))
+                    freq_lists.append(round(random.uniform(start_freq, end_freq), 1))
 
         freq_intervals_conf[line_type] = freq_intervals
         freq_list[line_type] = freq_lists 
 
     # 成簇      
     if group:
-        nums_group = random.randint(2,3)
+        nums_group = random.randint(2, 4)
         create = False
         while True:
             start_freq = random.randint(10, n_freq - 5)

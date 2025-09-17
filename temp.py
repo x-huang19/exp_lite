@@ -1,270 +1,214 @@
-from dataclasses import dataclass
-from typing import Tuple, Optional
 import torch
-import torch.nn as nn
-import torch.nn.functional as F
-import math
+import numpy as np
+import matplotlib.pyplot as plt
 
-
-@dataclass
-class TransformerDecoderConfig:
-    # 输入特征维度（与编码器输出维度匹配）
-    hidden_dim: int = 256
+def LLA_metric(pred, label, threshold_pred, lambd):
+    pred_indices = torch.nonzero(pred > threshold_pred)
+    P = pred_indices.flip(1)  # 转换为 (x, y) 坐标
+    # 获取标签点集：矩阵中等于 1 的点的坐标
+    label_indices = torch.nonzero(label > threshold_pred)
+    F = label_indices.flip(1)  # 转换为 (x, y) 坐标   
+    max_points = max(P.size(0), F.size(0))
+    # 计算所有点对之间的欧几里得距离平方
+    distances_squared = torch.sum((P.unsqueeze(1) - F.unsqueeze(0)) ** 2, dim=2)
+    # 找到每个预测点到真实点集的最小距离平方
+    min_distances_squared = torch.min(distances_squared, dim=1).values
+    # 计算每个预测点的分数
+    scores = 1.0 / (1.0 + lambd * min_distances_squared)
     
-    # Transformer解码器配置
-    num_layers: int = 4
-    num_heads: int = 8
-    ffn_dim: int = 1024
-    dropout: float = 0.1
+    # 计算 LLA
+    lla = torch.sum(scores) / max_points   
+
+    return lla
+
+# 生成平行于y轴的线谱
+def generate_line_spectrum(width, height, line_positions, value=1.0):
+    """
+    生成平行于y轴的线谱
     
-    # 位置编码参数
-    max_seq_len: int = 1000
+    参数:
+    width - 矩阵宽度
+    height - 矩阵高度
+    line_positions - 线谱位置列表 (x坐标)
+    value - 线谱的值
     
-    # 时序约束参数
-    use_temporal_consistency: bool = True
-    temporal_window_size: int = 3  # 与前几帧计算相似度
-    cosine_similarity_weight: float = 0.1
+    返回:
+    包含线谱的二维矩阵
+    """
+    matrix = torch.zeros(height, width)
+    for x in line_positions:
+        if 0 <= x < width:
+            matrix[:, x] = value
+    return matrix
+
+# 可视化线谱
+def visualize_line_spectrum(pred, label, title="线谱可视化"):
+    """可视化预测和标签的线谱"""
+    plt.figure(figsize=(10, 5))
     
-    # 因果掩码参数
-    use_causal_mask: bool = True  # 启用因果掩码
-
-
-class PositionalEncoding(nn.Module):
-    """
-    标准的正弦位置编码
-    """
-    def __init__(self, d_model, max_len=1000):
-        super().__init__()
-        pe = torch.zeros(max_len, d_model)
-        position = torch.arange(0, max_len, dtype=torch.float).unsqueeze(1)
-        div_term = torch.exp(torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model))
-        pe[:, 0::2] = torch.sin(position * div_term)
-        pe[:, 1::2] = torch.cos(position * div_term)
-        pe = pe.unsqueeze(0)  # [1, max_len, d_model]
-        self.register_buffer('pe', pe)
-
-    def forward(self, x):
-        # x: [batch_size, seq_len, d_model]
-        return x + self.pe[:, :x.size(1), :]
-
-
-def generate_causal_mask(seq_len, device):
-    """
-    生成因果掩码，确保位置i只能关注位置j，其中j≤i
-    """
-    # 创建下三角矩阵（包括对角线）
-    mask = torch.triu(torch.ones(seq_len, seq_len, device=device), diagonal=1)
-    # 转换为布尔掩码，True表示需要屏蔽的位置
-    mask = mask.bool()
-    # 转换为float掩码，-inf表示需要屏蔽的位置
-    mask = mask.float().masked_fill(mask, float('-inf'))
-    return mask
-
-
-class TransformerDecoderLayer(nn.Module):
-    """
-    自定义的Transformer解码器层，支持因果掩码，专为线谱检测任务优化
-    """
-    def __init__(self, d_model, nhead, dim_feedforward, dropout=0.1):
-        super().__init__()
-        # 自注意力层
-        self.self_attn = nn.MultiheadAttention(d_model, nhead, dropout=dropout, batch_first=True)
-        
-        # 前馈网络
-        self.linear1 = nn.Linear(d_model, dim_feedforward)
-        self.linear2 = nn.Linear(dim_feedforward, d_model)
-        
-        # 归一化层
-        self.norm1 = nn.LayerNorm(d_model)
-        self.norm2 = nn.LayerNorm(d_model)
-        
-        # Dropout
-        self.dropout1 = nn.Dropout(dropout)
-        self.dropout2 = nn.Dropout(dropout)
-        self.dropout3 = nn.Dropout(dropout)
-        
-        # 激活函数
-        self.activation = nn.GELU()  # 使用GELU替代ReLU，通常在现代Transformer中表现更好
-
-    def forward(self, src, src_mask=None, src_key_padding_mask=None):
-        # 自注意力
-        src2 = self.norm1(src)
-        src2, _ = self.self_attn(src2, src2, src2, attn_mask=src_mask,
-                                 key_padding_mask=src_key_padding_mask)
-        src = src + self.dropout1(src2)
-        
-        # 前馈网络
-        src2 = self.norm2(src)
-        src2 = self.linear2(self.dropout2(self.activation(self.linear1(src2))))
-        src = src + self.dropout3(src2)
-        
-        return src
-
-
-class TemporalConsistencyLoss(nn.Module):
-    """
-    帧间时序一致性损失，通过计算相邻帧之间的余弦相似度来约束模型
-    """
-    def __init__(self, window_size=3, weight=0.1):
-        super().__init__()
-        self.window_size = window_size
-        self.weight = weight
-
-    def forward(self, features):
-        # features: [B, T, D]
-        batch_size, seq_len, _ = features.size()
-        
-        # 防止窗口超出序列长度
-        effective_window = min(self.window_size, seq_len - 1)
-        if effective_window <= 0:
-            return torch.tensor(0.0, device=features.device)
-        
-        loss = 0.0
-        # 计算每一帧与其前面几帧的相似度
-        for i in range(effective_window, seq_len):
-            current_frame = features[:, i, :]  # [B, D]
-            
-            # 与前window_size帧计算相似度
-            for j in range(1, effective_window + 1):
-                previous_frame = features[:, i-j, :]  # [B, D]
-                
-                # 归一化向量
-                current_norm = F.normalize(current_frame, p=2, dim=1)
-                previous_norm = F.normalize(previous_frame, p=2, dim=1)
-                
-                # 计算余弦相似度 (越高越相似)
-                similarity = torch.sum(current_norm * previous_norm, dim=1)  # [B]
-                
-                # 我们希望相邻帧之间有一定的相似性，但不要完全相同
-                # 这里使用 1-similarity 来鼓励相似性接近1
-                # 权重随着帧距离增加而减小
-                weight_factor = (effective_window - j + 1) / effective_window
-                loss += (1.0 - similarity).mean() * weight_factor
-        
-        # 归一化损失
-        if effective_window > 0:
-            loss = loss / (effective_window * (effective_window + 1) / 2)
-        
-        return self.weight * loss
-
-
-class TransformerDecoder(nn.Module):
-    """
-    完整的Transformer解码器，用于线谱检测中的时序建模，支持因果性约束
-    """
-    def __init__(self, cfg):
-        super().__init__()
-        
-        # 配置参数
-        self.hidden_dim = cfg.hidden_dim
-        self.num_layers = cfg.num_layers
-        self.use_temporal_consistency = cfg.use_temporal_consistency
-        self.use_causal_mask = cfg.use_causal_mask
-        
-        # 位置编码
-        self.pos_encoder = PositionalEncoding(cfg.hidden_dim, cfg.max_seq_len)
-        
-        # 解码器层
-        self.decoder_layers = nn.ModuleList([
-            TransformerDecoderLayer(
-                d_model=cfg.hidden_dim,
-                nhead=cfg.num_heads,
-                dim_feedforward=cfg.ffn_dim,
-                dropout=cfg.dropout
-            ) for _ in range(cfg.num_layers)
-        ])
-        
-        # 输出投影层
-        self.output_projection = nn.Linear(cfg.hidden_dim, cfg.hidden_dim)
-        
-        # 时序一致性损失
-        if self.use_temporal_consistency:
-            self.temporal_loss = TemporalConsistencyLoss(
-                window_size=cfg.temporal_window_size,
-                weight=cfg.cosine_similarity_weight
-            )
-        
-        # 初始化参数
-        self._init_parameters()
+    plt.subplot(1, 2, 1)
+    plt.imshow(pred, cmap='binary')
+    plt.title('预测线谱')
+    plt.xlabel('x')
+    plt.ylabel('y')
+    plt.colorbar()
     
-    def _init_parameters(self):
-        """初始化模型参数"""
-        for p in self.parameters():
-            if p.dim() > 1:
-                nn.init.xavier_uniform_(p)
+    plt.subplot(1, 2, 2)
+    plt.imshow(label, cmap='binary')
+    plt.title('标签线谱')
+    plt.xlabel('x')
+    plt.ylabel('y')
+    plt.colorbar()
     
-    def forward(self, encoder_features, mask=None):
-        """
-        前向传播函数
-        
-        Args:
-            encoder_features: 编码器输出的特征，形状为 [B, T, D]
-            mask: 可选的自定义注意力掩码
-            
-        Returns:
-            output: 解码器输出，形状与输入一致
-            temporal_loss: 如果启用时序一致性则返回损失，否则为None
-        """
-        # 获取序列长度
-        seq_len = encoder_features.size(1)
-        
-        # 如果启用因果掩码且未提供自定义掩码，则生成因果掩码
-        if self.use_causal_mask and mask is None:
-            causal_mask = generate_causal_mask(seq_len, encoder_features.device)
-        else:
-            causal_mask = mask
-            
-        # 添加位置编码
-        x = self.pos_encoder(encoder_features)
-        
-        # 通过解码器层
-        for layer in self.decoder_layers:
-            x = layer(x, src_mask=causal_mask)
-        
-        # 输出投影
-        output = self.output_projection(x)
-        
-        # 计算时序一致性损失(如果启用)
-        temporal_loss = None
-        if self.use_temporal_consistency and self.training:
-            temporal_loss = self.temporal_loss(encoder_features)
-        
-        return output, temporal_loss
+    plt.suptitle(title)
+    plt.tight_layout()
+    plt.show()
 
+# 测试样本 1: 完全匹配的线谱
+def test_line_spectrum_1():
+    width, height = 10, 20
+    line_positions = [2, 5, 8]  # 线谱位置
+    
+    pred = generate_line_spectrum(width, height, line_positions)
+    label = generate_line_spectrum(width, height, line_positions)
+    
+    threshold_pred = 0.5
+    lambd = 1.0
+    
+    result = LLA_metric(pred, label, threshold_pred, lambd)
+    expected = 1.0  # 完全匹配，LLA 应为 1.0
+    
+    # 可视化
+    visualize_line_spectrum(pred, label, "测试样本1: 完全匹配的线谱")
+    
+    return result, expected
 
-class CausalLineSpectrumDetectionModel(nn.Module):
-    """
-    具有因果性的线谱检测模型，集成编码器和解码器
-    """
-    def __init__(self, encoder, decoder_cfg):
-        super().__init__()
-        # 保留1D卷积编码器
-        self.encoder = encoder
-        
-        # 创建Transformer解码器
-        self.decoder = TransformerDecoder(decoder_cfg)
-        
-    def forward(self, x):
-        """
-        Args:
-            x: 输入特征，预期形状为 (B, T, N, L) 
-               B=批次大小, T=时间帧, N=频带数, L=序列长度
-               
-        Returns:
-            output: 模型输出
-            temporal_loss: 时序一致性损失(如果启用)
-        """
-        # 1. 编码器前向传播
-        encoder_output = self.encoder(x)  # 输出形状 (B, T, N, L)
-        
-        # 2. 重塑编码器输出为解码器输入格式
-        B, T, N, L = encoder_output.shape
-        decoder_input = encoder_output.reshape(B, T, N*L)  # (B, T, D) 其中 D = N*L
-        
-        # 3. 解码器前向传播
-        decoder_output, temporal_loss = self.decoder(decoder_input)
-        
-        # 4. 重塑解码器输出与原始输入形状一致
-        output = decoder_output.reshape(B, T, N, L)
-        
-        return output, temporal_loss
+# 测试样本 2: 部分匹配的线谱
+def test_line_spectrum_2():
+    width, height = 10, 20
+    
+    # 预测线谱位置
+    pred_line_positions = [2, 5, 8]
+    
+    # 标签线谱位置（部分匹配）
+    label_line_positions = [2, 6, 8]
+    
+    pred = generate_line_spectrum(width, height, pred_line_positions)
+    label = generate_line_spectrum(width, height, label_line_positions)
+    
+    threshold_pred = 0.5
+    lambd = 1.0
+    
+    result = LLA_metric(pred, label, threshold_pred, lambd)
+    
+    # 计算预期值
+    P = torch.tensor([[x, y] for x in pred_line_positions for y in range(height)])
+    F = torch.tensor([[x, y] for x in label_line_positions for y in range(height)])
+    
+    # 计算距离
+    dist_sq = torch.sum((P.unsqueeze(1) - F.unsqueeze(0)) ** 2, dim=2)
+    min_dist_sq = torch.min(dist_sq, dim=1).values
+    
+    # 计算分数
+    scores = 1.0 / (1.0 + lambd * min_dist_sq)
+    
+    # 计算 LLA
+    max_points = max(P.size(0), F.size(0))
+    expected = torch.sum(scores) / max_points
+    
+    # 可视化
+    visualize_line_spectrum(pred, label, "测试样本2: 部分匹配的线谱")
+    
+    return result, expected.item()
+
+# 测试样本 3: x轴上pred和label偏差1的线谱
+def test_line_spectrum_3():
+    width, height = 10, 20
+    
+    # 预测线谱位置
+    pred_line_positions = [2, 4, 6, 8]
+    
+    # 标签线谱位置（x轴上偏差1）
+    label_line_positions = [3, 5, 7, 9]
+    
+    pred = generate_line_spectrum(width, height, pred_line_positions)
+    label = generate_line_spectrum(width, height, label_line_positions)
+    
+    threshold_pred = 0.5
+    lambd = 1.0
+    
+    result = LLA_metric(pred, label, threshold_pred, lambd)
+    
+    # 计算预期值
+    P = torch.tensor([[x, y] for x in pred_line_positions for y in range(height)])
+    F = torch.tensor([[x, y] for x in label_line_positions for y in range(height)])
+    
+    # 计算距离
+    dist_sq = torch.sum((P.unsqueeze(1) - F.unsqueeze(0)) ** 2, dim=2)
+    min_dist_sq = torch.min(dist_sq, dim=1).values
+    
+    # 计算分数
+    scores = 1.0 / (1.0 + lambd * min_dist_sq)
+    
+    # 计算 LLA
+    max_points = max(P.size(0), F.size(0))
+    expected = torch.sum(scores) / max_points
+    
+    # 可视化
+    visualize_line_spectrum(pred, label, "测试样本3: x轴上pred和label偏差1的线谱")
+    
+    return result, expected.item()
+
+# 测试样本 4: 多条线谱且x轴上pred和label偏差1的线谱
+def test_line_spectrum_4():
+    width, height = 20, 30
+    
+    # 预测线谱位置
+    pred_line_positions = [3, 6, 9, 12, 15]
+    
+    # 标签线谱位置（x轴上偏差1）
+    label_line_positions = [4, 7, 10, 13, 16]
+    
+    pred = generate_line_spectrum(width, height, pred_line_positions)
+    label = generate_line_spectrum(width, height, label_line_positions)
+    
+    threshold_pred = 0.5
+    lambd = 1.0
+    
+    result = LLA_metric(pred, label, threshold_pred, lambd)
+    
+    # 计算预期值
+    P = torch.tensor([[x, y] for x in pred_line_positions for y in range(height)])
+    F = torch.tensor([[x, y] for x in label_line_positions for y in range(height)])
+    
+    # 计算距离
+    dist_sq = torch.sum((P.unsqueeze(1) - F.unsqueeze(0)) ** 2, dim=2)
+    min_dist_sq = torch.min(dist_sq, dim=1).values
+    
+    # 计算分数
+    scores = 1.0 / (1.0 + lambd * min_dist_sq)
+    
+    # 计算 LLA
+    max_points = max(P.size(0), F.size(0))
+    expected = torch.sum(scores) / max_points
+    
+    # 可视化
+    visualize_line_spectrum(pred, label, "测试样本4: 多条线谱且x轴上pred和label偏差1")
+    
+    return result, expected.item()
+
+# 运行所有测试
+def run_all_line_tests():
+    tests = [test_line_spectrum_1, test_line_spectrum_2, test_line_spectrum_3, test_line_spectrum_4]
+    
+    for i, test_func in enumerate(tests):
+        result, expected = test_func()
+        print(f"测试 {i+1}:")
+        print(f"  计算结果: {result.item():.6f}")
+        print(f"  预期结果: {expected:.6f}")
+        print(f"  误差: {abs(result.item() - expected):.6f}")
+        print(f"  测试结果: {'通过' if abs(result.item() - expected) < 1e-6 else '失败'}")
+        print()
+
+if __name__ == "__main__":
+    run_all_line_tests()

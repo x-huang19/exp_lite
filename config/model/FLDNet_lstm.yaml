@@ -1,0 +1,23 @@
+_target_: src.model.FLDNet_lstm.FLDNet_LSTMModelConfig
+
+FLDNet_input_channel: int = 1
+FLDNet_encoder_channel_num: [16, 32, 64, 128] # 编码器通道数
+FLDNet_encoder_layer_num: [1, 4, 6, 8] # 编码器层数
+FLDNet_decoder_channel_num: [64, 32, 16] # 解码器通道数
+FLDNet_decoder_layer_num: [3, 2, 1] # 解码器层数
+
+FLDNet_blocks: 'Bottleneck' # 编码器和解码器块类型
+FLDNet_block_drop_path: 0.
+FLDNet_block_kwargs: None
+FLDNet_manual_stride: None
+
+lstm_feature_size: 256
+lstm_hidden_size: 256
+lstm_num_layers: 1
+lstm_dropout: 0.5
+lstm_bidirectional: False
+
+frame_num_max: 64
+freq_num: 256
+use_ls_loss: False
+ls_loss_weight: 0.3
