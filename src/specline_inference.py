@@ -82,6 +82,68 @@ def LLA_metric(pred, label, threshold_pred, lambd):
 
     return lla
 
+def plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, prediction, num_batch, b):
+
+    plt.figure(figsize=(16, 8), dpi=100)  # 设置图形大小
+    # 绘制原始频谱图
+    plt.subplot(1, 3, 1)  # 1行2列的第1个子图
+    plt.pcolormesh(x_feat_numpy[b,:,:],  # 转换为dB尺度
+                shading='gouraud',  # 平滑渲染
+                cmap='winter',  # 使用turbo颜色映射
+                rasterized=True)  # 栅格化以减小文件大小
+    plt.xlim(0, 255)  # 设置频率范围
+    plt.colorbar(label='Intensity [dB]')  # 添加颜色条
+    plt.gca().invert_yaxis()
+    plt.xlabel('Frequency [Hz]')
+    plt.ylabel('Time [frame]')
+    plt.title('Short-Time Fourier Transform Spectrogram')
+
+    plt.subplot(1, 3, 2)  # 1行2列的第2个子图
+    plt.pcolormesh(pred_binary_numpy[b,:,:],  # 转换为dB尺度
+                shading='gouraud',  # 平滑渲染
+                cmap='binary',  # 使用turbo颜色映射
+                rasterized=True)  # 栅格化以减小文件大小
+    plt.xlim(0, 255)  # 设置频率范围
+    plt.colorbar(label='Intensity [dB]')  # 添加颜色条
+    plt.gca().invert_yaxis()
+    plt.xlabel('Frequency [Hz]')
+    plt.ylabel('Time [frame]')
+
+    plt.subplot(1, 3, 3)  # 1行2列的第2个子图
+    plt.pcolormesh(segment_label_numpy[b, :, :],  # 转换为dB尺度
+                shading='gouraud',  # 平滑渲染
+                cmap='binary',  # 使用turbo颜色映射
+                rasterized=True)  # 栅格化以减小文件大小
+    plt.xlim(0, 255)  # 设置频率范围
+    plt.colorbar(label='Intensity [dB]')  # 添加颜色条
+    plt.gca().invert_yaxis()
+    plt.xlabel('Frequency [Hz]')
+    plt.ylabel('Time [frame]')
+
+    plt.savefig(f'{prediction}/{num_batch}_{b}_combined.png', bbox_inches='tight')
+    plt.close()
+
+def eval_one(model, segment_spec, segment_label, threshold, B, plot_flag, prediction, num_batch, bad_case_num):
+
+    with torch.no_grad():
+        x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
+    segment_label = (segment_label > 0.1).to(torch.float32)
+    segment_pred = segment_pred.squeeze(dim=1)
+    pred_binary_numpy = (segment_pred > threshold).long().cpu().numpy()  # 转换为二值矩阵
+
+    for b in range(B):
+        pred_temp = segment_pred[b,:,:].squeeze(dim=1)
+        label_temp = segment_label[b,:,:].squeeze(dim=1)
+        lla = LLA_metric(pred_temp.float(), label_temp.float().cuda(device=segment_spec.device), threshold, 1)
+        if lla.item() < 0.8 and plot_flag:
+            bad_case_num += 1
+            if bad_case_num % 10 == 0:
+                x_feat_numpy = x_feat.cpu().numpy()
+                segment_label_numpy = segment_label.cpu().numpy()
+                plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, prediction, num_batch, b)
+
+    return segment_pred, segment_label, lla, bad_case_num
+
 def predict(cfg: DictConfig):
 
     # 输入要求是固定长度
@@ -108,9 +170,9 @@ def predict(cfg: DictConfig):
     test_sigmoid = nn.Sigmoid()
     num_batch = 0
     total_logit = []
-
     test_preds = []
     test_targets = []
+    bad_case_num = 0
 
     for batch in tqdm(test_dataloader):
 
@@ -135,22 +197,13 @@ def predict(cfg: DictConfig):
                     rand_seg_len = T - frame_start
                 segment_spec = spec[:, frame_start:frame_start + rand_seg_len, :]
                 segment_label = label[:, frame_start:frame_start + rand_seg_len, :]
-                with torch.no_grad():
-                    x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
-                segment_label = (segment_label > 0.1).to(torch.float32)
-                segment_pred = segment_pred.squeeze(dim=1)
+                segment_pred, segment_label, lla, bad_case_num = eval_one(model, segment_spec, segment_label, threshold, B, cfg.plot, prediction, num_batch, bad_case_num)
 
                 # 计算指标
                 test_preds.append(segment_pred)
                 test_targets.append(segment_label.int())
-
-                pred_binary_numpy = (segment_pred > threshold).long().cpu().numpy()  # 转换为二值矩阵
                 confusion_matrix.update(segment_pred, segment_label.long().cuda(device=device))
-
-                for b in range(B):
-                    pred_temp = segment_pred[b,:,:].squeeze(dim=1)
-                    label_temp = segment_label[b,:,:].squeeze(dim=1)
-                    lla_matrix(LLA_metric(pred_temp.float(), label_temp.float().cuda(device=device), threshold, 1))
+                lla_matrix(lla)
                 
                 frame_start += rand_seg_len
                 
@@ -163,68 +216,13 @@ def predict(cfg: DictConfig):
                     break
                 segment_spec = spec[:, frame_start:frame_start + segment_length, :]
                 segment_label = label[:, frame_start:frame_start + segment_length, :]
-                with torch.no_grad():
-                    x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
-                segment_label = (segment_label > 0.1).to(torch.float32)
-                segment_pred = segment_pred.squeeze(dim=1)
-                
+                segment_pred, segment_label, lla, bad_case_num = eval_one(model, segment_spec, segment_label, threshold, B, cfg.plot, prediction, num_batch, bad_case_num)
+  
                 test_preds.append(segment_pred)
                 test_targets.append(segment_label.int())
-
-                pred_binary_numpy = (segment_pred > threshold).long().cpu().numpy()  # 转换为二值矩阵
                 confusion_matrix.update(segment_pred, segment_label.long().cuda(device=device))
-                for b in range(B):
-                    pred_temp = segment_pred[b,:,:].squeeze(dim=1)
-                    label_temp = segment_label[b,:,:].squeeze(dim=1)
-                    lla_matrix(LLA_metric(pred_temp.float(), label_temp.float().cuda(device=device), threshold, 1))
+                lla_matrix(lla)
 
-        x_feat_numpy = x_feat.cpu().numpy()
-        segment_label_numpy = segment_label.cpu().numpy()
-
-        if cfg.plot:
-
-            for b in range(B):
-                if b % 16 == 0:
-
-                    plt.figure(figsize=(16, 8), dpi=100)  # 设置图形大小
-                    # 绘制原始频谱图
-                    plt.subplot(1, 3, 1)  # 1行2列的第1个子图
-                    plt.pcolormesh(x_feat_numpy[b,:,:],  # 转换为dB尺度
-                                shading='gouraud',  # 平滑渲染
-                                cmap='winter',  # 使用turbo颜色映射
-                                rasterized=True)  # 栅格化以减小文件大小
-                    plt.xlim(0, 255)  # 设置频率范围
-                    plt.colorbar(label='Intensity [dB]')  # 添加颜色条
-                    plt.gca().invert_yaxis()
-                    plt.xlabel('Frequency [Hz]')
-                    plt.ylabel('Time [frame]')
-                    plt.title('Short-Time Fourier Transform Spectrogram')
-
-                    plt.subplot(1, 3, 2)  # 1行2列的第2个子图
-                    plt.pcolormesh(pred_binary_numpy[b,:,:],  # 转换为dB尺度
-                                shading='gouraud',  # 平滑渲染
-                                cmap='binary',  # 使用turbo颜色映射
-                                rasterized=True)  # 栅格化以减小文件大小
-                    plt.xlim(0, 255)  # 设置频率范围
-                    plt.colorbar(label='Intensity [dB]')  # 添加颜色条
-                    plt.gca().invert_yaxis()
-                    plt.xlabel('Frequency [Hz]')
-                    plt.ylabel('Time [frame]')
-
-                    plt.subplot(1, 3, 3)  # 1行2列的第2个子图
-                    plt.pcolormesh(segment_label_numpy[b, :, :],  # 转换为dB尺度
-                                shading='gouraud',  # 平滑渲染
-                                cmap='binary',  # 使用turbo颜色映射
-                                rasterized=True)  # 栅格化以减小文件大小
-                    plt.xlim(0, 255)  # 设置频率范围
-                    plt.colorbar(label='Intensity [dB]')  # 添加颜色条
-                    plt.gca().invert_yaxis()
-                    plt.xlabel('Frequency [Hz]')
-                    plt.ylabel('Time [frame]')
-
-                    plt.savefig(f'{prediction}/{num_batch}_{b}_combined.png', bbox_inches='tight')
-                    plt.close()
-    
     pred_flat = torch.cat([p.flatten() for p in test_preds]).cpu().numpy()
     label_flat = torch.cat([l.flatten() for l in test_targets]).cpu().numpy()
     fpr, tpr, _ = roc_curve(label_flat, pred_flat)

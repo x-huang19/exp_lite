@@ -19,13 +19,14 @@ function run() {
     model=$4
     lrconfig=$5
     cuda_idx=$6
-    train_type='offline' # online_ger online offline mix
+    train_type='online_ger' # online_ger online offline mix
     local_norm=False
     local_loss=False
     save_flag=False
     random_length=False
     frame_num=64
     dropout=0.5
+    batch_size=64
     echo $option
     if [ $option == 'debug' ]; then
         pro=debug
@@ -35,7 +36,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0623_FLDNet-transformer_mixlowsnr_onlineger_lr1e-31e-6_outdim512_dropout$dropout-framelength$frame_num"
+        pro="0913_$model-onlineger-lr1e-31e-6-outdim512-dropout$dropout-framelength$frame_num"
         config_debug=""
     fi
     exp=$model
@@ -43,7 +44,6 @@ function run() {
     config_data_common="data.dataloader.num_workers=10
                         data/pipeline=default_serial_spec
                         "
-    batch_size=32
     # 指定数据位置的配置文件
     if [ $data == 'line_dataset' ]; then
         config_data_common="$config_data_common"
@@ -72,25 +72,33 @@ function run() {
                       model.freq_num=300"
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec 
-                      model.frame_num=64 model.freq_num=256
+                      model.frame_num=$frame_num model.freq_num=256
                       model.batch_size=$batch_size model.use_ConsistencyLoss=False
                       model.use_local_loss=$local_loss model.local_loss_weight=0.3 model.local_norm=$local_norm
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512 model.use_random_length=$random_length
                       model.Transformer_dropout=$dropout"
     elif [ $model == 'FLDNet' ]; then
-        config_model="model=FLDNet"
+        config_model="model=FLDNet model.use_ls_loss=$local_loss model.ls_loss_weight=0.1"
     elif [ $model == 'FLDNet_transformer' ]; then
         config_model="model=FLDNet_transformer
                       model.frame_num_max=$frame_num model.freq_num=256
-                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.05
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.4
                       model.Transformer_hidden_dim=256
                       model.Transformer_dropout=$dropout"   
+    elif [ $model == 'FLDNet_lstm' ]; then
+        config_model="model=FLDNet_lstm
+                      model.frame_num_max=$frame_num model.freq_num=256
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.lstm_feature_size=256
+                      model.lstm_hidden_size=512
+                      model.lstm_dropout=$dropout"     
+    
     else
         echo invalid model: $model
         exit 1
     fi
 
-    one_epoch=200
+    one_epoch=100
     if [ $lrconfig == 'cycv1' ]; then
         half_cycle=$((one_epoch*2))
         cycle_num=15
@@ -111,7 +119,7 @@ function run() {
     mod=${data}_${lrconfig}
     config_train_common="
         callback.checkpoint.every_n_train_steps=$((one_cycle))
-        callback.checkpoint.save_top_k=5
+        callback.checkpoint.save_top_k=2
         trainer.detect_anomaly=false trainer.sync_batchnorm=false
         trainer.progress_bar_refresh_rate=10
         mod=$mod gpus=$gpu_num trainer.precision=16 git_commit=$commit"
@@ -143,4 +151,5 @@ function run() {
 }
 # bash ./scripts/run_line_spec.sh train 1 line_dataset Conv1DEncoderDecoder cycv1 1
 # bash ./scripts/run_line_spec_v2.sh train 1 line_dataset LineSpecDetec cycv1 1
+# bash ./scripts/run_line_spec_v2.sh train 1 line_dataset FLDNet_transformer cycv1 5
 run $option $gpu_num $data $model $lrconfig $cuda_idx

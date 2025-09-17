@@ -8,11 +8,59 @@ from src.data.preprocess.base import Preprocessor
 from src.data.preprocess.augment import AugmentWrapper, Augmenter
 from src.data.training_batch import SpecLineDataSample, SpecLineDataBatch
 
+def generate_amp_weights(total_lines: int) -> list[float]:
+    """
+    根据特定逻辑生成线谱的幅值权重列表。
+    1. 如果 total_lines <= 3，所有线谱的幅值在 [0.5, 1.0] 之间随机。
+    2. 如果 total_lines > 3:
+       - 随机选择 1 或 2 条线谱作为“极端弱线谱”，幅值设为 0.1。
+       - 从剩余线谱中随机选择 1 条作为“强线谱”，幅值设为 1.0。
+       - 其他所有线谱的幅值仍在 [0.5, 1.0] 之间随机。
+
+    Args:
+        total_lines (int): 总的线谱数量。
+
+    Returns:
+        list[float]: 生成的幅值权重列表。
+    """
+    # 当线谱数量不足以应用复杂逻辑时，使用原始逻辑
+    if total_lines <= 2:
+        return [round(random.uniform(0.5, 1), 2) for _ in range(total_lines)]
+
+    # --- 主要逻辑：total_lines > 3 ---
+    # 1. 初始化所有线谱的索引
+    all_indices = list(range(total_lines))
+    
+    # 2. 随机选出 1-2 条作为“极端弱线谱”
+    num_weak_lines = 1
+    weak_indices = random.sample(all_indices, num_weak_lines)
+    
+    # 3. 从剩余的索引中，选出1条作为“强线谱”
+    available_for_strong = [i for i in all_indices if i not in weak_indices]
+    strong_index = random.choice(available_for_strong)
+    
+    # 4. 生成最终的幅值列表
+    amp_weights = []
+    for i in range(total_lines):
+        if i in weak_indices:
+            # 这是极端弱线谱
+            amp_weights.append(0.25)
+        elif i == strong_index:
+            # 这是强线谱
+            amp_weights.append(1.0)
+        else:
+            # 这是普通线谱，使用现有逻辑
+            weight = round(random.uniform(0.6, 1), 2)
+            amp_weights.append(weight)
+
+    return amp_weights
+
 def generate_spec(snr: int = -10, 
                   num_lines_type: str = 'S', 
                   intermittency: bool = True, 
                   freq_shift: bool = True,
                   group: bool = True,
+                  strong_weak: bool = True,
                   block_size: list = [2, 5],        
                   intermittency_on_prob: float = 0.7,
                   intermittency_on_variation: list = [0.7, 1.3],
@@ -20,17 +68,21 @@ def generate_spec(snr: int = -10,
                   jitter_prob: float = 0.05,
                   jitter_range: int = 2,
                   n_freq: int = 256,
-                  n_frames: int = 150
+                  n_frames: int = 150,
+                  res: int = 10
                   ):
     
     M = n_frames
-    T = 2000
     fs = 2000
+    T = fs * res
+    
     if num_lines_type == 'S':
         num_lines_conf = {1: random.randint(1, 4), 2: random.randint(1, 2), 5: 0}
     else:
         num_lines_conf = {1: random.randint(4, 6), 2: random.randint(1, 3), 5: 0}
 
+
+    # 获取每条线谱存在的区间 保证线谱无交叉
     freq_intervals_conf = {}
     total_freq_intervals = []
     freq_list = {}
@@ -49,14 +101,15 @@ def generate_spec(snr: int = -10,
                 total_freq_intervals.append((start_freq, end_freq))
                 freq_intervals.append((start_freq, end_freq))
                 if line_type == 1 or line_type == 5:
-                    freq_lists.append(random.randint(start_freq, end_freq))
+                    # freq_lists.append(random.randint(start_freq, end_freq))
+                    freq_lists.append(round(random.uniform(start_freq, end_freq), 1))
 
         freq_intervals_conf[line_type] = freq_intervals
         freq_list[line_type] = freq_lists 
 
     # 成簇      
     if group:
-        nums_group = random.randint(2,3)
+        nums_group = random.randint(2, 4)
         create = False
         while True:
             start_freq = random.randint(10, n_freq - 5)
@@ -95,8 +148,13 @@ def generate_spec(snr: int = -10,
         all_freqs.extend(freq_dict[type_key])
     K = len(all_freqs)  # 总频率线数量
 
+    # aug1 强弱线谱
     total_lines = sum([len(v) for v in freq_list.values()]) + num_lines_conf[2]
-    base_amps = [round(random.uniform(0.5, 1), 2) for _ in range(total_lines)] # aug1 强弱线谱
+    if strong_weak: # 强制强弱线谱
+        base_amps = generate_amp_weights(total_lines)
+    else:
+        base_amps = [round(random.uniform(0.5, 1), 2) for _ in range(total_lines)]
+
     t = np.arange(T)  # 时间序列
     an = np.tile(base_amps, (M, 1))
 
@@ -326,7 +384,42 @@ class SpectralFlipAugment(AugmentWrapper):
             spec = torch.flip(spec, dims=[0])  # 垂直翻转图像 
             label = torch.flip(label, dims=[0])  # 垂直翻转标签
         return spec, label
+
+class SpectralTimeMaskingAugment(AugmentWrapper):
+    """对频谱图应用掩码效果 模拟实际情况下的低频强干扰导致值很低"""
+    def __init__(
+        self,
+        name: str,
+        masking_length: int = 5,
+        masking_value: float = 0.001
+    ):
+        super().__init__(name)
+        self.masking_length = masking_length
+        self.masking_value = masking_value
+    
+    def process(self, x: Tensor) -> Tensor:
+
+        orig_shape = x.shape
+        is_3d = len(orig_shape) == 3
         
+        if is_3d:
+            # 对每个批次单独处理
+            for b in range(orig_shape[0]):
+                x[b] = self._apply_timemasking(x[b].squeeze(0))
+            return x
+        else:
+            return self._apply_timemasking(x)    
+
+    def _apply_timemasking(self, spec: Tensor) -> Tensor:
+
+        time_dim, freq_dim = spec.shape
+        max_start_frame = time_dim - self.masking_length
+        start_frame = random.randint(0, max_start_frame - 1)
+        end_frame = start_frame + self.masking_length
+        spec[start_frame:end_frame, :] = self.masking_value     
+
+        return spec  
+
 class SpectralAugmenter(Preprocessor):
     """
     针对频谱图的增强器，结合幅度扰动和频率移位
@@ -358,6 +451,11 @@ class SpectralAugmenter(Preprocessor):
         # aumented_spec, label = self.augmenters[2].process(aumented_spec, label)
         return aumented_spec, label
     
+    def process_spec_TimeMasking_only(self, spec: Tensor) -> Tensor:
+
+        aumented_spec = self.augmenters[3].process(spec)
+        return aumented_spec
+
     def process_spec_flip_only(self, spec: Tensor, label: Tensor) -> Tensor:
 
         aumented_spec, label = self.augmenters[2].process(spec, label)
