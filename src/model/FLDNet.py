@@ -10,6 +10,9 @@ from src.utils import print
 from pytorch_lightning import LightningModule
 from src.module.FLDNet import FLDNetModule, FLDNetModuleConfig, CompositeLoss
 from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
+from src.optim.loss.focal_loss import FocalLossConfig, FocalLoss
+from src.optim.loss.mask_balanced_bce import MaskedBalancedBCELossConfig, MaskedBalancedBCELoss
+
 
 def OTA_smooth(p: torch.Tensor):
     # 对数据进行OTA平滑
@@ -119,11 +122,15 @@ def extract_compensated_spectrum(P: torch.Tensor, eps=1e-9):
 @dataclass
 class FLDNetModelConfig(
     FLDNetModuleConfig,
-    SpecModuleConfig
+    SpecModuleConfig,
+    FocalLossConfig,
+    MaskedBalancedBCELossConfig
 ):
     frame_num_max: int = 64
     freq_num: int = 256
     use_ls_loss: bool = False
+    use_focal_loss: bool = False
+    use_mask_balance_loss: bool = False
     ls_loss_weight: float = 0
     
 class FLDNetModel(LightningModule):
@@ -135,7 +142,14 @@ class FLDNetModel(LightningModule):
         self.cfg = cfg
         self.feature = SpecModule(cfg)
         self.encoder = FLDNetModule(cfg)
-        self.BCELoss = nn.BCEWithLogitsLoss()
+        
+        if cfg.use_mask_balance_loss:
+            self.loss = MaskedBalancedBCELoss(cfg)
+        elif cfg.use_focal_loss:
+            self.loss = FocalLoss(cfg)
+        else:
+            self.loss = nn.BCEWithLogitsLoss()
+
         self.ls_loss = CompositeLoss()
         self.use_ls_loss = cfg.use_ls_loss
         self.ls_loss_weight = cfg.ls_loss_weight
@@ -155,11 +169,11 @@ class FLDNetModel(LightningModule):
         x_norm_global = x_norm_global.transpose(1, 2)
         x_feat = x_norm_global.clone()
             
-        # 随机裁剪时间 限定频率范围
-        frame_start = torch.randint(0, T - self.frame_num_max - 1, (1,), device=x.device).item()
-        x = x[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
-        x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
-        label = label[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+        # # 随机裁剪时间 限定频率范围
+        # frame_start = torch.randint(0, T - self.frame_num_max - 1, (1,), device=x.device).item()
+        # x = x[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+        # x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+        # label = label[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
 
         return x_feat, x_norm_global, label
 
@@ -189,7 +203,6 @@ class FLDNetModel(LightningModule):
 
         return x_feat, x_norm_global
 
-
     def forward(self, x: Tensor, label: Tensor):
         """
             x : spec B 1 T F
@@ -202,9 +215,9 @@ class FLDNetModel(LightningModule):
         _, x, label = self.preprocess_feat(x, label)
         
         x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
-        pred = torch.squeeze(x, dim=1)
+        pred = torch.squeeze(x, dim=1) # logits 
 
-        loss = self.BCELoss(pred, label)
+        loss = self.loss(pred, label)
         if self.use_ls_loss:
             ls_loss = self.ls_loss(pred, label)
             loss = loss + ls_loss * self.ls_loss_weight
@@ -222,7 +235,7 @@ class FLDNetModel(LightningModule):
         x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
         pred = torch.squeeze(x, dim=1)
 
-        loss = self.BCELoss(pred, label)
+        loss = self.loss(pred, label)
         if self.use_ls_loss:
             ls_loss = self.ls_loss(pred, label)
             loss = loss + ls_loss * self.ls_loss_weight
@@ -266,4 +279,5 @@ class FLDNetModel(LightningModule):
                 sd[k[6:]] = v
             keys = model.load_state_dict(sd, strict=False)
             print(f'FLDNetModel load checkpoint {checkpoint} with {keys}')
+            
         return model

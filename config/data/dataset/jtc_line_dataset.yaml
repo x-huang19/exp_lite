@@ -1,0 +1,16 @@
+_target_: src.data.module.line_dataset.WavDataModuleConfig
+
+name:
+  - jtc_v1
+
+name_val:
+  - none
+
+ground_truths: 
+  - /workplace/exp_lite/data/jtc_line_spec/jtc_line_0923_strong.txt
+
+ground_truths_val: 
+  - /workplace/exp_lite/data/jtc_line_spec/test_jtc_strong.txt
+
+has_valid: True
+sample_rate: 5000

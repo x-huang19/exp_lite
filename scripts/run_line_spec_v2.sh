@@ -19,11 +19,14 @@ function run() {
     model=$4
     lrconfig=$5
     cuda_idx=$6
-    train_type='online_ger' # online_ger online offline mix
+    train_type='online_mixnoise' # online_ger online offline mix jtc_fine_tune online_mixnoise
     local_norm=False
     local_loss=False
+    focal_loss=False
+    mask_balanced_loss=False
     save_flag=False
     random_length=False
+    pseudo=False
     frame_num=64
     dropout=0.5
     batch_size=64
@@ -36,12 +39,12 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0913_$model-onlineger-lr1e-31e-6-outdim512-dropout$dropout-framelength$frame_num"
+        pro="1005_$model-lr3e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type-online_mixnoise"
         config_debug=""
     fi
     exp=$model
     config_base="project_name=$pro experiment_name=$exp task=LineSpecDetec"
-    config_data_common="data.dataloader.num_workers=10
+    config_data_common="data.dataloader.num_workers=192
                         data/pipeline=default_serial_spec
                         "
     # 指定数据位置的配置文件
@@ -51,8 +54,8 @@ function run() {
         config_data1="data/dataset=line_dataset
                      $config_data_common
                      data.dataset.sample_rate=2000
-                     data.dataset.has_valid=True
                      sample_rate=2000
+                     data.dataset.noise_type=white
                      data.dataloader.batch_size=$batch_size"
 
         config_data2="data/dataset=ssl_line_dataset
@@ -60,6 +63,22 @@ function run() {
                      data.dataset.sample_rate=5000
                      data.dataloader.batch_size=$batch_size
                      sample_rate=5000"
+
+    elif [ $data == 'jtc_line_dataset' ]; then
+
+        config_data_common="$config_data_common"
+        config_data1="data/dataset=jtc_line_dataset
+                      data/pipeline=default_serial_spec
+                      data.dataset.has_valid=True
+                      data.dataloader.batch_size=$batch_size"
+                      
+    elif [ $data == 'mix_line_dataset' ]; then
+
+        config_data_common="$config_data_common"
+        config_data1="data/dataset=mix_line_dataset
+                      data/pipeline=default_serial_spec
+                      data.dataset.has_valid=True
+                      data.dataloader.batch_size=$batch_size"
 
     else
         echo invalid dataset: $data
@@ -78,7 +97,7 @@ function run() {
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512 model.use_random_length=$random_length
                       model.Transformer_dropout=$dropout"
     elif [ $model == 'FLDNet' ]; then
-        config_model="model=FLDNet model.use_ls_loss=$local_loss model.ls_loss_weight=0.1"
+        config_model="model=FLDNet model.use_ls_loss=$local_loss model.ls_loss_weight=0.1 model.use_focal_loss=$focal_loss model.use_mask_balance_loss=$mask_balanced_loss"
     elif [ $model == 'FLDNet_transformer' ]; then
         config_model="model=FLDNet_transformer
                       model.frame_num_max=$frame_num model.freq_num=256
@@ -98,10 +117,10 @@ function run() {
         exit 1
     fi
 
-    one_epoch=100
+    one_epoch=85
     if [ $lrconfig == 'cycv1' ]; then
         half_cycle=$((one_epoch*2))
-        cycle_num=15
+        cycle_num=25
         config_optim1="optim/algo=adamw optim.algo.weight_decay=1e-4 optim/schedule=cyclic
             optim.schedule.scheduler.step_size_up=$half_cycle
             optim.schedule.scheduler.step_size_down=$half_cycle
@@ -121,14 +140,15 @@ function run() {
         callback.checkpoint.every_n_train_steps=$((one_cycle))
         callback.checkpoint.save_top_k=2
         trainer.detect_anomaly=false trainer.sync_batchnorm=false
-        trainer.progress_bar_refresh_rate=10
+        trainer.progress_bar_refresh_rate=5
         mod=$mod gpus=$gpu_num trainer.precision=16 git_commit=$commit"
     work_dir=$PWD/log/$pro/$exp/$mod
     path=$work_dir/train/lightning_logs
     
+    # trainer.max_steps=$((one_cycle*cycle_num))
     config_stage1="$config_base $config_data1 $config_model $config_optim1 $config_train_common
                     mix_train=False
-                    trainer.max_steps=null
+                    pseudo=$pseudo
                     trainer.limit_val_batches=1
                     trainer.check_val_every_n_epoch=1
                     resume=False
@@ -138,10 +158,9 @@ function run() {
                     save_flag=$save_flag
                     train_type=$train_type" # simulate
 
-    config_stage2="$config_base $config_data2 $config_model $config_optim1 $config_train_common
-                    resume=False checkpoint=$path/version_0/checkpoints/last.ckpt
-                    trainer.max_steps=$((one_cycle*cycle_num))
-                    label_exist=False"
+    if [ $train_type == 'jtc_fine_tune' ]; then
+        config_stage1="$config_stage1 resume=True checkpoint=/workplace/exp_lite/output_0802/model/0915_FLDNet/last.ckpt"
+    fi                
 
     export CUDA_VISIBLE_DEVICES=$cuda_idx
     if [ $option == 'train' -o $option == 'debug' ]; then

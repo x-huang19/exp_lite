@@ -25,6 +25,10 @@ function run()
     exp=$model
     local_norm=False
     batch_size=64
+    modelpath="/workplace/exp_lite/log/1004_FLDNet-lr3e-31e-6-outdim512-dropout0.5-framelength64-online_ger-jtcnoise/FLDNet/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model_jtcnoise.ckpt"
+    # /workplace/exp_lite/log/1005_FLDNet-lr3e-31e-6-outdim512-dropout0.5-framelength64-online_mixnoise-online_mixnoise/FLDNet/line_dataset_cycv1/train/lightning_logs/version_12/checkpoints/model_mixnoise.ckpt
+    # /workplace/exp_lite/log/1004_FLDNet-lr3e-31e-6-outdim512-dropout0.5-framelength64-online_ger/FLDNet/line_dataset_cycv1/train/lightning_logs/version_24/checkpoints/model_whitenoise.ckpt
+    # /workplace/exp_lite/log/1004_FLDNet-lr3e-31e-6-outdim512-dropout0.5-framelength64-online_ger-jtcnoise/FLDNet/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model_jtcnoise.ckpt
     config_base="project_name=$pro experiment_name=$exp task=classification"
     if [ $model == 'FLDNet' ]; then
         config_model="model=FLDNet model.spec_norm=True"
@@ -57,7 +61,7 @@ function run()
     path="$PWD/log/$pro/$exp/$mod/train/lightning_logs"
 
     testlist=$PWD/data/$dataset_dir/$filename.txt
-    modelname="last.ckpt"
+    modelname=$pro
 
     if [ "$test_type" == "random_length" ]; then
         prediction=$PWD/result/$pro/$dataset_dir/$version/$test_type/$modelname/$filename
@@ -85,7 +89,7 @@ function run()
 
     config_stage1="$config_base $config_data $config_model
                    batch_size=$batch_size
-                   checkpoint=$path/$version/checkpoints/$modelname
+                   checkpoint=$modelpath
                    testlist=$testlist
                    test_type=$test_type
                    segment_length=$segment_length
@@ -100,24 +104,30 @@ function run()
     python specline_inference.py $config_stage1
 }
 
-# dataset_dir="simulate_data_add_strongweak"
-dataset_dir="simulate_data_add_freqshift"
-# simulate_data_train_only_intermittency
-version="version_$version_idx"
+## jtc note dataset
+dataset_dir="jtc_line_spec"
+filename="jtc_line_0923_strong"
 th=0.5
-#  "snr_-22_val" "snr_-24_val" "snr_-26_val"
-filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val")
-# filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
-list_length=${#filename_list[@]}
-index=0
-while [ $index -lt $list_length ]; do
-  filename="${filename_list[$index]}"
-  echo $filename
-#   run $model $pro $filename $version $th $dataset_dir $cuda_idx 32 norandom_length
-  run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 norandom_length
-  run $model $pro $filename $version $th $dataset_dir $cuda_idx 128 norandom_length
-#   run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 random_length
-  index=$((index + 1))
-done
+run $model $pro $filename 1 $th $dataset_dir $cuda_idx 64 norandom_length
+
+# dataset_dir="simulate_data_add_strongweak"
+# dataset_dir="simulate_data_add_freqshift"
+# # simulate_data_train_only_intermittency
+# version="version_$version_idx"
+# th=0.5
+# #  "snr_-22_val" "snr_-24_val" "snr_-26_val"
+# filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val")
+# # filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
+# list_length=${#filename_list[@]}
+# index=0
+# while [ $index -lt $list_length ]; do
+#   filename="${filename_list[$index]}"
+#   echo $filename
+# #   run $model $pro $filename $version $th $dataset_dir $cuda_idx 32 norandom_length
+#   run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 norandom_length
+#   run $model $pro $filename $version $th $dataset_dir $cuda_idx 128 norandom_length
+# #   run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 random_length
+#   index=$((index + 1))
+# done
 
 # bash ./scripts/spec_line_inference.sh FLDNet 0619_mixlowsnr_onlineger_lr1e-31e-6_outdim512_0.1dropout_FLDNet 22 1

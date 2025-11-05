@@ -35,4 +35,8 @@ intermittency_offscale: 0.2
 jitter_prob: 0.01
 jitter_range: 2
 n_freq: 256
-n_frames: 150
+n_frames: 64
+res: 1
+noise_type: white
+jtc_noise_matpath: /workplace/data/wav/noise/ArrayData_20240201081401_2161_237f_339f-890b_902b.mat
+mix_noise: False

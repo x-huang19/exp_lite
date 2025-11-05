@@ -158,20 +158,23 @@ def train(cfg: DictConfig):
 
     elif cfg.train_type == 'online_ger':
 
-        ##### mix simalute training #####
+        ##### online_ger training #####
         cfg.data.dataset.Online = True
         cfg.data.dataset.Generate = True
         cfg.data.dataset.has_valid = True
-        task = build_task(cfg)
-        dataset_dir = '/workplace/exp_lite/data/simulate_data_v2'
-        # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_only_intermittency'
-        # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_strongweak'
-        val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_freqshift'
-        # snr_range = [18, 20, 22, 24, 26]
-        snr_range = [12, 16, 20, 24, 28]
         cfg.data.dataset.random_snr = False
         cfg.data.dataset.time_masking = True
         cfg.data.dataset.strong_weak = False
+        if cfg.data.dataset.noise_type == 'white': # 噪声为白噪声
+            cfg.data.dataset.snr_range = [-26, -12]
+            snr_range = [12, 16, 20, 24, 26]
+            val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_add_freqshfit'
+        else:
+            cfg.data.dataset.snr_range = [-18, -10] # 噪声为实际数据噪声
+            snr_range = [10, 12, 14, 16, 18]
+            val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_add_freqshfit_jtcnoise' 
+
+        task = build_task(cfg)
         for snr in snr_range:
             
             cfg.trainer.max_epochs = 5
@@ -188,14 +191,23 @@ def train(cfg: DictConfig):
             trainer.fit(task, datamodule=dataset)
 
             ### stage2 complex distubance
-            cfg.trainer.max_epochs = 20
+            cfg.trainer.max_epochs = 15
             cfg.data.dataset.num_lines_type = 'L'
             cfg.data.dataset.intermittency_on_prob = 0.8
             cfg.data.dataset.jitter_prob = 0.1
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
             trainer.fit(task, datamodule=dataset)
-        
+
+        if cfg.data.dataset.noise_type == 'white': # 噪声为白噪声
+            cfg.data.dataset.snr_range = [-26, -12]
+            snr_range = [12, 16, 20, 24, 26]
+            val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_add_freqshfit'
+        else:
+            cfg.data.dataset.snr_range = [-18, -10] # 噪声为实际数据噪声
+            snr_range = [10, 12, 14, 16, 18]
+            val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_add_freqshfit_jtcnoise'   
+
         print(f"MixTraining")
         cfg.data.dataset.random_snr = True
         cfg.trainer.max_epochs = 30
@@ -283,3 +295,127 @@ def train(cfg: DictConfig):
         trainer = build_trainer(cfg)
         trainer.fit(task, datamodule=dataset)       
 
+    elif cfg.train_type == 'jtc_fine_tune':
+        
+        if cfg.pseudo:
+            
+            task = build_task(cfg)
+
+            # pseudo training for one epoch
+            cfg.data.dataset.ground_truths = ['/workplace/exp_lite/data/jtc_line_spec/jtc_line_pgl_pseudo.txt']
+            cfg.data.dataset.ground_truths_val = ['/workplace/exp_lite/data/jtc_line_spec/test_jtc_strong.txt']
+
+            cfg.trainer.max_epochs = 1
+            dateset = build_dataset(cfg)  # 构建数据集
+            trainer = build_trainer(cfg)  # 构建训练器
+            trainer.fit(task, datamodule=dateset)
+
+            cfg.data.dataset.ground_truths = ['/workplace/exp_lite/data/jtc_line_spec/jtc_line_0923_strong.txt']
+            cfg.trainer.max_epochs = 60
+            dateset = build_dataset(cfg)  # 构建数据集
+            trainer = build_trainer(cfg)  # 构建训练器
+            trainer.fit(task, datamodule=dateset)            
+                     
+        else:
+
+            dateset = build_dataset(cfg)  # 构建数据集
+            task = build_task(cfg)
+            trainer = build_trainer(cfg)  # 构建训练器
+            trainer.fit(task, datamodule=dateset)
+
+    elif cfg.train_type == 'mix_real':
+
+       ##### mix simalute training #####
+        cfg.data.dataset.Online = True
+        cfg.data.dataset.Generate = True
+        cfg.data.dataset.has_valid = True
+        task = build_task(cfg)
+        snr_range = [12, 16, 20, 24, 28]
+        cfg.data.dataset.random_snr = False
+        cfg.data.dataset.time_masking = True
+        cfg.data.dataset.strong_weak = False
+        cfg.data.dataset.len_each_epoch = 5400
+
+        for snr in snr_range:
+            
+            cfg.trainer.max_epochs = 5
+            ### stage1 simple distubance default
+            cfg.data.dataset.snr = snr * -1
+            cfg.data.dataset.num_lines_type = 'S'
+            cfg.data.dataset.intermittency_on_prob = 0.9
+            cfg.data.dataset.jitter_prob = 0.05
+            
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            trainer.fit(task, datamodule=dataset)
+
+            ### stage2 complex distubance
+            cfg.trainer.max_epochs = 20
+            cfg.data.dataset.num_lines_type = 'L'
+            cfg.data.dataset.intermittency_on_prob = 0.8
+            cfg.data.dataset.jitter_prob = 0.1
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            trainer.fit(task, datamodule=dataset)
+        
+        print(f"MixTraining")
+        cfg.data.dataset.random_snr = True
+        cfg.trainer.max_epochs = 60
+        cfg.data.dataset.num_lines_type = 'L'
+        cfg.data.dataset.intermittency_on_prob = 0.7
+        cfg.data.dataset.jitter_prob = 0.2
+        dataset = build_dataset(cfg)
+        trainer = build_trainer(cfg)
+        trainer.fit(task, datamodule=dataset)
+
+    elif cfg.train_type == 'online_mixnoise':
+
+        ##### online_ger training mixing noise #####
+        cfg.data.dataset.Online = True
+        cfg.data.dataset.Generate = True
+        cfg.data.dataset.has_valid = True
+        cfg.data.dataset.random_snr = False
+        cfg.data.dataset.time_masking = True
+        cfg.data.dataset.strong_weak = False
+        task = build_task(cfg)
+        snr_range1 = [10, 12, 14, 16, 18, 20]
+        cfg.data.dataset.snr_range = [-20, -10]
+        val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_add_freqshfit'
+
+        for snr in snr_range1:
+            
+            cfg.data.dataset.mix_noise = True
+            cfg.trainer.max_epochs = 10
+            ### stage1 simple distubance default
+            cfg.data.dataset.snr = snr * -1
+            cfg.data.dataset.name_val = [f"mix_val"]
+            cfg.data.dataset.num_lines_type = 'S'
+            cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt")]
+            cfg.data.dataset.intermittency_on_prob = 0.9
+            cfg.data.dataset.jitter_prob = 0.05
+            
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            trainer.fit(task, datamodule=dataset)
+
+            ### stage2 complex distubance
+            cfg.trainer.max_epochs = 25
+            cfg.data.dataset.num_lines_type = 'L'
+            cfg.data.dataset.intermittency_on_prob = 0.8
+            cfg.data.dataset.jitter_prob = 0.1
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            trainer.fit(task, datamodule=dataset)
+ 
+
+        print(f"MixTraining")
+        cfg.data.dataset.random_snr = True
+        cfg.trainer.max_epochs = 40
+        cfg.data.dataset.num_lines_type = 'L'
+        cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range1]
+        cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range1]
+        cfg.data.dataset.intermittency_on_prob = 0.7
+        cfg.data.dataset.jitter_prob = 0.2
+        dataset = build_dataset(cfg)
+        trainer = build_trainer(cfg)
+        trainer.fit(task, datamodule=dataset)

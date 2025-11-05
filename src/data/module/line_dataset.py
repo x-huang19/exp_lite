@@ -20,9 +20,11 @@ class Dataset:
     def __init__(
         self, 
         names: List[str], 
-        ground_truths: List[str] # 每个dB一个数据集txt文件
+        ground_truths: List[str], # 每个dB一个数据集txt文件
+        pipeline: List[Preprocessor] = None
     ):
         self.datalist = []
+        self.pipeline = pipeline
         for name, ground_truth in zip(names, ground_truths): # TODO 体现不同dB量级下的数据
             lines = self.load_one_dataset(ground_truth)
             print(f'{ground_truth}: {len(lines)} samples')
@@ -44,15 +46,69 @@ class Dataset:
         wav_path, label_path = self.datalist[idx]
         
         # 加载wav和label的npy文件
-        wav = np.load(wav_path)
+        spec = np.load(wav_path)
+        spec = spec
         label = np.load(label_path)
-        wav_tensor = torch.tensor(wav, dtype=torch.float32).unsqueeze_(0)
-        label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
+        label = label
+        spec_tensor = torch.tensor(spec, dtype=torch.float32)
+        label_tensor = torch.tensor(label, dtype=torch.float32)
+        
+        p = self.pipeline[0]
+        # spec_tensor, label_tensor = p.process_spec_clip_only(spec_tensor, label_tensor)
+        spec_tensor, label_tensor = p.process_spec_flip_only(spec_tensor, label_tensor)
+
+        sample = SLDS(
+            key=f'{Path(wav_path).stem}_{idx}',  # 使用文件名+索引作为唯一标识
+            ground_truth=label_tensor.unsqueeze_(0),  # 使用label作为ground_truth
+            network_input=spec_tensor.unsqueeze_(0),    # 使用wav作为network_input
+        )
+        return sample
+
+    @property
+    def sample_num(self):
+        return len(self)
+
+class TestDataset:
+    def __init__(
+        self, 
+        names: List[str], 
+        ground_truths: List[str], # 每个dB一个数据集txt文件
+        pipeline: List[Preprocessor] = None
+    ):
+        self.datalist = []
+        self.pipeline = pipeline
+        for name, ground_truth in zip(names, ground_truths): # TODO 体现不同dB量级下的数据
+            lines = self.load_one_dataset(ground_truth)
+            print(f'{ground_truth}: {len(lines)} samples')
+            for line in lines:
+                data = line.split() # weight TODO
+                wav, label = data[0], data[1]
+                self.datalist.append([wav, label])
+
+    @staticmethod
+    def load_one_dataset(spk2wav):
+        lines = [line.strip() for line in open(spk2wav)]
+        return lines
+    
+    def __len__(self):
+        return len(self.datalist)
+
+    def __getitem__(self, idx):
+
+        wav_path, label_path = self.datalist[idx]
+        
+        # 加载wav和label的npy文件
+        spec = np.load(wav_path)
+        spec = spec
+        label = np.load(label_path)
+        label = label
+        spec_tensor = torch.tensor(spec, dtype=torch.float32)
+        label_tensor = torch.tensor(label, dtype=torch.float32)
         
         sample = SLDS(
             key=f'{Path(wav_path).stem}_{idx}',  # 使用文件名+索引作为唯一标识
-            ground_truth=label_tensor,  # 使用label作为ground_truth
-            network_input=wav_tensor,    # 使用wav作为network_input
+            ground_truth=label_tensor.unsqueeze_(0),  # 使用label作为ground_truth
+            network_input=spec_tensor.unsqueeze_(0),    # 使用wav作为network_input
         )
         return sample
 
@@ -73,21 +129,24 @@ class WavDataModule(LightningDataModule):
     def __init__(
         self,
         cfg: WavDataModuleConfig,
-        dl_cfg: SpeakerDataLoaderConfig
+        dl_cfg: SpeakerDataLoaderConfig,
+        pipeline
     ):
         super().__init__()
         self.cfg = cfg
         self.dl_cfg = dl_cfg
+        self.pipeline = pipeline
         self.dataset: Dataset = None
         self.valid_set: Dataset = None
     
     def setup(self, *args, **kwargs):
         self.dataset = Dataset(
             self.cfg.name,
-            self.cfg.ground_truths
+            self.cfg.ground_truths,
+            self.pipeline
         )
 
-        self.valid_set = Dataset(
+        self.valid_set = TestDataset(
             self.cfg.name_val,
             self.cfg.ground_truths_val
         ) if self.cfg.has_valid else None

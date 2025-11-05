@@ -167,9 +167,8 @@ def predict(cfg: DictConfig):
                 num_workers=2,
                 collate_fn=SLDB.default_collate_fn
                 )
-    test_sigmoid = nn.Sigmoid()
+    
     num_batch = 0
-    total_logit = []
     test_preds = []
     test_targets = []
     bad_case_num = 0

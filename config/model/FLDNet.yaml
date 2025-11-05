@@ -24,3 +24,13 @@ frame_num_max: 64
 freq_num: 256
 use_ls_loss: False
 ls_loss_weight: 0.3
+
+use_focal_loss: False
+alpha: 0.5
+gamma: 2.0
+eps: 1e-9
+
+use_mask_balance_loss: False
+th_high: 0.5
+th_low: 0.02
+th_exist: 0.5
