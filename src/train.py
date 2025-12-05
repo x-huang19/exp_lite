@@ -3,7 +3,7 @@ from pytorch_lightning.loggers import TensorBoardLogger
 from src.build import build_pipeline, build_task, build_dataset, build_trainer, build_model
 from pytorch_lightning import seed_everything
 from torch.utils.data import DataLoader
-from src.utils import print, visualize_spec_and_label
+from src.utils import print
 import os
 import torch
 
@@ -175,25 +175,35 @@ def train(cfg: DictConfig):
             val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_add_freqshfit_jtcnoise' 
 
         task = build_task(cfg)
+
+        framenum2blocksize = {
+            64: [6, 12],
+            128: [6, 24],
+            256: [6, 48]
+        }
+        cfg.data.dataset.block_size = framenum2blocksize[cfg.data.dataset.n_frames]
+
         for snr in snr_range:
             
-            cfg.trainer.max_epochs = 5
-            ### stage1 simple distubance default
             cfg.data.dataset.snr = snr * -1
             cfg.data.dataset.name_val = [f"mix_val"]
-            cfg.data.dataset.num_lines_type = 'S'
             cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt")]
-            cfg.data.dataset.intermittency_on_prob = 0.9
-            cfg.data.dataset.jitter_prob = 0.05
             
-            dataset = build_dataset(cfg)
-            trainer = build_trainer(cfg)
-            trainer.fit(task, datamodule=dataset)
+            # 1113 去掉该部分
+            # cfg.trainer.max_epochs = 5
+            # ### stage1 simple distubance default
+            # cfg.data.dataset.num_lines_type = 'S'
+            # cfg.data.dataset.intermittency_on_prob = 0.9
+            # cfg.data.dataset.jitter_prob = 0.05
+            
+            # dataset = build_dataset(cfg)
+            # trainer = build_trainer(cfg)
+            # trainer.fit(task, datamodule=dataset)
 
             ### stage2 complex distubance
-            cfg.trainer.max_epochs = 15
+            cfg.trainer.max_epochs = 25 if snr < 24 else 40
             cfg.data.dataset.num_lines_type = 'L'
-            cfg.data.dataset.intermittency_on_prob = 0.8
+            cfg.data.dataset.intermittency_on_prob = 0.75
             cfg.data.dataset.jitter_prob = 0.1
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
@@ -210,7 +220,7 @@ def train(cfg: DictConfig):
 
         print(f"MixTraining")
         cfg.data.dataset.random_snr = True
-        cfg.trainer.max_epochs = 30
+        cfg.trainer.max_epochs = 40
         cfg.data.dataset.num_lines_type = 'L'
         cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
         cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]

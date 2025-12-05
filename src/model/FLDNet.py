@@ -9,7 +9,9 @@ from torch import Tensor
 from src.utils import print
 from pytorch_lightning import LightningModule
 from src.module.FLDNet import FLDNetModule, FLDNetModuleConfig, CompositeLoss
-from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
+# from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
+
+# from src.module.feature import MelSpecModuleConfig, SpecModuleConfig
 from src.optim.loss.focal_loss import FocalLossConfig, FocalLoss
 from src.optim.loss.mask_balanced_bce import MaskedBalancedBCELossConfig, MaskedBalancedBCELoss
 
@@ -122,7 +124,7 @@ def extract_compensated_spectrum(P: torch.Tensor, eps=1e-9):
 @dataclass
 class FLDNetModelConfig(
     FLDNetModuleConfig,
-    SpecModuleConfig,
+    # SpecModuleConfig,
     FocalLossConfig,
     MaskedBalancedBCELossConfig
 ):
@@ -140,7 +142,7 @@ class FLDNetModel(LightningModule):
     ):
         super().__init__()
         self.cfg = cfg
-        self.feature = SpecModule(cfg)
+        # self.feature = SpecModule(cfg)
         self.encoder = FLDNetModule(cfg)
         
         if cfg.use_mask_balance_loss:

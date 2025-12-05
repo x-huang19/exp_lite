@@ -19,7 +19,7 @@ function run() {
     model=$4
     lrconfig=$5
     cuda_idx=$6
-    train_type='online_mixnoise' # online_ger online offline mix jtc_fine_tune online_mixnoise
+    train_type='online_ger' # online_ger online offline mix jtc_fine_tune online_mixnoise
     local_norm=False
     local_loss=False
     focal_loss=False
@@ -35,16 +35,15 @@ function run() {
         pro=debug
         config_debug="gpus=1 trainer.max_epochs=2
             trainer.limit_train_batches=2
-            trainer.progress_bar_refresh_rate=1
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="1005_$model-lr3e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type-online_mixnoise"
+        pro="1114_$model-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
         config_debug=""
     fi
     exp=$model
     config_base="project_name=$pro experiment_name=$exp task=LineSpecDetec"
-    config_data_common="data.dataloader.num_workers=192
+    config_data_common="data.dataloader.num_workers=80
                         data/pipeline=default_serial_spec
                         "
     # 指定数据位置的配置文件
@@ -56,6 +55,7 @@ function run() {
                      data.dataset.sample_rate=2000
                      sample_rate=2000
                      data.dataset.noise_type=white
+                     data.dataset.n_frames=$frame_num
                      data.dataloader.batch_size=$batch_size"
 
         config_data2="data/dataset=ssl_line_dataset
@@ -97,7 +97,9 @@ function run() {
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512 model.use_random_length=$random_length
                       model.Transformer_dropout=$dropout"
     elif [ $model == 'FLDNet' ]; then
-        config_model="model=FLDNet model.use_ls_loss=$local_loss model.ls_loss_weight=0.1 model.use_focal_loss=$focal_loss model.use_mask_balance_loss=$mask_balanced_loss"
+        config_model="model=FLDNet model.use_ls_loss=$local_loss 
+                      model.frame_num_max=$frame_num model.ls_loss_weight=0.1 model.use_focal_loss=$focal_loss 
+                      model.use_mask_balance_loss=$mask_balanced_loss model.is_add_vit=False"
     elif [ $model == 'FLDNet_transformer' ]; then
         config_model="model=FLDNet_transformer
                       model.frame_num_max=$frame_num model.freq_num=256
@@ -119,15 +121,19 @@ function run() {
 
     one_epoch=85
     if [ $lrconfig == 'cycv1' ]; then
-        half_cycle=$((one_epoch*2))
+        half_cycle=$((one_epoch))
         cycle_num=25
         config_optim1="optim/algo=adamw optim.algo.weight_decay=1e-4 optim/schedule=cyclic
             optim.schedule.scheduler.step_size_up=$half_cycle
             optim.schedule.scheduler.step_size_down=$half_cycle
-            optim.schedule.scheduler.max_lr=1e-3 optim.schedule.scheduler.base_lr=1e-6"
+            optim.schedule.scheduler.max_lr=1e-4 optim.schedule.scheduler.base_lr=1e-6"
         one_cycle=$((half_cycle*2))
 
     elif [ $lrconfig == 'constant' ]; then
+        config_optim1="optim/algo=adam optim.algo.weight_decay=1e-4 optim.algo.lr=1e-3
+                       optim/schedule=constant "
+    
+    elif [ $lrconfig == 'warmup' ]; then # TODO
         config_optim1="optim/algo=adam optim.algo.weight_decay=1e-4 optim.algo.lr=1e-3
                        optim/schedule=constant "
     else
@@ -138,10 +144,9 @@ function run() {
     mod=${data}_${lrconfig}
     config_train_common="
         callback.checkpoint.every_n_train_steps=$((one_cycle))
-        callback.checkpoint.save_top_k=2
+        callback.checkpoint.save_top_k=3
         trainer.detect_anomaly=false trainer.sync_batchnorm=false
-        trainer.progress_bar_refresh_rate=5
-        mod=$mod gpus=$gpu_num trainer.precision=16 git_commit=$commit"
+        mod=$mod gpus=$gpu_num trainer.precision=16-mixed git_commit=$commit"
     work_dir=$PWD/log/$pro/$exp/$mod
     path=$work_dir/train/lightning_logs
     
@@ -162,7 +167,7 @@ function run() {
         config_stage1="$config_stage1 resume=True checkpoint=/workplace/exp_lite/output_0802/model/0915_FLDNet/last.ckpt"
     fi                
 
-    export CUDA_VISIBLE_DEVICES=$cuda_idx
+    export CUDA_VISIBLE_DEVICES=0
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug
@@ -171,4 +176,6 @@ function run() {
 # bash ./scripts/run_line_spec.sh train 1 line_dataset Conv1DEncoderDecoder cycv1 1
 # bash ./scripts/run_line_spec_v2.sh train 1 line_dataset LineSpecDetec cycv1 1
 # bash ./scripts/run_line_spec_v2.sh train 1 line_dataset FLDNet_transformer cycv1 5
+# bash ./scripts/run_line_spec_v2.sh debug 1 line_dataset FLDNet cycv1 0
+# bash ./scripts/run_line_spec_v2.sh train 1 line_dataset FLDNet cycv1 0
 run $option $gpu_num $data $model $lrconfig $cuda_idx

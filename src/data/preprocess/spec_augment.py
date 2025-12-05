@@ -5,7 +5,7 @@ import torch
 import numpy as np
 from torch import Tensor
 from src.data.preprocess.base import Preprocessor
-from src.data.preprocess.augment import AugmentWrapper, Augmenter
+from src.data.preprocess.augment import AugmentWrapper
 from src.data.training_batch import SpecLineDataSample, SpecLineDataBatch
 import torchaudio
 

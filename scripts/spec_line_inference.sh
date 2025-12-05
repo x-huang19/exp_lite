@@ -24,14 +24,22 @@ function run()
     echo $model
     exp=$model
     local_norm=False
+    local_norm=False
+    local_loss=False
+    focal_loss=False
+    frame_num=64
+    mask_balanced_loss=False
     batch_size=64
-    modelpath="/workplace/exp_lite/log/1004_FLDNet-lr3e-31e-6-outdim512-dropout0.5-framelength64-online_ger-jtcnoise/FLDNet/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model_jtcnoise.ckpt"
+    modelpath="/workplace/exp_lite/log/1114_FLDNet-lr4e-31e-6-outdim512-dropout0.5-framelength64-online_ger/FLDNet/line_dataset_cycv1/train/lightning_logs/version_5/checkpoints/model_frame64_wovit.ckpt"
+    # /workplace/exp_lite/log/1114_FLDNet-lr4e-31e-6-outdim512-dropout0.5-framelength64-online_ger-add_vit/FLDNet/line_dataset_cycv1/train/lightning_logs/version_5/checkpoints/model_frame64_vit.ckpt
     # /workplace/exp_lite/log/1005_FLDNet-lr3e-31e-6-outdim512-dropout0.5-framelength64-online_mixnoise-online_mixnoise/FLDNet/line_dataset_cycv1/train/lightning_logs/version_12/checkpoints/model_mixnoise.ckpt
     # /workplace/exp_lite/log/1004_FLDNet-lr3e-31e-6-outdim512-dropout0.5-framelength64-online_ger/FLDNet/line_dataset_cycv1/train/lightning_logs/version_24/checkpoints/model_whitenoise.ckpt
     # /workplace/exp_lite/log/1004_FLDNet-lr3e-31e-6-outdim512-dropout0.5-framelength64-online_ger-jtcnoise/FLDNet/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model_jtcnoise.ckpt
     config_base="project_name=$pro experiment_name=$exp task=classification"
     if [ $model == 'FLDNet' ]; then
-        config_model="model=FLDNet model.spec_norm=True"
+        config_model="model=FLDNet model.use_ls_loss=$local_loss 
+                      model.frame_num_max=$frame_num model.ls_loss_weight=0.1 model.use_focal_loss=$focal_loss 
+                      model.use_mask_balance_loss=$mask_balanced_loss model.is_add_vit=False"
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec 
                       model.frame_num=64 model.freq_num=256
@@ -100,34 +108,34 @@ function run()
                    plot=True
                    th=$th
                    "
-    export CUDA_VISIBLE_DEVICES=$cuda_idx
+    export CUDA_VISIBLE_DEVICES=0
     python specline_inference.py $config_stage1
 }
 
 ## jtc note dataset
-dataset_dir="jtc_line_spec"
-filename="jtc_line_0923_strong"
-th=0.5
-run $model $pro $filename 1 $th $dataset_dir $cuda_idx 64 norandom_length
-
-# dataset_dir="simulate_data_add_strongweak"
-# dataset_dir="simulate_data_add_freqshift"
-# # simulate_data_train_only_intermittency
-# version="version_$version_idx"
+# dataset_dir="jtc_line_spec"
+# filename="jtc_line_0923_strong"
 # th=0.5
-# #  "snr_-22_val" "snr_-24_val" "snr_-26_val"
-# filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val")
-# # filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
-# list_length=${#filename_list[@]}
-# index=0
-# while [ $index -lt $list_length ]; do
-#   filename="${filename_list[$index]}"
-#   echo $filename
-# #   run $model $pro $filename $version $th $dataset_dir $cuda_idx 32 norandom_length
-#   run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 norandom_length
+# run $model $pro $filename 1 $th $dataset_dir $cuda_idx 64 norandom_length
+
+dataset_dir1="simulate_data_train_add_freqshfit_whitenoise_frame64"
+dataset_dir2="simulate_data_train_add_freqshfit_whitenoise_frame256"
+# simulate_data_train_only_intermittency
+version="version_$version_idx"
+th=0.5
+#  "snr_-22_val" "snr_-24_val" "snr_-26_val"
+filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val" "snr_-28_val")
+# filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
+list_length=${#filename_list[@]}
+index=0
+while [ $index -lt $list_length ]; do
+  filename="${filename_list[$index]}"
+  echo $filename
+#   run $model $pro $filename $version $th $dataset_dir $cuda_idx 32 norandom_length
+  run $model $pro $filename $version $th $dataset_dir1 $cuda_idx 64 norandom_length
 #   run $model $pro $filename $version $th $dataset_dir $cuda_idx 128 norandom_length
-# #   run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 random_length
-#   index=$((index + 1))
-# done
+#   run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 random_length
+  index=$((index + 1))
+done
 
 # bash ./scripts/spec_line_inference.sh FLDNet 0619_mixlowsnr_onlineger_lr1e-31e-6_outdim512_0.1dropout_FLDNet 22 1

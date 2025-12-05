@@ -5,9 +5,9 @@ from dataclasses import dataclass
 import torch
 import torch.nn as nn
 from torch import Tensor
-from timm.models.layers.drop import DropPath
-from src.module.layer import (AttentiveStatPool, ChannelWiseCorrelationPooling, FlattenLayer,
-                              MultiQueryMultiHeadAttentionPooling)
+from timm.layers import DropPath
+# from src.module.layer import (AttentiveStatPool, ChannelWiseCorrelationPooling, FlattenLayer,
+#                               MultiQueryMultiHeadAttentionPooling)
 from src.module.conformer import Transpose
 import torch.nn.functional as F
 
@@ -761,6 +761,72 @@ class initial_block(nn.Module):
         x = torch.cat([x, out], dim=1)
         return x
 
+# vit block
+from timm.models.vision_transformer import Block, ResPostBlock
+from .decoder_transformer import PositionalEncoding
+
+@dataclass
+class VitModuleConfig:
+    vit_block: str = 'ResPostBlock'
+    vit_hidden_dim: int = 768
+    vit_head_num: int = 12
+    vit_qkv_bias: bool = False
+    vit_mlp_ratio: int = 4
+    vit_attn_drop: float = 0.
+    vit_proj_drop: float = 0.
+    vit_drop_path: float = 0.
+    vit_layer_num: int = 6
+
+class VitModule(nn.Module):
+    def __init__(
+        self,
+        cfg: VitModuleConfig
+    ):
+        super().__init__()
+        assert cfg.vit_block in ['Block', 'ResPostBlock'], \
+            f'optional block: Block, ResPostBlock, but got {cfg.vit_block}'
+        self.block_layer = Block if cfg.vit_block == 'Block' \
+            else ResPostBlock if cfg.vit_block == 'ResPostBlock' \
+            else None
+        self.norm_layer = nn.LayerNorm if cfg.vit_block == 'Block' \
+            else nn.Identity
+
+        self.patch_norm = nn.LayerNorm(cfg.vit_hidden_dim)
+        self.pos_embed = PositionalEncoding(cfg.vit_hidden_dim)
+
+        self.blocks = nn.ModuleList([
+            self.block_layer(
+                cfg.vit_hidden_dim, cfg.vit_head_num, 
+                cfg.vit_mlp_ratio, qkv_bias=cfg.vit_qkv_bias,
+                attn_drop=cfg.vit_attn_drop,
+                proj_drop=cfg.vit_proj_drop,
+                drop_path=cfg.vit_drop_path)
+            for _ in range(cfg.vit_layer_num)]
+        )
+
+    def _init_weights(self, m):
+        if isinstance(m, nn.Linear):
+            # we use xavier_uniform following official JAX ViT:
+            torch.nn.init.xavier_uniform_(m.weight)
+            if isinstance(m, nn.Linear) and m.bias is not None:
+                nn.init.constant_(m.bias, 0)
+        elif isinstance(m, nn.LayerNorm):
+            nn.init.constant_(m.bias, 0)
+            nn.init.constant_(m.weight, 1.0)
+
+    def forward_block(self, x: Tensor):
+        xs = []
+        for blk in self.blocks:
+            x = blk(x)
+            xs.append(x)
+        return xs
+
+    def forward(self, x: Tensor):
+        x = self.patch_norm(x)
+        x = self.pos_embed(x)
+        xs = self.forward_block(x)
+        return xs[-1]
+
 # 注意力特征融合模块（AFF）
 class AFFModule(nn.Module):
     def __init__(self, encoder_channels, decoder_channels):
@@ -804,7 +870,7 @@ class AFFModule(nn.Module):
         return X
 
 @dataclass
-class FLDNetModuleConfig:
+class FLDNetModuleConfig(VitModuleConfig):
     FLDNet_input_channel: int = 1
     FLDNet_encoder_channel_num: Tuple[int] = (16, 32, 64, 128) # 编码器通道数
     FLDNet_encoder_layer_num: Tuple[int] = (1, 4, 6, 8) # 编码器层数
@@ -817,6 +883,7 @@ class FLDNetModuleConfig:
     FLDNet_manual_stride: Optional[Tuple[int]] = None
 
     FLDNet_out_bn: bool = False # 输出层是否使用BN
+    is_add_vit: bool = False # 是否添加vit模块
 
     def __post_init__(self):
         if self.FLDNet_block_kwargs is None:
@@ -857,6 +924,11 @@ class FLDNetModule(nn.Module):
         self.encoder3 = self._make_layer(block_map[self.encoder_block_types[2]], self.encoder_channel_num[2], self.encoder_layer_num[2])
         self.encoder4 = self._make_layer(block_map[self.encoder_block_types[3]], self.encoder_channel_num[3], self.encoder_layer_num[3])
 
+        if self.cfg.is_add_vit:
+            self.proj_before_vit = nn.Linear(self.encoder_channel_num[3], cfg.vit_hidden_dim)
+            self.vitblock = VitModule(cfg)
+            self.proj_after_vit = nn.Linear(cfg.vit_hidden_dim, self.encoder_channel_num[3])
+
         self.inplanes = self.decoder_channel_num[0] # 解码器输入维度不是encoder最后一层
         self.decoder1 = self._make_layer(block_map[self.decoder_block_types[0]], self.decoder_channel_num[0], self.decoder_layer_num[0])
         self.inplanes = self.decoder_channel_num[1]
@@ -891,6 +963,16 @@ class FLDNetModule(nn.Module):
             layers.append(block(self.inplanes, planes, drop_path=self.block_drop_path))
         return nn.Sequential(*layers)
 
+    def forward_vit(self, x):
+        # ViT部分的前向传播
+        B, C, H, W = x.shape
+        x = x.flatten(2).permute(0, 2, 1)
+        x = self.proj_before_vit(x)
+        x = self.vitblock(x)
+        x = self.proj_after_vit(x)
+        x = x.permute(0, 2, 1).view(B, C, H, W)
+        return x
+
     def forward(self, x):
         # 编码器部分
         out = self.initial_block(x) # 初始化块 B 16 256 256
@@ -907,8 +989,11 @@ class FLDNetModule(nn.Module):
         temp_featrue1 = out.clone() # B 128 64 64
         out = self.maxpool(out)
    
-        out = self.encoder4(out)
+        out = self.encoder4(out) # B 128 32 32
         
+        if self.cfg.is_add_vit:
+            out = self.forward_vit(out)
+            
         out = self.up1(out)
         out = self.AFF1(temp_featrue1, out)
         out = self.decoder1(out)

@@ -28,7 +28,7 @@ freq_shift: True
 group: True
 strong_weak: False
 time_masking: False
-block_size: [2, 5]    
+block_size: [6, 12]    
 intermittency_on_prob: 0.7
 intermittency_on_variation: [0.7, 1.3]
 intermittency_offscale: 0.2

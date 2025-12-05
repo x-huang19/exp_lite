@@ -16,13 +16,12 @@ class TransformerDecoderModuleConfig:
     Transformer_max_seq_len: int = 1000     # 位置编码参数
     Transformer_use_causal_mask: bool = True  # 启用因果掩码
 
-
 class PositionalEncoding(nn.Module):
     """
     标准的正弦位置编码
     """
     def __init__(self, d_model, max_len=1000):
-        super().__init__()
+        super().__init__()  
         pe = torch.zeros(max_len, d_model)
         position = torch.arange(0, max_len, dtype=torch.float).unsqueeze(1)
         div_term = torch.exp(torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model))

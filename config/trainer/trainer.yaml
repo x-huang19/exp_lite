@@ -8,11 +8,11 @@ num_nodes: 1
 # minimum number of epochs to train for
 min_epochs: null
 # maximum number of epochs to train for
-max_epochs: null
+max_epochs: -1
 # minimum number of steps to train for
 min_steps: null
 # maximum number of steps to train for
-max_steps: null
+max_steps: -1
 
 # accumulating batches artificially increases
 # the batch size by doing multiple
@@ -20,7 +20,7 @@ max_steps: null
 accumulate_grad_batches: 1  # 1300 // 32
 
 # do not output a progress bar if rate = 0
-progress_bar_refresh_rate: 100
+# progress_bar_refresh_rate: 100 # cancle with lighting2.5.6
 
 # potentially limit the number of train batches - set to low value for debugging
 limit_train_batches: 1.0

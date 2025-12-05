@@ -2,7 +2,7 @@ from dataclasses import dataclass
 import os
 import numpy as np
 
-import pandas as pd
+# import pandas as pd
 import kaldiio
 import torch
 from tqdm import tqdm
@@ -143,24 +143,24 @@ def sv_eval_mat(embedding, trials, fscore):
 
 # cnsrc 2022 sr eval
 
-def pd_sort(fileName, top_N, outfile):
-    header = ['spk-id', 'utt-id', 'scores']
-    df = pd.read_csv(fileName, sep='\s+', names=header)
-    df = df.groupby('spk-id').apply(lambda x:x.nlargest(int(top_N),'scores'))
-    # print(df)
+# def pd_sort(fileName, top_N, outfile):
+#     header = ['spk-id', 'utt-id', 'scores']
+#     df = pd.read_csv(fileName, sep='\s+', names=header)
+#     df = df.groupby('spk-id').apply(lambda x:x.nlargest(int(top_N),'scores'))
+#     # print(df)
 
-    # write to outfile
-    with open(outfile, 'w') as f:
-        old_spk = ' '
-        for index, row in df.iterrows():
-            spk = row['spk-id']
-            if old_spk == ' ':
-                old_spk = spk
-                f.write(spk)
-            elif old_spk != spk:
-                old_spk = spk
-                f.write('\n' + spk)
-            f.write(' ' + row['utt-id'])
+#     # write to outfile
+#     with open(outfile, 'w') as f:
+#         old_spk = ' '
+#         for index, row in df.iterrows():
+#             spk = row['spk-id']
+#             if old_spk == ' ':
+#                 old_spk = spk
+#                 f.write(spk)
+#             elif old_spk != spk:
+#                 old_spk = spk
+#                 f.write('\n' + spk)
+#             f.write(' ' + row['utt-id'])
 
 # Load metadata
 def load_meta_map(metadata_dir):

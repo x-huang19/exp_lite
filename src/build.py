@@ -120,15 +120,17 @@ def build_task(cfg: DictConfig) -> BaseTask:
 
 def build_trainer(cfg:DictConfig) -> Trainer:
     callbacks = build_callback(cfg)
-    if cfg.strategy == 'dp':
-        # strategy = DataParallelStrategy()
-        print('edited by huangxian')
-    else:
-        strategy = DDPStrategy(find_unused_parameters=cfg.find_unused_parameters)
+
+    # 单机单卡使用auto
+    # if cfg.strategy == 'dp':
+    #     # strategy = DataParallelStrategy()
+    #     print('edited by huangxian')
+    # else:
+    #     strategy = DDPStrategy(find_unused_parameters=cfg.find_unused_parameters)
     
-    trainer: Trainer = instantiate(
+    Trainer = instantiate(
         cfg.trainer,
-        strategy=strategy,
+        # strategy=strategy,
         callbacks=callbacks)
     # trainer: Trainer = instantiate(cfg.trainer, callbacks=callbacks)
-    return trainer
+    return Trainer
