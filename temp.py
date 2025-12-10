@@ -1,6 +1,7 @@
 import torch
 import numpy as np
 import matplotlib.pyplot as plt
+import shutil
 
 def LLA_metric(pred, label, threshold_pred, lambd):
     pred_indices = torch.nonzero(pred > threshold_pred)
@@ -210,5 +211,5 @@ def run_all_line_tests():
         print(f"  测试结果: {'通过' if abs(result.item() - expected) < 1e-6 else '失败'}")
         print()
 
-if __name__ == "__main__":
-    run_all_line_tests()
+# if __name__ == "__main__":
+#     run_all_line_tests()

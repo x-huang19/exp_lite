@@ -24,3 +24,4 @@ frame_num_max: 64
 freq_num: 256
 use_ls_loss: False
 ls_loss_weight: 0.3
+is_random_length_train: False

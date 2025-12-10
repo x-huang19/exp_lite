@@ -24,7 +24,7 @@ function run() {
     local_loss=False
     save_flag=False
     random_length=False
-    frame_num=64
+    frame_num=128
     dropout=0.5
     batch_size=64
     echo $option
@@ -36,12 +36,12 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0913_$model-onlineger-lr1e-31e-6-outdim512-dropout$dropout-framelength$frame_num"
+        pro="1107_$model-onlineger-lr1e-31e-6-outdim512-dropout$dropout-framelength$frame_num"
         config_debug=""
     fi
     exp=$model
     config_base="project_name=$pro experiment_name=$exp task=LineSpecDetec"
-    config_data_common="data.dataloader.num_workers=10
+    config_data_common="data.dataloader.num_workers=40
                         data/pipeline=default_serial_spec
                         "
     # 指定数据位置的配置文件
@@ -52,6 +52,8 @@ function run() {
                      $config_data_common
                      data.dataset.sample_rate=2000
                      data.dataset.has_valid=True
+                     data.dataset.n_frames=300
+                     data.dataset.RandomLenth=$random_length
                      sample_rate=2000
                      data.dataloader.batch_size=$batch_size"
 
@@ -78,7 +80,8 @@ function run() {
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512 model.use_random_length=$random_length
                       model.Transformer_dropout=$dropout"
     elif [ $model == 'FLDNet' ]; then
-        config_model="model=FLDNet model.use_ls_loss=$local_loss model.ls_loss_weight=0.1"
+        config_model="model=FLDNet model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length"
     elif [ $model == 'FLDNet_transformer' ]; then
         config_model="model=FLDNet_transformer
                       model.frame_num_max=$frame_num model.freq_num=256
@@ -143,7 +146,7 @@ function run() {
                     trainer.max_steps=$((one_cycle*cycle_num))
                     label_exist=False"
 
-    export CUDA_VISIBLE_DEVICES=$cuda_idx
+    export CUDA_VISIBLE_DEVICES=2,3
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug

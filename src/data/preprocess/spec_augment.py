@@ -6,7 +6,6 @@ import numpy as np
 from torch import Tensor
 from src.data.preprocess.base import Preprocessor
 from src.data.preprocess.augment import AugmentWrapper, Augmenter
-from src.data.training_batch import SpecLineDataSample, SpecLineDataBatch
 
 def generate_amp_weights(total_lines: int) -> list[float]:
     """
@@ -69,7 +68,7 @@ def generate_spec(snr: int = -10,
                   jitter_range: int = 2,
                   n_freq: int = 256,
                   n_frames: int = 150,
-                  res: int = 10
+                  res: int = 1
                   ):
     
     M = n_frames

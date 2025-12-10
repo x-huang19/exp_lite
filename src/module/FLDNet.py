@@ -9,6 +9,7 @@ from timm.models.layers.drop import DropPath
 from src.module.layer import (AttentiveStatPool, ChannelWiseCorrelationPooling, FlattenLayer,
                               MultiQueryMultiHeadAttentionPooling)
 from src.module.conformer import Transpose
+from src.module.decoder_transformer import TransformerDecoderLayer as TransformerLayer
 import torch.nn.functional as F
 
 def conv3x3(in_planes: int, out_planes: int, stride: int = 1, groups: int = 1, dilation: int = 1) -> nn.Conv2d:

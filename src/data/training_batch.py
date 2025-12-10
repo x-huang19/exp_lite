@@ -2,9 +2,11 @@ import dataclasses
 from typing import List
 
 import torch
+import random
 from torch import Tensor
 from src.data.collating import collate_append_constant
 from torch.utils.data._utils.collate import default_collate
+
 
 ################################################################################
 # data sample and data batch classes
@@ -53,8 +55,7 @@ class SpecLineDataBatch:
             network_input=network_input,
             ground_truth=ground_truth
         )
-
-
+    
 
 @dataclasses.dataclass
 class SpeakerClassificationDataSample:

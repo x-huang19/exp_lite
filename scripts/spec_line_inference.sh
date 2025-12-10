@@ -24,10 +24,10 @@ function run()
     echo $model
     exp=$model
     local_norm=False
-    batch_size=64
+    batch_size=32
     config_base="project_name=$pro experiment_name=$exp task=classification"
     if [ $model == 'FLDNet' ]; then
-        config_model="model=FLDNet model.spec_norm=True"
+        config_model="model=FLDNet model.spec_norm=False"
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec 
                       model.frame_num=64 model.freq_num=256
@@ -74,18 +74,15 @@ function run()
     else
         echo "文件夹已存在: $prediction"
     fi
-
-#    if [ ! -d "$logits_save_path" ]; then
-#    # 如果不存在，则创建文件夹
-#        mkdir -p "$logits_save_path"
-#        echo "文件夹已创建: $logits_save_path"
-#    else
-#        echo "文件夹已存在: $logits_save_path"
-#    fi
-
+    
+    # /workplace/exp_lite/model/mix_real/version_10/checkpoints/model1.ckpt
+    # /data/home/huangxian/exp_lite/
+    # /workplace/exp_lite/log/0913_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength64/FLDNet/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model4.ckpt
+    # /workplace/exp_lite/log/1105_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength256/FLDNet/line_dataset_cycv1/train/lightning_logs/version_13/checkpoints/model_512.ckpt
+    # /workplace/exp_lite/log/1106_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength256/FLDNet/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model_randomlength.ckpt
     config_stage1="$config_base $config_data $config_model
                    batch_size=$batch_size
-                   checkpoint=$path/$version/checkpoints/$modelname
+                   checkpoint=/workplace/exp_lite/log/0913_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength64/FLDNet/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model4.ckpt
                    testlist=$testlist
                    test_type=$test_type
                    segment_length=$segment_length
@@ -101,7 +98,10 @@ function run()
 }
 
 # dataset_dir="simulate_data_add_strongweak"
-dataset_dir="simulate_data_add_freqshift"
+dataset_dir1="simulate_data_test_frame512"
+dataset_dir4="simulate_data_test_frame256"
+dataset_dir2="simulate_data_test_frame128"
+dataset_dir3="simulate_data_test_frame64"
 # simulate_data_train_only_intermittency
 version="version_$version_idx"
 th=0.5
@@ -113,11 +113,12 @@ index=0
 while [ $index -lt $list_length ]; do
   filename="${filename_list[$index]}"
   echo $filename
-#   run $model $pro $filename $version $th $dataset_dir $cuda_idx 32 norandom_length
-  run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 norandom_length
-  run $model $pro $filename $version $th $dataset_dir $cuda_idx 128 norandom_length
-#   run $model $pro $filename $version $th $dataset_dir $cuda_idx 64 random_length
+#   run $model $pro $filename $version $th $dataset_dir1 $cuda_idx 512 norandom_length
+#   run $model $pro $filename $version $th $dataset_dir2 $cuda_idx 128 norandom_length
+#   run $model $pro $filename $version $th $dataset_dir3 $cuda_idx 64 norandom_length
+  run $model $pro $filename $version $th $dataset_dir4 $cuda_idx 256 norandom_length
   index=$((index + 1))
 done
 
-# bash ./scripts/spec_line_inference.sh FLDNet 0619_mixlowsnr_onlineger_lr1e-31e-6_outdim512_0.1dropout_FLDNet 22 1
+# 0913_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength64
+# bash ./scripts/spec_line_inference.sh FLDNet 1105_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength256 22 1

@@ -121,6 +121,7 @@ class FLDNetModelConfig(
     FLDNetModuleConfig,
     SpecModuleConfig
 ):
+    is_random_length_train: bool = False
     frame_num_max: int = 64
     freq_num: int = 256
     use_ls_loss: bool = False
@@ -143,6 +144,7 @@ class FLDNetModel(LightningModule):
         self.sigmoid = nn.Sigmoid()
         self.frame_num_max = cfg.frame_num_max
         self.freq_num = cfg.freq_num
+        self.is_random_length_train = cfg.is_random_length_train
 
     def preprocess_feat(self, x: Tensor, label: Tensor):
         """
@@ -155,12 +157,18 @@ class FLDNetModel(LightningModule):
         x_norm_global = x_norm_global.transpose(1, 2)
         x_feat = x_norm_global.clone()
             
-        # 随机裁剪时间 限定频率范围
-        frame_start = torch.randint(0, T - self.frame_num_max - 1, (1,), device=x.device).item()
-        x = x[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
-        x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
-        label = label[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
-
+        # 如果是固定长度训练，则随机裁剪时间 限定频率范围
+        if not self.is_random_length_train:
+            frame_start = torch.randint(0, T - self.frame_num_max - 1, (1,), device=x.device).item()
+            x = x[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+            x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+            label = label[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+        else:
+        # 随机长度训练由输入长度直接决定 只进行频率维度裁剪
+            x = x[:, :, :self.freq_num]
+            x_norm_global = x_norm_global[:, :, :self.freq_num]
+            label = label[:, :, :self.freq_num]            
+        
         return x_feat, x_norm_global, label
 
     def preprocess_inference(self, x: Tensor, label: Tensor):

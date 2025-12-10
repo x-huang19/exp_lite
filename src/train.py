@@ -166,12 +166,16 @@ def train(cfg: DictConfig):
         dataset_dir = '/workplace/exp_lite/data/simulate_data_v2'
         # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_only_intermittency'
         # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_strongweak'
-        val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_freqshift'
+        # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_freqshift'
+        val_dataset_dir = '/workplace/exp_lite/data/simulate_data_test_frame512'
         # snr_range = [18, 20, 22, 24, 26]
         snr_range = [12, 16, 20, 24, 28]
         cfg.data.dataset.random_snr = False
         cfg.data.dataset.time_masking = True
         cfg.data.dataset.strong_weak = False
+        cfg.data.dataset.block_size = [6, 24]
+        cfg.data.pipeline.augment_add_TimeMasking.masking_length = 20
+
         for snr in snr_range:
             
             cfg.trainer.max_epochs = 5

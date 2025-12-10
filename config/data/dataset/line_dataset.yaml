@@ -16,6 +16,7 @@ has_valid: false
 sample_rate: 16000
 Online: false
 Generate: false
+RandomLenth: false
 
 # online simualte
 len_each_epoch: 5400

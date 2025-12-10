@@ -137,7 +137,7 @@ def eval_one(model, segment_spec, segment_label, threshold, B, plot_flag, predic
         lla = LLA_metric(pred_temp.float(), label_temp.float().cuda(device=segment_spec.device), threshold, 1)
         if lla.item() < 0.8 and plot_flag:
             bad_case_num += 1
-            if bad_case_num % 10 == 0:
+            if bad_case_num % 100 == 0:
                 x_feat_numpy = x_feat.cpu().numpy()
                 segment_label_numpy = segment_label.cpu().numpy()
                 plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, prediction, num_batch, b)
@@ -161,6 +161,7 @@ def predict(cfg: DictConfig):
 
     test_set = Dataset(name, testlist)
     segment_length = cfg.segment_length
+    freq_num = cfg.freq_num
     test_dataloader = DataLoader(test_set,
                 batch_size=cfg.batch_size,
                 shuffle=False,
@@ -176,9 +177,10 @@ def predict(cfg: DictConfig):
 
     for batch in tqdm(test_dataloader):
 
-        num_batch += 1
         spec = batch.network_input.to(device) # B 1 2000*500
         spec = spec.squeeze(dim=1)
+        if num_batch == 0: # check dim 
+            print(spec.shape)
         label = batch.ground_truth.to(device)
         label = label.squeeze(dim=1)
         B, T, F = spec.shape
@@ -208,20 +210,29 @@ def predict(cfg: DictConfig):
                 frame_start += rand_seg_len
                 
         else:
-
+            
+            # 单频带
             num_segments = T // segment_length
             for seg_idx in range(num_segments):
                 frame_start = seg_idx * segment_length
                 if frame_start + segment_length > T:
                     break
-                segment_spec = spec[:, frame_start:frame_start + segment_length, :]
-                segment_label = label[:, frame_start:frame_start + segment_length, :]
+
+                segment_spec = spec[:, frame_start:frame_start + segment_length, :freq_num]
+                segment_label = label[:, frame_start:frame_start + segment_length, :freq_num]
+
+                if num_batch == 0: # check dim 
+                    print(segment_spec.shape)
+
                 segment_pred, segment_label, lla, bad_case_num = eval_one(model, segment_spec, segment_label, threshold, B, cfg.plot, prediction, num_batch, bad_case_num)
-  
+
                 test_preds.append(segment_pred)
                 test_targets.append(segment_label.int())
                 confusion_matrix.update(segment_pred, segment_label.long().cuda(device=device))
                 lla_matrix(lla)
+
+
+        num_batch += 1
 
     pred_flat = torch.cat([p.flatten() for p in test_preds]).cpu().numpy()
     label_flat = torch.cat([l.flatten() for l in test_targets]).cpu().numpy()

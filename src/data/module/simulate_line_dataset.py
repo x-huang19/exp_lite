@@ -178,7 +178,25 @@ class DatasetOnlineGenerate:
     @property
     def sample_num(self):
         return len(self)
+
+class DatasetOnlineGenerateRandomLength:
+    '''
+    在线生成仿真数据, 并且实现每个batch的帧长和断续blocksize参数不一致, 实现变长序列的训练
+    '''
+    def __init__(self, cfg) -> None:
+        print(cfg.len_each_epoch)
+        self.datalist = [i for i in range(cfg.len_each_epoch)] # 用于传递给dotaloader
+
+    def __len__(self):
+        return len(self.datalist)                       
+
+    def __getitem__(self, idx):
+        return idx
     
+    @property
+    def sample_num(self):
+        return len(self)
+
 class TestDataset:
     def __init__(
         self, 
@@ -245,6 +263,75 @@ class SimulateConfig:
     n_freq: int = 256,
     n_frames: int = 150
 
+class RandomLengthCollate:
+    '''
+    支持随机帧长和相适应参数的仿真数据在线生成
+    '''
+    def __init__(self, Config, pipeline):
+        
+        self.cfg = Config
+        self.pipeline = pipeline
+
+    def __call__(self, batch_indices: list):
+
+        batch_size = len(batch_indices)
+        if self.cfg.random_snr == True:
+            snr = int(torch.randint(self.cfg.snr_range[0], self.cfg.snr_range[1], (1,)).item())
+        else:
+            snr = self.cfg.snr
+        length2blocksize = {
+            64:[6, 12],
+            96:[6, 18],
+            128:[6, 24],
+            160:[6, 24],
+            192:[6, 32],
+            224:[6, 48],
+            256:[6, 48],
+        }
+        length = random.choice(list(length2blocksize.keys()))
+        block_size = length2blocksize[length]
+
+        spec_list = []
+        label_list = []
+        keys = []
+        for idx in batch_indices:
+
+            spec, label = generate_spec(
+                    snr, 
+                    self.cfg.num_lines_type, 
+                    self.cfg.intermittency, 
+                    self.cfg.freq_shift,
+                    self.cfg.group,
+                    self.cfg.strong_weak,
+                    block_size,        
+                    self.cfg.intermittency_on_prob,
+                    self.cfg.intermittency_on_variation,
+                    self.cfg.intermittency_offscale,
+                    self.cfg.jitter_prob,
+                    self.cfg.jitter_range,
+                    self.cfg.n_freq,
+                    length
+            )
+            spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
+            label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
+            p = self.pipeline[0]
+            if self.cfg.time_masking:
+                spec_tensor = p.process_spec_TimeMasking_only(spec_tensor)
+
+            spec_list.append(spec_tensor)
+            label_list.append(label_tensor)
+            keys.append(f'random_generate_{idx}_frame_{length}')
+
+        network_input = torch.stack(spec_list, dim=0)
+        ground_truth = torch.stack(label_list, dim=0)
+
+        return SLDB(
+            batch_size=batch_size,
+            keys=keys,
+            network_input=network_input,
+            ground_truth=ground_truth
+        )
+
 @dataclass
 class WavDataModuleConfig(
     SimulateConfig
@@ -257,6 +344,7 @@ class WavDataModuleConfig(
     sample_rate: int = 16000
     Online: bool = False
     Generate: bool = False
+    RandomLenth: bool = False
 
 class WavDataModule(LightningDataModule):
     def __init__(
@@ -276,10 +364,13 @@ class WavDataModule(LightningDataModule):
 
         if self.cfg.Online:
             if self.cfg.Generate:
-                self.dataset = DatasetOnlineGenerate(
-                    self.cfg,
-                    self.pipeline
-            )
+                if not self.cfg.RandomLenth:
+                    self.dataset = DatasetOnlineGenerate(
+                        self.cfg,
+                        self.pipeline
+                    )
+                else:
+                    self.dataset = DatasetOnlineGenerateRandomLength(self.cfg)
             else:
                 self.dataset = DatasetOnline(
                     self.cfg.name,
@@ -305,18 +396,32 @@ class WavDataModule(LightningDataModule):
             print(f"valid samples: {self.valid_set.sample_num}")
 
     def train_dataloader(self):
-        collate_fn = SLDB.default_collate_fn
-        assert collate_fn is not None, f'invalid collate_type {self.cfg.collate_type}'
-        return DataLoader(
-            self.dataset,
-            batch_size=self.dl_cfg.batch_size,
-            num_workers=self.dl_cfg.num_workers,
-            collate_fn=collate_fn,
-            pin_memory=True,
-            shuffle=True,
-            drop_last=True
-        )
 
+        if not self.cfg.RandomLenth:
+            collate_fn = SLDB.default_collate_fn
+            assert collate_fn is not None, f'invalid collate_type {self.cfg.collate_type}'
+            return DataLoader(
+                self.dataset,
+                batch_size=self.dl_cfg.batch_size,
+                num_workers=self.dl_cfg.num_workers,
+                collate_fn=collate_fn,
+                pin_memory=True,
+                shuffle=True,
+                drop_last=True
+            )
+        else:
+
+            collate_fn = RandomLengthCollate(self.cfg, self.pipeline)
+            return DataLoader(
+                self.dataset,
+                batch_size=self.dl_cfg.batch_size,
+                num_workers=self.dl_cfg.num_workers,
+                collate_fn=collate_fn,
+                pin_memory=True,
+                shuffle=True,
+                drop_last=True
+            )
+        
     def val_dataloader(self):
         if self.valid_set is not None:
             return DataLoader(
