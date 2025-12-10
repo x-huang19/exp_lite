@@ -1,0 +1,42 @@
+*.png
+*.pyc
+/log/*
+./png
+result/*
+hmm2d_result/
+hmm2d_results/
+spec_line_logtis/
+/data/*
+*.bundle
+.idea/
+**/__pycache__/
+/model_test.py
+model/*
+/*.txt
+# # folder
+# /analysis
+# /data
+# /log
+# /shard
+# /pretrained_model
+# /pretrained_models
+# /tmp
+# /scripts
+# /archive
+
+# /outputs
+# /qmf
+# /fusion
+# /.vscode
+
+# # file
+# debug*.py
+# viz*.py
+# eval.sh
+# rsync_exclude
+# sync*.sh
+# compare_config.sh
+# train*.sh
+# extract.sh
+# steps
+# utils
