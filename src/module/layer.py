@@ -6,8 +6,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor, tensor
-from einops import rearrange
-from speechbrain.lobes.models.ECAPA_TDNN import AttentiveStatisticsPooling
+# from einops import rearrange
+# from speechbrain.lobes.models.ECAPA_TDNN import AttentiveStatisticsPooling
 
 
 BN2FN = {
@@ -65,8 +65,8 @@ class AttentiveStatPool(nn.Module):
                 nn.Tanh(),
                 nn.Conv1d(attention_channels, channels, 1, 1)
             )
-        else:
-            self.pooling = AttentiveStatisticsPooling(channels)
+        # else:
+        #     self.pooling = AttentiveStatisticsPooling(channels)
         self.dim = dim # channel dim
 
     @staticmethod
@@ -99,34 +99,34 @@ class AttentiveStatPool(nn.Module):
             x = self.pooling(x).squeeze_(-1)
         return x
 
-class ChannelWiseCorrelationPooling(nn.Module):
-    def __init__(self, inplanes, planes=64, map_out=8, f_r=2, dropout=0.25):
-        super().__init__()
-        self.f_r = f_r
-        self.planes = planes
-        self.dropout = nn.Dropout2d(p=dropout)
-        self.L = nn.Parameter(
-            torch.randn(map_out // f_r, inplanes, planes).type(torch.FloatTensor)
-        ) #f x c x c'
-        nn.init.xavier_normal_(self.L)
-        index_matrix = torch.triu(torch.ones(planes,planes),diagonal=1)
-        self.index_matrix_flatten = torch.where(
-            torch.flatten(index_matrix) == 1)[0].clone().detach().requires_grad_(False)
+# class ChannelWiseCorrelationPooling(nn.Module):
+#     def __init__(self, inplanes, planes=64, map_out=8, f_r=2, dropout=0.25):
+#         super().__init__()
+#         self.f_r = f_r
+#         self.planes = planes
+#         self.dropout = nn.Dropout2d(p=dropout)
+#         self.L = nn.Parameter(
+#             torch.randn(map_out // f_r, inplanes, planes).type(torch.FloatTensor)
+#         ) #f x c x c'
+#         nn.init.xavier_normal_(self.L)
+#         index_matrix = torch.triu(torch.ones(planes,planes),diagonal=1)
+#         self.index_matrix_flatten = torch.where(
+#             torch.flatten(index_matrix) == 1)[0].clone().detach().requires_grad_(False)
        
-    def forward(self, x: Tensor) -> Tensor:
-        b, c, f, t = x.size()
-        x = self.dropout(x)
-        x = rearrange(x, 'b c (f p) t -> b f (p t) c', p = self.f_r)
-        x = torch.matmul(x, self.L) # b x f x t x c'
-        x_mat = rearrange(x, 'b f t c -> b f c t')
-        x_mean = torch.mean(x_mat, dim=-1, keepdim=True)
-        x_std = torch.std(x_mat, dim=-1, keepdim=True).clamp(min=1e-5)
-        x_mat = (x_mat - x_mean) / x_std
-        x = rearrange(x_mat, 'b f t c -> b f c t')
-        out = torch.triu(torch.matmul(x_mat,x)/(t*self.f_r),diagonal=1)
-        out = torch.flatten(out, start_dim=2)[:,:,self.index_matrix_flatten]
-        out = torch.flatten(out, start_dim=1)
-        return out
+#     def forward(self, x: Tensor) -> Tensor:
+#         b, c, f, t = x.size()
+#         x = self.dropout(x)
+#         x = rearrange(x, 'b c (f p) t -> b f (p t) c', p = self.f_r)
+#         x = torch.matmul(x, self.L) # b x f x t x c'
+#         x_mat = rearrange(x, 'b f t c -> b f c t')
+#         x_mean = torch.mean(x_mat, dim=-1, keepdim=True)
+#         x_std = torch.std(x_mat, dim=-1, keepdim=True).clamp(min=1e-5)
+#         x_mat = (x_mat - x_mean) / x_std
+#         x = rearrange(x_mat, 'b f t c -> b f c t')
+#         out = torch.triu(torch.matmul(x_mat,x)/(t*self.f_r),diagonal=1)
+#         out = torch.flatten(out, start_dim=2)[:,:,self.index_matrix_flatten]
+#         out = torch.flatten(out, start_dim=1)
+#         return out
 
 class PreEmphasis(torch.nn.Module):
 

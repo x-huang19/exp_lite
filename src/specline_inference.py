@@ -17,7 +17,7 @@ from torchmetrics import Metric
 from src.data.training_batch import SpecLineDataBatch as SLDB
 from src.data.training_batch import SpecLineDataSample as SLDS
 from torch.utils.data import DataLoader
-from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
+# from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
 from sklearn.metrics import roc_auc_score, roc_curve
 
 class Dataset:
@@ -156,7 +156,7 @@ def predict(cfg: DictConfig):
     sample_rate = int(cfg.sample_rate)
     threshold = cfg.th
     test_type = cfg.test_type
-    confusion_matrix = ConfusionMatrix(num_classes=2, threshold=threshold).cuda(device=device)
+    confusion_matrix = ConfusionMatrix(task="binary", num_classes=2, threshold=threshold).cuda(device=device)
     lla_matrix = MeanMetric().cuda(device=device)
 
     test_set = Dataset(name, testlist)
@@ -168,9 +168,8 @@ def predict(cfg: DictConfig):
                 num_workers=2,
                 collate_fn=SLDB.default_collate_fn
                 )
-    test_sigmoid = nn.Sigmoid()
+    
     num_batch = 0
-    total_logit = []
     test_preds = []
     test_targets = []
     bad_case_num = 0
@@ -238,7 +237,7 @@ def predict(cfg: DictConfig):
     label_flat = torch.cat([l.flatten() for l in test_targets]).cpu().numpy()
     fpr, tpr, _ = roc_curve(label_flat, pred_flat)
     auc = roc_auc_score(label_flat, pred_flat)
-    np.save(f'{prediction}/roc_curve.npy', np.array([fpr, tpr, auc]))
+    # np.save(f'{prediction}/roc_curve.npy', np.array([fpr, tpr, auc]))
 
     plt.figure(figsize=(8, 6))
     plt.plot(fpr, tpr, label=f'ROC Curve (AUC = {auc:.4f})')

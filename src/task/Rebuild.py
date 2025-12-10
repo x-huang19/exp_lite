@@ -9,7 +9,7 @@ import torchmetrics
 from omegaconf import DictConfig
 from src.task.base import BaseTask
 from src.data.training_batch import SpecLineDataBatch as SLDB
-import matplotlib.pyplot as plt
+# import matplotlib.pyplot as plt
 
 log = logging.getLogger(__name__)
 

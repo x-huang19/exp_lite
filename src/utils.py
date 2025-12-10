@@ -10,91 +10,91 @@ from rich import print as rich_print
 from scipy.optimize import brentq
 from sklearn.metrics import roc_curve
 from scipy.interpolate import interp1d
-from matplotlib import pyplot as plt
+# from matplotlib import pyplot as plt
 
-def visualize_spec_and_label(spec, label = None, pred = None, 
-                             freq_range = 300, 
-                             dpi = 100,
-                             save_path = None,
-                             log_ok = False):
-    """
-    可视化频谱图和标签
-    参数:
-        spec: numpy 表示频谱图数据
-        label: numpy 表示标签数据
-        pred: numpy 表示预测数据
-    """
+# def visualize_spec_and_label(spec, label = None, pred = None, 
+#                              freq_range = 300, 
+#                              dpi = 100,
+#                              save_path = None,
+#                              log_ok = False):
+#     """
+#     可视化频谱图和标签
+#     参数:
+#         spec: numpy 表示频谱图数据
+#         label: numpy 表示标签数据
+#         pred: numpy 表示预测数据
+#     """
     
-    # 转换为numpy数组
-    if torch.is_tensor(spec):
-        spec = spec.detach().cpu().numpy()
-    if pred is not None and torch.is_tensor(pred):
-        pred = pred.detach().cpu().numpy()
-    if label is not None and torch.is_tensor(label):
-        label = label.detach().cpu().numpy()
+#     # 转换为numpy数组
+#     if torch.is_tensor(spec):
+#         spec = spec.detach().cpu().numpy()
+#     if pred is not None and torch.is_tensor(pred):
+#         pred = pred.detach().cpu().numpy()
+#     if label is not None and torch.is_tensor(label):
+#         label = label.detach().cpu().numpy()
     
-    # 移除多余的维度
-    spec = np.squeeze(spec)
-    if pred is not None:
-        pred = np.squeeze(pred)
-    if label is not None:
-        label = np.squeeze(label)
+#     # 移除多余的维度
+#     spec = np.squeeze(spec)
+#     if pred is not None:
+#         pred = np.squeeze(pred)
+#     if label is not None:
+#         label = np.squeeze(label)
     
-   # 确定子图数量和布局
-    n_plots = 1 + (pred is not None) + (label is not None)
+#    # 确定子图数量和布局
+#     n_plots = 1 + (pred is not None) + (label is not None)
     
-    # 创建图形和子图
-    plt.figure(figsize=(6*n_plots, 6), dpi=dpi)
+#     # 创建图形和子图
+#     plt.figure(figsize=(6*n_plots, 6), dpi=dpi)
     
-    # 绘制频谱图 (总是存在)
-    plt.subplot(1, n_plots, 1)
-    plt.pcolormesh(np.log10(spec + 1e-9) if log_ok else spec,  # 转换为对数尺度
-                  shading='gouraud',  # 平滑渲染
-                  cmap='winter',  # 使用winter颜色映射
-                  rasterized=True)  # 栅格化以减小文件大小
-    plt.xlim(0, freq_range)  # 设置频率范围
-    plt.colorbar(label='intensity [dB]')  # 添加颜色条
-    plt.gca().invert_yaxis()
-    plt.xlabel('freq [Hz]')
-    plt.ylabel('time [frame]')
-    plt.title('spectrum')
+#     # 绘制频谱图 (总是存在)
+#     plt.subplot(1, n_plots, 1)
+#     plt.pcolormesh(np.log10(spec + 1e-9) if log_ok else spec,  # 转换为对数尺度
+#                   shading='gouraud',  # 平滑渲染
+#                   cmap='winter',  # 使用winter颜色映射
+#                   rasterized=True)  # 栅格化以减小文件大小
+#     plt.xlim(0, freq_range)  # 设置频率范围
+#     plt.colorbar(label='intensity [dB]')  # 添加颜色条
+#     plt.gca().invert_yaxis()
+#     plt.xlabel('freq [Hz]')
+#     plt.ylabel('time [frame]')
+#     plt.title('spectrum')
     
-    # 绘制预测结果 (如果提供)
-    if pred is not None:
-        plt.subplot(1, n_plots, 2)
-        plt.pcolormesh(np.log10(pred + 1e-9) if log_ok else pred,
-                      shading='gouraud',
-                      cmap='binary',
-                      rasterized=True)
-        plt.xlim(0, freq_range)
-        plt.colorbar(label='prediction')
-        plt.gca().invert_yaxis()
-        plt.xlabel('freq [Hz]')
-        plt.ylabel('time [frame]')
-        plt.title('model prediction')
+#     # 绘制预测结果 (如果提供)
+#     if pred is not None:
+#         plt.subplot(1, n_plots, 2)
+#         plt.pcolormesh(np.log10(pred + 1e-9) if log_ok else pred,
+#                       shading='gouraud',
+#                       cmap='binary',
+#                       rasterized=True)
+#         plt.xlim(0, freq_range)
+#         plt.colorbar(label='prediction')
+#         plt.gca().invert_yaxis()
+#         plt.xlabel('freq [Hz]')
+#         plt.ylabel('time [frame]')
+#         plt.title('model prediction')
     
-    # 绘制真实标签 (如果提供)
-    if label is not None:
-        plt.subplot(1, n_plots, n_plots)  # 最后一个子图位置
-        plt.pcolormesh(label,
-                      shading='gouraud',
-                      cmap='binary',
-                      rasterized=True)
-        plt.xlim(0, freq_range)
-        plt.colorbar(label='label')
-        plt.gca().invert_yaxis()
-        plt.xlabel('freq [Hz]')
-        plt.ylabel('time [frame]')
-        plt.title('ground truth')
+#     # 绘制真实标签 (如果提供)
+#     if label is not None:
+#         plt.subplot(1, n_plots, n_plots)  # 最后一个子图位置
+#         plt.pcolormesh(label,
+#                       shading='gouraud',
+#                       cmap='binary',
+#                       rasterized=True)
+#         plt.xlim(0, freq_range)
+#         plt.colorbar(label='label')
+#         plt.gca().invert_yaxis()
+#         plt.xlabel('freq [Hz]')
+#         plt.ylabel('time [frame]')
+#         plt.title('ground truth')
     
-    plt.tight_layout()
+#     plt.tight_layout()
     
-    # 保存或显示图像
-    if save_path is not None:
-        os.makedirs(os.path.dirname(save_path) if os.path.dirname(save_path) else '.', exist_ok=True)
-        plt.savefig(save_path, bbox_inches='tight')
-        plt.close()
-        print(f"图像已保存至: {save_path}")
+#     # 保存或显示图像
+#     if save_path is not None:
+#         os.makedirs(os.path.dirname(save_path) if os.path.dirname(save_path) else '.', exist_ok=True)
+#         plt.savefig(save_path, bbox_inches='tight')
+#         plt.close()
+#         print(f"图像已保存至: {save_path}")
 
 def is_dist_ok():
     return dist.is_available() and dist.is_initialized()

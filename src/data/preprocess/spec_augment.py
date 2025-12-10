@@ -5,7 +5,27 @@ import torch
 import numpy as np
 from torch import Tensor
 from src.data.preprocess.base import Preprocessor
-from src.data.preprocess.augment import AugmentWrapper, Augmenter
+from src.data.preprocess.augment import AugmentWrapper
+from src.data.training_batch import SpecLineDataSample, SpecLineDataBatch
+import torchaudio
+
+def extract_spectrogram(y, sr):
+
+    y = torch.from_numpy(y).view(1,-1)
+    stft_power_log = torchaudio.compliance.kaldi.spectrogram(y,
+                                                   sample_frequency=sr,
+                                                   frame_length=1000, # 帧长为时间计数，单位毫秒
+                                                   frame_shift=1000, # 帧移动为时间计数，单位毫秒
+                                                   round_to_power_of_two=False, # 避免基2-fft，直接使用dft
+                                                   preemphasis_coefficient=0.0, # 移除预加重操作
+                                                   remove_dc_offset=False, # 移除去直流操作
+                                                   dither=0.0, # 移除加噪操作
+                                                   raw_energy=True,
+                                                   energy_floor=0.0,
+                                                   window_type="hanning")
+    stft_power = torch.exp(stft_power_log)
+    stft = torch.sqrt(stft_power).numpy()
+    return stft
 
 def generate_amp_weights(total_lines: int) -> list[float]:
     """
@@ -53,6 +73,29 @@ def generate_amp_weights(total_lines: int) -> list[float]:
             amp_weights.append(weight)
 
     return amp_weights
+
+def add_noise_jtc(Sxx, snr, n_frames, jtc_noise):
+
+    noise_spec = jtc_noise
+    T_noise, F_noise = noise_spec.shape
+    frame_start = random.randint(0, T_noise - n_frames)
+
+    sel_noise = noise_spec[frame_start:frame_start + n_frames, :]
+    # sel_noise = (sel_noise - sel_noise.min(axis=1, keepdims=True)) / (sel_noise.max(axis=1, keepdims=True) - sel_noise.min(axis=1, keepdims=True))
+
+    power_noise = np.sum(np.square(sel_noise))
+    power_signal = np.sum(np.square(Sxx))
+    target_power_signal = power_noise * 10**(snr/10.0)
+    scaling_factor = np.sqrt(target_power_signal / power_signal)
+
+    debug = 0
+    if debug:
+        a = Sxx * scaling_factor + sel_noise
+        b = sel_noise
+        print('targetsnr', snr)
+        print('snr', 10 * np.log10(np.sum(np.square(a))/np.sum(np.square(b))))
+
+    return Sxx * scaling_factor + sel_noise, sel_noise
 
 def generate_spec(snr: int = -10, 
                   num_lines_type: str = 'S', 
@@ -204,18 +247,28 @@ def generate_spec(snr: int = -10,
             # 使用余弦函数合成信号
             S[m] += a[m,k] * np.cos(2*np.pi * f * t/fs + phi[m,k])
 
-    # 添加高斯白噪声
-    signal_power = np.mean(a**2/2)  # 计算信号功率
-    snr_linear = 10**(snr/10)  # 将dB转换为线性比例
-    noise_var = signal_power / snr_linear  # 计算噪声方差
-    noise = np.random.normal(0, np.sqrt(noise_var), S.shape)  # 生成高斯白噪声
 
-    # 将噪声加入信号
-    S += noise
-    S = S.reshape(-1)
-    _, _, Sxx = scipy.signal.spectrogram(S, fs, nperseg=T, noverlap=0)
+    if noise_type != 'white':
 
-    Sxx_cropped = Sxx[:n_freq, :n_frames].T
+        # 添加实际噪声
+        S = S.reshape(-1)
+        Sxx = extract_spectrogram(S, fs)
+        Sxx = Sxx[:n_frames, :n_freq]
+        Sxx_cropped, _ = add_noise_jtc(Sxx, snr, n_frames, jtc_noise)
+
+    else:
+
+        # 添加高斯白噪声
+        signal_power = np.mean(a**2/2)  # 计算信号功率
+        snr_linear = 10**(snr/10)  # 将dB转换为线性比例
+        noise_var = signal_power / snr_linear  # 计算噪声方差
+        noise = np.random.normal(0, np.sqrt(noise_var), S.shape)  # 生成高斯白噪声
+        S += noise
+        S = S.reshape(-1)
+        Sxx = extract_spectrogram(S, fs)
+        # _, _, Sxx = scipy.signal.spectrogram(S, fs, nperseg=T, noverlap=0)
+
+        Sxx_cropped = Sxx[:n_frames, :n_freq]
 
     return Sxx_cropped, label
 
@@ -348,7 +401,6 @@ class SpectralFrequencyShiftAugment(AugmentWrapper):
 
 class SpectralFlipAugment(AugmentWrapper):
     """对频谱图应用翻转效果"""
-
     def __init__(
         self,
         name: str,
@@ -455,7 +507,55 @@ class SpectralAugmenter(Preprocessor):
         aumented_spec = self.augmenters[3].process(spec)
         return aumented_spec
 
-    def process_spec_flip_only(self, spec: Tensor, label: Tensor) -> Tensor:
+    def process_spec_flip_only(self, spec: Tensor, label: Tensor):
 
         aumented_spec, label = self.augmenters[2].process(spec, label)
         return aumented_spec, label
+    
+    def process_spec_clip_only(self, spec: Tensor, label: Tensor):
+        """
+        对输入频谱图应用裁剪效果 [T, F]
+        """
+        aumented_spec, label = self.augmenters[4].process(spec, label)
+        return aumented_spec, label        
+    
+class SpectralClip(AugmentWrapper):
+
+    """对频谱图随机裁剪"""
+    def __init__(
+        self,
+        name: str,
+        clip_frame: 64,
+        clip_freq: 256
+    ):
+        super().__init__(name)
+        self.clip_frame = clip_frame
+        self.clip_freq = clip_freq
+    
+    def process(self, x: Tensor, label: Tensor = None) -> Tuple[Tensor, Tensor]:
+        """
+        对输入频谱图应用裁剪效果 [T, F]
+        """
+        orig_shape = x.shape
+        is_3d = len(orig_shape) == 3
+        return_x, return_b = torch.zeros_like(x), torch.zeros_like(label)
+
+        if is_3d:
+            # 对每个批次单独处理
+            for b in range(orig_shape[0]):
+                return_x[b], return_b[b] = self._apply_clip(x[b].squeeze(0), label[b].squeeze(0))
+            return return_x, return_b
+        else:
+            return self._apply_clip(x, label)    
+
+    def _apply_clip(self, spec: Tensor, label: Tensor) -> Tuple[Tensor, Tensor]:
+
+        """对单个频谱图应用时间频率翻转 [T, F]"""
+        time_dim, freq_dim = spec.shape
+        time_start_index = torch.randint(10, time_dim - self.clip_frame - 10, (1,)).item()
+        freq_start_index = torch.randint(2, 400 - self.clip_freq + 1, (1,)).item()
+
+        clip_spec = spec[time_start_index:time_start_index + self.clip_frame, freq_start_index:freq_start_index + self.clip_freq]
+        clip_label = label[time_start_index:time_start_index + self.clip_frame, freq_start_index:freq_start_index + self.clip_freq]
+
+        return clip_spec, clip_label

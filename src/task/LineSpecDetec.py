@@ -10,7 +10,7 @@ import os
 from omegaconf import DictConfig
 from src.task.base import BaseTask
 from src.data.training_batch import SpecLineDataBatch as SLDB
-import matplotlib.pyplot as plt
+# import matplotlib.pyplot as plt
 import numpy as np
 
 log = logging.getLogger(__name__)
@@ -54,10 +54,10 @@ class LineSpecDetecTask(BaseTask):
         self.save_dir = '/data/gpfs/liuzhengkun/cds/huangxian/train_online_0613'
 
         # used to keep track of training/val accuracy
-        self.metric_train_acc = torchmetrics.Accuracy()
+        self.metric_train_acc = torchmetrics.Accuracy(task='binary')
         self.metric_train_loss = torchmetrics.MeanMetric()
         self.metric_train_loss_cos = torchmetrics.MeanMetric()
-        self.metric_val_acc = torchmetrics.Accuracy()
+        self.metric_val_acc = torchmetrics.Accuracy(task='binary')
         self.metric_val_loss = torchmetrics.MeanMetric()
         self.metric_val_LLA = torchmetrics.MeanMetric()
 
@@ -117,7 +117,7 @@ class LineSpecDetecTask(BaseTask):
         for b in range(batch_size_val):
             self.metric_val_LLA(LLA_metric(pred_sigmoid[b,:,:].squeeze(), label[b,:,:].squeeze(), self.threshold, 1))
 
-    def validation_epoch_end(self, outputs):
+    def on_validation_epoch_end(self):
 
         self.log("val_loss", self.metric_val_loss.compute(), on_epoch=True, prog_bar=True)
         self.metric_val_loss.reset()

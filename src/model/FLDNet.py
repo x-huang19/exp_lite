@@ -9,7 +9,12 @@ from torch import Tensor
 from src.utils import print
 from pytorch_lightning import LightningModule
 from src.module.FLDNet import FLDNetModule, FLDNetModuleConfig, CompositeLoss
-from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
+# from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
+
+# from src.module.feature import MelSpecModuleConfig, SpecModuleConfig
+from src.optim.loss.focal_loss import FocalLossConfig, FocalLoss
+from src.optim.loss.mask_balanced_bce import MaskedBalancedBCELossConfig, MaskedBalancedBCELoss
+
 
 def OTA_smooth(p: torch.Tensor):
     # 对数据进行OTA平滑
@@ -119,12 +124,16 @@ def extract_compensated_spectrum(P: torch.Tensor, eps=1e-9):
 @dataclass
 class FLDNetModelConfig(
     FLDNetModuleConfig,
-    SpecModuleConfig
+    # SpecModuleConfig,
+    FocalLossConfig,
+    MaskedBalancedBCELossConfig
 ):
     is_random_length_train: bool = False
     frame_num_max: int = 64
     freq_num: int = 256
     use_ls_loss: bool = False
+    use_focal_loss: bool = False
+    use_mask_balance_loss: bool = False
     ls_loss_weight: float = 0
     
 class FLDNetModel(LightningModule):
@@ -134,9 +143,16 @@ class FLDNetModel(LightningModule):
     ):
         super().__init__()
         self.cfg = cfg
-        self.feature = SpecModule(cfg)
+        # self.feature = SpecModule(cfg)
         self.encoder = FLDNetModule(cfg)
-        self.BCELoss = nn.BCEWithLogitsLoss()
+        
+        if cfg.use_mask_balance_loss:
+            self.loss = MaskedBalancedBCELoss(cfg)
+        elif cfg.use_focal_loss:
+            self.loss = FocalLoss(cfg)
+        else:
+            self.loss = nn.BCEWithLogitsLoss()
+
         self.ls_loss = CompositeLoss()
         self.use_ls_loss = cfg.use_ls_loss
         self.ls_loss_weight = cfg.ls_loss_weight
@@ -187,6 +203,16 @@ class FLDNetModel(LightningModule):
 
         return x_feat, x_norm_global, label
 
+    def preprocess_x(self, x:Tensor):
+
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
+        x = x.transpose(1, 2) # B T F
+        x_norm_global = x_norm_global.transpose(1, 2)
+        x_feat = x_norm_global.clone()
+        x_norm_global = x_norm_global[:, :, :self.freq_num]
+
+        return x_feat, x_norm_global
+
     def forward(self, x: Tensor, label: Tensor):
         """
             x : spec B 1 T F
@@ -199,9 +225,9 @@ class FLDNetModel(LightningModule):
         _, x, label = self.preprocess_feat(x, label)
         
         x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
-        pred = torch.squeeze(x, dim=1)
+        pred = torch.squeeze(x, dim=1) # logits 
 
-        loss = self.BCELoss(pred, label)
+        loss = self.loss(pred, label)
         if self.use_ls_loss:
             ls_loss = self.ls_loss(pred, label)
             loss = loss + ls_loss * self.ls_loss_weight
@@ -219,7 +245,7 @@ class FLDNetModel(LightningModule):
         x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
         pred = torch.squeeze(x, dim=1)
 
-        loss = self.BCELoss(pred, label)
+        loss = self.loss(pred, label)
         if self.use_ls_loss:
             ls_loss = self.ls_loss(pred, label)
             loss = loss + ls_loss * self.ls_loss_weight
@@ -239,6 +265,16 @@ class FLDNetModel(LightningModule):
 
         return x_feat, self.sigmoid(pred), label    
 
+    def forward_inference_x(self, x:Tensor):
+
+        x = x.squeeze_(1)
+        x_feat, x = self.preprocess_x(x)
+
+        x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
+        pred = torch.squeeze(x, dim=1)
+
+        return x_feat, self.sigmoid(pred)
+     
     @staticmethod
     def build(
         cfg: FLDNetModelConfig,
@@ -253,4 +289,5 @@ class FLDNetModel(LightningModule):
                 sd[k[6:]] = v
             keys = model.load_state_dict(sd, strict=False)
             print(f'FLDNetModel load checkpoint {checkpoint} with {keys}')
+            
         return model

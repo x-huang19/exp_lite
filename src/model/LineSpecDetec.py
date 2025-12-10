@@ -473,46 +473,35 @@ class LineSpecDetecModel(LightningModule):
         # Strategy1 one-hot hard label
         # Strategy2 one-hot with weights soft label
 
-    def preprocess_input_only(self, x, label):
-        """
-        x: B F T
-        add OTA filter
-        add data augmetation
-        只对x进行拆分 之后解码器进行还原
-        """
-        x, _ = extract_compensated_spectrum(x) # 背景均衡
-        frame_start = torch.randint(0, 80, (1,), device=x.device).item()
-        x = x[:, 0:self.freq_num, frame_start:frame_start + self.frame_num_max]
-        x = x.transpose(1, 2) # B T F 每一列是频率
-        label = label.squeeze(1)
-        label = label[:, frame_start:frame_start + self.frame_num_max, :]
+    def preprocess_real(self, x):
 
-        if self.use_random_length: # 每个batch随机长度进行训练
-            self.frame_num = torch.randint(self.frame_num_max // 2, self.frame_num_max, (1,), device=x.device).item()
-            x = x[:, :self.frame_num, :]
-            label = label[:, :self.frame_num]
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
+        x = x.transpose(1, 2)
+        x_norm_global = x_norm_global.transpose(1, 2)
+        x_feat = x_norm_global.clone()
+        x = x[:, :, :self.freq_num]
+        x_norm_global = x_norm_global[:, :, :self.freq_num]
+
+        if self.local_norm:
+
+            x_unfold = x.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
+            x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
+
+            x_norm = x_unfold.clone()
+            min_vals = torch.min(x_norm, dim=2, keepdim=True).values
+            max_vals = torch.max(x_norm, dim=2, keepdim=True).values
+            x_norm = (x_norm - min_vals) / (max_vals - min_vals + 1e-9)
+
         else:
-            self.frame_num = self.frame_num_max
 
-        x_feat = x.clone()
+            x_unfold = x_norm_global.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
+            x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
+            x_norm = x_unfold 
 
-        x_unfold = x.unfold(dimension=2, size=self.subspace_num, step=self.subspace_num//2)
-        x_unfold = x_unfold.reshape(-1, 1, self.subspace_num)
-
-        x_norm = x_unfold.clone()
-        min_vals = torch.min(x_norm, dim=2, keepdim=True).values
-        max_vals = torch.max(x_norm, dim=2, keepdim=True).values
-        x_norm = (x_norm - min_vals) / (max_vals - min_vals + 1e-9)
-
-        return x_feat, x_norm, label       
+        return x_feat, x_norm   
 
     def preprocess_spec_inference(self, x, label):
-        """
-        x: B T F
-        add OTA filter
-        add data augmetation
-        只对x进行拆分 之后解码器进行还原
-        """
+
         x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2)) # 背景均衡
         x = x.transpose(1, 2)
         x_norm_global = x_norm_global.transpose(1, 2)
@@ -681,14 +670,14 @@ class LineSpecDetecModel(LightningModule):
 
         return local_loss, loss, pred_sigmoid, label
 
-    def forward_inference(self, x: Tensor, label: Tensor = None):
+    def forward_inference_x(self, x: Tensor):
 
-        # 针对仿真的频谱图处理
+        # 针对实际图处理 推理
         x = x.squeeze_(1)
         b, t = x.shape[0], x.shape[1]
-        label = label.squeeze_(1)
+
         with torch.cuda.amp.autocast(False):
-            x_feat, x, label = self.preprocess_spec_inference(x, label)
+            x_feat, x = self.preprocess_real(x)
 
         encoded = self.encoder(x.unsqueeze_(1))
         encoded = self.pool1d(encoded)
@@ -697,20 +686,8 @@ class LineSpecDetecModel(LightningModule):
 
         pred = self.decoder(encoded)
         pred = self.output_proj(pred)
-        pred_sigmoid = self.sigmoid(pred)
 
-        if self.use_ConsistencyLoss:
-            loss = self.BCELoss(pred, label) + self.ConsistencyLoss(encoded)
-        else:
-            loss = self.BCELoss(pred, label)
-
-        if self.use_local_loss:
-            local_loss = self.local_loss(pred_sigmoid, label)
-            loss = loss + local_loss * self.local_loss_weight
-        else:
-            local_loss = torch.tensor(0.0, device=pred.device)
-
-        return x_feat, pred_sigmoid, label    
+        return x_feat, self.sigmoid(encoded), self.sigmoid(pred) 
         
     @staticmethod
     def build(

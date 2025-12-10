@@ -243,7 +243,7 @@ class FLDNet_TransformerModel(LightningModule):
 
         return x_feat, self.sigmoid(pred), label    
 
-    def extract_embedding(self, x: Tensor):
+    def forward_inference_x(self, x: Tensor):
 
         x = x.squeeze_(1)
         x_feat, x = self.preprocess_x(x)
@@ -251,8 +251,33 @@ class FLDNet_TransformerModel(LightningModule):
         x_encoded = torch.squeeze(x, dim=1)
         pred = self.decoder(x_encoded)
 
-        return x_feat, x_encoded, pred   
-        
+        return x_feat, self.sigmoid(x_encoded), self.sigmoid(pred)  
+    
+    def forward_inference_cut_freq(self, x: Tensor):
+
+        ## 将输入分频带 最后拼接处理
+        x = x.squeeze_(1)
+
+        interval_length = 128
+        num_intervals = x.size(-1) // interval_length
+        encoded_intervals = []
+        encoded_intervals_feat = []
+
+        for i in range(num_intervals):
+
+            current_interval = x[..., i * interval_length:(i + 1) * interval_length]
+            current_interval_feat, current_interval = self.preprocess_x(current_interval)
+            encoded_interval = self.encoder(current_interval.unsqueeze_(1))  
+            encoded_intervals.append(encoded_interval)
+            encoded_intervals_feat.append(current_interval_feat)  
+
+        x_encoded = torch.cat(encoded_intervals, dim=-1)  
+        x_feat = torch.cat(encoded_intervals_feat, dim=-1)
+        x_encoded = torch.squeeze(x_encoded, dim=1)
+        pred = self.decoder(x_encoded)
+
+        return x_feat, self.sigmoid(x_encoded), self.sigmoid(pred)
+
     @staticmethod
     def build(
         cfg: FLDNet_TransformerModelConfig,

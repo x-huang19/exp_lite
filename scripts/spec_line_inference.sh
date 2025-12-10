@@ -57,7 +57,7 @@ function run()
     path="$PWD/log/$pro/$exp/$mod/train/lightning_logs"
 
     testlist=$PWD/data/$dataset_dir/$filename.txt
-    modelname="last.ckpt"
+    modelname=$pro
 
     if [ "$test_type" == "random_length" ]; then
         prediction=$PWD/result/$pro/$dataset_dir/$version/$test_type/$modelname/$filename
@@ -93,7 +93,7 @@ function run()
                    plot=True
                    th=$th
                    "
-    export CUDA_VISIBLE_DEVICES=$cuda_idx
+    export CUDA_VISIBLE_DEVICES=0
     python specline_inference.py $config_stage1
 }
 
@@ -106,7 +106,7 @@ dataset_dir3="simulate_data_test_frame64"
 version="version_$version_idx"
 th=0.5
 #  "snr_-22_val" "snr_-24_val" "snr_-26_val"
-filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val")
+filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val" "snr_-28_val")
 # filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
 list_length=${#filename_list[@]}
 index=0

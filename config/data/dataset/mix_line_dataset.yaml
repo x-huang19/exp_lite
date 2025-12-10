@@ -1,0 +1,38 @@
+_target_: src.data.module.mix_line_dataset.WavDataModuleConfig
+
+name:
+  - jtc_v1
+
+name_val:
+  - jtc_v1
+
+ground_truths: 
+  - /workplace/exp_lite/data/jtc_line_spec/jtc_line_0923_strong.txt
+
+ground_truths_val: 
+  - /workplace/exp_lite/data/jtc_line_spec/test_jtc_strong.txt
+
+has_valid: false
+sample_rate: 16000
+Online: false
+Generate: false
+
+# online simualte
+len_each_epoch: 5400
+snr: -10
+snr_range: [-26, -18]
+random_snr: False
+num_lines_type: S
+intermittency: True
+freq_shift: True
+group: True
+strong_weak: False
+time_masking: False
+block_size: [2, 5]    
+intermittency_on_prob: 0.7
+intermittency_on_variation: [0.7, 1.3]
+intermittency_offscale: 0.2
+jitter_prob: 0.01
+jitter_range: 2
+n_freq: 256
+n_frames: 64

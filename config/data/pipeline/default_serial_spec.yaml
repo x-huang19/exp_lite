@@ -3,7 +3,7 @@ train_pipeline:
 
 augmenter:
   _target_: src.data.preprocess.spec_augment.SpectralAugmenter
-  weights: [0.2, 0.2, 0.2, 0.2]
+  weights: [0.2, 0.2, 0.2, 0.2, 0.2]
   aug_type: serial
 
 # define all the augmentations to add to the `augmenter`
@@ -12,6 +12,7 @@ augmentations:
   - augment_add_FrequencyShift
   - augment_add_Flip
   - augment_add_TimeMasking
+  - augment_add_Clip
 
 augment_add_Intermittency:
   _target_: src.data.preprocess.spec_augment.SpectralIntermittencyAugment
@@ -38,3 +39,9 @@ augment_add_TimeMasking:
   name: add_timemasking
   masking_length: 5
   masking_value: 0.001
+
+augment_add_Clip:
+  _target_: src.data.preprocess.spec_augment.SpectralClip
+  name: add_specclip
+  clip_frame: 64
+  clip_freq: 256

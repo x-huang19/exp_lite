@@ -16,6 +16,8 @@ from src.data.training_batch import SpecLineDataSample as SLDS
 from src.data.preprocess.base import Preprocessor
 from src.utils import pad_wav
 from src.data.preprocess.spec_augment import generate_spec
+import scipy.io
+import scipy
 
 class Dataset:
     def __init__(
@@ -130,8 +132,16 @@ class DatasetOnlineGenerate:
     def __init__(self, cfg, pipeline) -> None:
         self.cfg = cfg
         self.pipeline = pipeline
-        print(cfg.len_each_epoch)
+        print(f'len_each_epoch: {cfg.len_each_epoch}\nnoise_type: {cfg.noise_type}\ncfg.len_each_epoch: {cfg.len_each_epoch}\n')
         self.datalist = [i for i in range(cfg.len_each_epoch)] # 用于传递给dotaloader
+
+        if self.cfg.jtc_noise_matpath:
+            info = scipy.io.loadmat(cfg.jtc_noise_matpath)
+            self.jtc_noise = info['noise_spec']            
+        else:
+            self.jtc_noise = None
+
+        self.noise_type_list = ['white', 'jtc_noise']
 
     def __len__(self):
         return len(self.datalist)                       
@@ -143,6 +153,11 @@ class DatasetOnlineGenerate:
             snr = int(torch.randint(self.cfg.snr_range[0], self.cfg.snr_range[1], (1,)).item())
         else:
             snr = self.cfg.snr
+
+        if self.cfg.mix_noise:
+            choose_noise_type = random.choice(self.noise_type_list)
+        else:
+            choose_noise_type = self.cfg.noise_type
 
         spec, label = generate_spec(
                 snr, 
@@ -158,7 +173,10 @@ class DatasetOnlineGenerate:
                 self.cfg.jitter_prob,
                 self.cfg.jitter_range,
                 self.cfg.n_freq,
-                self.cfg.n_frames
+                self.cfg.n_frames,
+                self.cfg.res,
+                choose_noise_type,
+                self.jtc_noise
         )
 
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
@@ -261,7 +279,11 @@ class SimulateConfig:
     jitter_prob: float = 0.05,
     jitter_range: int = 2,
     n_freq: int = 256,
-    n_frames: int = 150
+    n_frames: int = 150,
+    res :int = 1
+    noise_type: str = 'white',
+    jtc_noise_matpath: str = './test.mat'
+    mix_noise: bool = False
 
 class RandomLengthCollate:
     '''

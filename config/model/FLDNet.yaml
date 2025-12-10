@@ -11,17 +11,38 @@ FLDNet_block_drop_path: 0.
 FLDNet_block_kwargs: None
 FLDNet_manual_stride: None
 
-spec_pre_emphasis: True
-spec_sample_rate: 2000
-spec_frame_length: 1000 # ms
-spec_frame_shift: 1000 # ms
-spec_n_fft: 2000
-spec_norm: False
-spec_low_cut: 0
-spec_high_cut: 256
+# spec_pre_emphasis: True
+# spec_sample_rate: 2000
+# spec_frame_length: 1000 # ms
+# spec_frame_shift: 1000 # ms
+# spec_n_fft: 2000
+# spec_norm: False
+# spec_low_cut: 0
+# spec_high_cut: 256
 
 frame_num_max: 64
 freq_num: 256
 use_ls_loss: False
 ls_loss_weight: 0.3
 is_random_length_train: False
+
+use_focal_loss: False
+alpha: 0.5
+gamma: 2.0
+eps: 1e-9
+
+use_mask_balance_loss: False
+th_high: 0.5
+th_low: 0.02
+th_exist: 0.5
+
+is_add_vit: False
+vit_block: ResPostBlock
+vit_hidden_dim: 512
+vit_head_num: 8
+vit_qkv_bias: False
+vit_mlp_ratio: 4
+vit_attn_drop: 0.
+vit_proj_drop: 0.
+vit_drop_path: 0.
+vit_layer_num: 4
