@@ -128,9 +128,10 @@ def build_trainer(cfg:DictConfig) -> Trainer:
     # else:
     #     strategy = DDPStrategy(find_unused_parameters=cfg.find_unused_parameters)
     
+    strategy = DDPStrategy(find_unused_parameters=cfg.find_unused_parameters)
     Trainer = instantiate(
         cfg.trainer,
-        # strategy=strategy,
+        strategy=strategy,
         callbacks=callbacks)
-    # trainer: Trainer = instantiate(cfg.trainer, callbacks=callbacks)
+    
     return Trainer

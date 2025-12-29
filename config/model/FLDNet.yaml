@@ -1,5 +1,8 @@
 _target_: src.model.FLDNet.FLDNetModelConfig
 
+# model_type: FLDNet | DualBranchFLDNet
+model_type: FLDNet
+
 FLDNet_input_channel: int = 1
 FLDNet_encoder_channel_num: [16, 32, 64, 128] # 编码器通道数
 FLDNet_encoder_layer_num: [1, 4, 6, 8] # 编码器层数
@@ -10,6 +13,35 @@ FLDNet_blocks: 'Bottleneck' # 编码器和解码器块类型
 FLDNet_block_drop_path: 0.
 FLDNet_block_kwargs: None
 FLDNet_manual_stride: None
+
+# DualBranchFLDNet (only used when model_type=DualBranchFLDNet)
+cnn_input_channel: 1
+cnn_encoder_channel_num: [16, 32, 64, 128]
+cnn_encoder_layer_num: [1, 4, 6, 8]
+cnn_blocks: Bottleneck
+cnn_block_drop_path: 0.
+cnn_block_kwargs: None
+cnn_manual_stride: None
+
+swin_embed_dim: 96
+swin_stage_num: 3
+swin_depth_num: 2
+swin_patch_size: 2
+swin_img_size: [256, 256]
+swin_window_size: 7
+swin_num_heads: [3, 6, 12]
+
+fusion1_dim: 256
+fusion2_dim: 128
+fusion0_dim: 64
+fusion3_dim: 32
+out_channels: 1
+
+# upsampletype: bilinear | carafe
+upsampletype: bilinear
+carafe_up_kernel: 5
+carafe_enc_kernel: 3
+carafe_compressed_channels: None
 
 # spec_pre_emphasis: True
 # spec_sample_rate: 2000

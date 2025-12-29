@@ -123,10 +123,53 @@ def plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, prediction, nu
     plt.savefig(f'{prediction}/{num_batch}_{b}_combined.png', bbox_inches='tight')
     plt.close()
 
-def eval_one(model, segment_spec, segment_label, threshold, B, plot_flag, prediction, num_batch, bad_case_num):
+def save_feature_maps(feature_dict, output_dir: Path, prefix: str, sample_idx: int) -> None:
+    if not feature_dict:
+        return
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for name, feat in feature_dict.items():
+        if feat is None or feat.dim() != 4:
+            continue
+        feat_b = feat[sample_idx].detach().float().cpu()
+        feat_map = feat_b.mean(dim=0).numpy()
+        min_val = float(feat_map.min())
+        max_val = float(feat_map.max())
+        if max_val > min_val:
+            feat_map = (feat_map - min_val) / (max_val - min_val)
+        plt.figure(figsize=(6, 4), dpi=120)
+        plt.imshow(feat_map, cmap="magma", aspect="auto", origin="lower")
+        plt.colorbar()
+        plt.title(name)
+        plt.tight_layout()
+        plt.savefig(output_dir / f"{prefix}_{name}.png", bbox_inches="tight")
+        plt.close()
+
+def eval_one(
+    model,
+    segment_spec,
+    segment_label,
+    threshold,
+    B,
+    plot_flag,
+    prediction,
+    num_batch,
+    bad_case_num,
+    vis_feature: bool = False,
+    feature_dir: Optional[Path] = None,
+    max_vis_per_batch: int = 1,
+):
 
     with torch.no_grad():
-        x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
+        feature_maps = None
+        if vis_feature:
+            try:
+                x_feat, segment_pred, segment_label, feature_maps = model.forward_inference(
+                    segment_spec, segment_label, return_features=True
+                )
+            except TypeError:
+                x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
+        else:
+            x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
     segment_label = (segment_label > 0.1).to(torch.float32)
     segment_pred = segment_pred.squeeze(dim=1)
     pred_binary_numpy = (segment_pred > threshold).long().cpu().numpy()  # 转换为二值矩阵
@@ -141,6 +184,11 @@ def eval_one(model, segment_spec, segment_label, threshold, B, plot_flag, predic
                 x_feat_numpy = x_feat.cpu().numpy()
                 segment_label_numpy = segment_label.cpu().numpy()
                 plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, prediction, num_batch, b)
+        if vis_feature and feature_maps is not None and feature_dir is not None and b < max_vis_per_batch:
+            save_feature_maps(feature_maps, feature_dir, f"{num_batch}_{b}", b)
+            x_feat_numpy = x_feat.cpu().numpy()
+            segment_label_numpy = segment_label.cpu().numpy()
+            plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, feature_dir, num_batch, b)
 
     return segment_pred, segment_label, lla, bad_case_num
 
@@ -162,6 +210,11 @@ def predict(cfg: DictConfig):
     test_set = Dataset(name, testlist)
     segment_length = cfg.segment_length
     freq_num = cfg.freq_num
+    vis_feature = bool(getattr(cfg, "visualize_features", False))
+    max_vis_per_batch = int(getattr(cfg, "feature_vis_max_per_batch", 1))
+    feature_dir = getattr(cfg, "feature_vis_dir", None)
+    if vis_feature:
+        feature_dir = Path(feature_dir) if feature_dir else prediction / "feature_maps"
     test_dataloader = DataLoader(test_set,
                 batch_size=cfg.batch_size,
                 shuffle=False,
@@ -198,7 +251,20 @@ def predict(cfg: DictConfig):
                     rand_seg_len = T - frame_start
                 segment_spec = spec[:, frame_start:frame_start + rand_seg_len, :]
                 segment_label = label[:, frame_start:frame_start + rand_seg_len, :]
-                segment_pred, segment_label, lla, bad_case_num = eval_one(model, segment_spec, segment_label, threshold, B, cfg.plot, prediction, num_batch, bad_case_num)
+                segment_pred, segment_label, lla, bad_case_num = eval_one(
+                    model,
+                    segment_spec,
+                    segment_label,
+                    threshold,
+                    B,
+                    cfg.plot,
+                    prediction,
+                    num_batch,
+                    bad_case_num,
+                    vis_feature=vis_feature,
+                    feature_dir=feature_dir,
+                    max_vis_per_batch=max_vis_per_batch,
+                )
 
                 # 计算指标
                 test_preds.append(segment_pred)
@@ -223,7 +289,20 @@ def predict(cfg: DictConfig):
                 if num_batch == 0: # check dim 
                     print(segment_spec.shape)
 
-                segment_pred, segment_label, lla, bad_case_num = eval_one(model, segment_spec, segment_label, threshold, B, cfg.plot, prediction, num_batch, bad_case_num)
+                segment_pred, segment_label, lla, bad_case_num = eval_one(
+                    model,
+                    segment_spec,
+                    segment_label,
+                    threshold,
+                    B,
+                    cfg.plot,
+                    prediction,
+                    num_batch,
+                    bad_case_num,
+                    vis_feature=vis_feature,
+                    feature_dir=feature_dir,
+                    max_vis_per_batch=max_vis_per_batch,
+                )
 
                 test_preds.append(segment_pred)
                 test_targets.append(segment_label.int())

@@ -135,7 +135,7 @@ class DatasetOnlineGenerate:
         print(f'len_each_epoch: {cfg.len_each_epoch}\nnoise_type: {cfg.noise_type}\ncfg.len_each_epoch: {cfg.len_each_epoch}\n')
         self.datalist = [i for i in range(cfg.len_each_epoch)] # 用于传递给dotaloader
 
-        if self.cfg.jtc_noise_matpath:
+        if self.cfg.jtc_noise_matpath and self.cfg.noise_type == 'jtc_noise':
             info = scipy.io.loadmat(cfg.jtc_noise_matpath)
             self.jtc_noise = info['noise_spec']            
         else:

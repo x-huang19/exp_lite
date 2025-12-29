@@ -20,6 +20,9 @@ spk_offset: -1
 tag: ${now:%Y-%m-%d_%H-%M-%S}
 sample_rate: 2000
 plot: False
+visualize_features: False
+feature_vis_max_per_batch: 1
+feature_vis_dir: null
 th: 0.5
 batch_size: 32
 segment_length: 64

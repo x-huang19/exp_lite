@@ -1,0 +1,29 @@
+_target_: src.module.DualBranchFLDNet.DualBranchFLDNetModuleConfig
+
+cnn_input_channel: 1
+cnn_encoder_channel_num: [16, 32, 64, 128]
+cnn_encoder_layer_num: [1, 4, 6, 8]
+cnn_blocks: Bottleneck
+cnn_block_drop_path: 0.
+cnn_block_kwargs: null
+cnn_manual_stride: null
+
+swin_embed_dim: 96
+swin_stage_num: 3
+swin_depth_num: 2
+swin_patch_size: 2
+swin_img_size: [256, 256]
+swin_window_size: 7
+swin_num_heads: [3, 6, 12]
+
+fusion1_dim: 256
+fusion2_dim: 128
+fusion0_dim: 64
+fusion3_dim: 32
+out_channels: 1
+
+# upsampletype: bilinear | carafe
+upsampletype: bilinear
+carafe_up_kernel: 5
+carafe_enc_kernel: 3
+carafe_compressed_channels: null

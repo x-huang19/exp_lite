@@ -111,7 +111,9 @@ def generate_spec(snr: int = -10,
                   jitter_range: int = 2,
                   n_freq: int = 256,
                   n_frames: int = 150,
-                  res: int = 1
+                  res: int = 1,
+                  noise_type: str = 'white',
+                  jtc_noise = None 
                   ):
     
     M = n_frames

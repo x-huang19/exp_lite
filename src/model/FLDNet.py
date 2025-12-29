@@ -9,6 +9,7 @@ from torch import Tensor
 from src.utils import print
 from pytorch_lightning import LightningModule
 from src.module.FLDNet import FLDNetModule, FLDNetModuleConfig, CompositeLoss
+from src.module.DualBranchFLDNet import DualBranchFLDNet, DualBranchFLDNetModuleConfig
 # from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
 
 # from src.module.feature import MelSpecModuleConfig, SpecModuleConfig
@@ -124,10 +125,13 @@ def extract_compensated_spectrum(P: torch.Tensor, eps=1e-9):
 @dataclass
 class FLDNetModelConfig(
     FLDNetModuleConfig,
+    DualBranchFLDNetModuleConfig,
     # SpecModuleConfig,
     FocalLossConfig,
     MaskedBalancedBCELossConfig
 ):
+    # model_type: "FLDNet" | "DualBranchFLDNet"
+    model_type: str = "FLDNet"
     is_random_length_train: bool = False
     frame_num_max: int = 64
     freq_num: int = 256
@@ -144,7 +148,16 @@ class FLDNetModel(LightningModule):
         super().__init__()
         self.cfg = cfg
         # self.feature = SpecModule(cfg)
-        self.encoder = FLDNetModule(cfg)
+        if cfg.model_type == 'FLDNet':
+            self.encoder = FLDNetModule(cfg)
+        elif cfg.model_type == 'DualBranchFLDNet':
+            if cfg.cnn_input_channel != 1:
+                raise ValueError(f"DualBranchFLDNet expects cnn_input_channel=1, got {cfg.cnn_input_channel}")
+            if cfg.out_channels != 1:
+                raise ValueError(f"DualBranchFLDNet expects out_channels=1, got {cfg.out_channels}")
+            self.encoder = DualBranchFLDNet(cfg)
+        else:
+            raise ValueError(f"invalid model_type: {cfg.model_type}")
         
         if cfg.use_mask_balance_loss:
             self.loss = MaskedBalancedBCELoss(cfg)
@@ -254,15 +267,21 @@ class FLDNetModel(LightningModule):
 
         return ls_loss, loss, self.sigmoid(pred), label
 
-    def forward_inference(self, x: Tensor, label:Tensor):
+    def forward_inference(self, x: Tensor, label: Tensor, return_features: bool = False):
 
         x = x.squeeze_(1)
         label = label.squeeze_(1)
         x_feat, x, label = self.preprocess_inference(x, label)
 
-        x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
+        features = None
+        if return_features and hasattr(self.encoder, "forward_with_features"):
+            x, features = self.encoder.forward_with_features(x.unsqueeze_(1))
+        else:
+            x = self.encoder(x.unsqueeze_(1)) # B 1 64 256
         pred = torch.squeeze(x, dim=1)
 
+        if return_features:
+            return x_feat, self.sigmoid(pred), label, features
         return x_feat, self.sigmoid(pred), label    
 
     def forward_inference_x(self, x:Tensor):

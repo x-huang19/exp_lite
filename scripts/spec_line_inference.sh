@@ -9,6 +9,7 @@ model=$1
 pro=$2
 version_idx=$3
 cuda_idx=$4
+check_point_path=$5
 
 function run() 
 {
@@ -21,13 +22,18 @@ function run()
     cuda_idx=$7
     segment_length=$8
     test_type=$9
+    check_point_path=${10}
     echo $model
+    echo $check_point_path
     exp=$model
     local_norm=False
     batch_size=32
     config_base="project_name=$pro experiment_name=$exp task=classification"
     if [ $model == 'FLDNet' ]; then
-        config_model="model=FLDNet model.spec_norm=False"
+        config_model="model=FLDNet model.model_type=DualBranchFLDNet model.upsampletype=carafe
+                      model.ls_loss_weight=0.1
+                      model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
+                      model.is_add_vit=False"
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec 
                       model.frame_num=64 model.freq_num=256
@@ -82,7 +88,7 @@ function run()
     # /workplace/exp_lite/log/1106_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength256/FLDNet/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model_randomlength.ckpt
     config_stage1="$config_base $config_data $config_model
                    batch_size=$batch_size
-                   checkpoint=/workplace/exp_lite/log/0913_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength64/FLDNet/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model4.ckpt
+                   checkpoint=$check_point_path
                    testlist=$testlist
                    test_type=$test_type
                    segment_length=$segment_length
@@ -91,34 +97,45 @@ function run()
                    gpu_num=$gpu_num
                    gpu_id=0
                    plot=True
+                   visualize_features=True
                    th=$th
                    "
     export CUDA_VISIBLE_DEVICES=0
     python specline_inference.py $config_stage1
 }
 
-# dataset_dir="simulate_data_add_strongweak"
+### top define
+dataset_dir="simulate_data_add_strongweak"
 dataset_dir1="simulate_data_test_frame512"
 dataset_dir4="simulate_data_test_frame256"
 dataset_dir2="simulate_data_test_frame128"
 dataset_dir3="simulate_data_test_frame64"
-# simulate_data_train_only_intermittency
 version="version_$version_idx"
 th=0.5
-#  "snr_-22_val" "snr_-24_val" "snr_-26_val"
-filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val" "snr_-28_val")
-# filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
-list_length=${#filename_list[@]}
-index=0
-while [ $index -lt $list_length ]; do
-  filename="${filename_list[$index]}"
-  echo $filename
-#   run $model $pro $filename $version $th $dataset_dir1 $cuda_idx 512 norandom_length
-#   run $model $pro $filename $version $th $dataset_dir2 $cuda_idx 128 norandom_length
-#   run $model $pro $filename $version $th $dataset_dir3 $cuda_idx 64 norandom_length
-  run $model $pro $filename $version $th $dataset_dir4 $cuda_idx 256 norandom_length
-  index=$((index + 1))
-done
+### test single for visual feature
+filename="snr_-22_val"
+
+run $model $pro $filename $version $th $dataset_dir4 $cuda_idx 256 norandom_length $check_point_path
+
+
+### test total
+
+# # simulate_data_train_only_intermittency
+
+# #  "snr_-22_val" "snr_-24_val" "snr_-26_val"
+# filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val" "snr_-28_val")
+# # filename_list=("snr_--10_val" "snr_--12_val" "snr_--14_val" "snr_--16_val" "snr_--18_val" "snr_--20_val" "snr_--22_val" "snr_--24_val" "snr_--26_val")
+# list_length=${#filename_list[@]}
+# index=0
+# while [ $index -lt $list_length ]; do
+#   filename="${filename_list[$index]}"
+#   echo $filename
+# #   run $model $pro $filename $version $th $dataset_dir1 $cuda_idx 512 norandom_length
+# #   run $model $pro $filename $version $th $dataset_dir2 $cuda_idx 128 norandom_length
+# #   run $model $pro $filename $version $th $dataset_dir3 $cuda_idx 64 norandom_length
+#   run $model $pro $filename $version $th $dataset_dir4 $cuda_idx 256 norandom_length
+#   index=$((index + 1))
+# done
 
 # 0913_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength64
 # bash ./scripts/spec_line_inference.sh FLDNet 1105_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength256 22 1

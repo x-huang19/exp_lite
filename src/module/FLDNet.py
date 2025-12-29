@@ -5,7 +5,8 @@ from dataclasses import dataclass
 import torch
 import torch.nn as nn
 from torch import Tensor
-from timm.layers import DropPath
+from timm.models.layers import DropPath
+# form timm.layers import DropPath
 # from src.module.layer import (AttentiveStatPool, ChannelWiseCorrelationPooling, FlattenLayer,
 #                               MultiQueryMultiHeadAttentionPooling)
 from src.module.conformer import Transpose

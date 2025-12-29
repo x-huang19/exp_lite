@@ -26,9 +26,9 @@ function run() {
     mask_balanced_loss=False
     save_flag=False
     random_length=False
-    frame_num=128
+    frame_num=256
     dropout=0.5
-    batch_size=64
+    batch_size=32
     echo $option
     if [ $option == 'debug' ]; then
         pro=debug
@@ -37,7 +37,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="1114_$model-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
+        pro="1228_$model-DualFLDNet-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
         config_debug=""
     fi
     exp=$model
@@ -57,7 +57,6 @@ function run() {
                      data.dataset.RandomLenth=$random_length
                      sample_rate=2000
                      data.dataset.noise_type=white
-                     data.dataset.n_frames=$frame_num
                      data.dataloader.batch_size=$batch_size"
 
         config_data2="data/dataset=ssl_line_dataset
@@ -91,6 +90,7 @@ function run() {
         config_model="model=conv1d_encoder_decoder
                       model.frame_num=32
                       model.freq_num=300"
+
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec 
                       model.frame_num=$frame_num model.freq_num=256
@@ -98,8 +98,10 @@ function run() {
                       model.use_local_loss=$local_loss model.local_loss_weight=0.3 model.local_norm=$local_norm
                       model.Transformer_hidden_dim=512 model.Transformer_input_dim=512 model.use_random_length=$random_length
                       model.Transformer_dropout=$dropout"
+
     elif [ $model == 'FLDNet' ]; then
-        config_model="model=FLDNet model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+        config_model="model=FLDNet model.model_type=DualBranchFLDNet model.upsampletype=carafe
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"
 
@@ -109,6 +111,7 @@ function run() {
                       model.use_ls_loss=$local_loss model.ls_loss_weight=0.4
                       model.Transformer_hidden_dim=256
                       model.Transformer_dropout=$dropout"   
+
     elif [ $model == 'FLDNet_lstm' ]; then
         config_model="model=FLDNet_lstm
                       model.frame_num_max=$frame_num model.freq_num=256
@@ -149,7 +152,7 @@ function run() {
         callback.checkpoint.every_n_train_steps=$((one_cycle))
         callback.checkpoint.save_top_k=3
         trainer.detect_anomaly=false trainer.sync_batchnorm=false
-        mod=$mod gpus=$gpu_num trainer.precision=16-mixed git_commit=$commit"
+        mod=$mod gpus=$gpu_num trainer.precision=32 git_commit=$commit"
     work_dir=$PWD/log/$pro/$exp/$mod
     path=$work_dir/train/lightning_logs
     
@@ -170,7 +173,7 @@ function run() {
         config_stage1="$config_stage1 resume=True checkpoint=/workplace/exp_lite/output_0802/model/0915_FLDNet/last.ckpt"
     fi                
 
-    export CUDA_VISIBLE_DEVICES=2,3
+    export CUDA_VISIBLE_DEVICES=0,1,2,3
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug

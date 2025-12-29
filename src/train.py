@@ -169,11 +169,12 @@ def train(cfg: DictConfig):
         # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_freqshift'
         val_dataset_dir = '/workplace/exp_lite/data/simulate_data_test_frame512'
         # snr_range = [18, 20, 22, 24, 26]
-        snr_range = [12, 16, 20, 24, 28]
+        # snr_range = [12, 16, 20, 24, 28]
+        snr_range = [20, 22, 24, 26, 28]
         cfg.data.dataset.random_snr = False
         cfg.data.dataset.time_masking = True
         cfg.data.dataset.strong_weak = False
-        cfg.data.dataset.block_size = [6, 24]
+        cfg.data.dataset.block_size = [6, 48]
         cfg.data.pipeline.augment_add_TimeMasking.masking_length = 20
 
         for snr in snr_range:
@@ -183,18 +184,18 @@ def train(cfg: DictConfig):
             cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt")]
             
             # 1113 去掉该部分
-            # cfg.trainer.max_epochs = 5
-            # ### stage1 simple distubance default
-            # cfg.data.dataset.num_lines_type = 'S'
-            # cfg.data.dataset.intermittency_on_prob = 0.9
-            # cfg.data.dataset.jitter_prob = 0.05
+            cfg.trainer.max_epochs = 5
+            ### stage1 simple distubance default
+            cfg.data.dataset.num_lines_type = 'S'
+            cfg.data.dataset.intermittency_on_prob = 0.9
+            cfg.data.dataset.jitter_prob = 0.05
             
-            # dataset = build_dataset(cfg)
-            # trainer = build_trainer(cfg)
-            # trainer.fit(task, datamodule=dataset)
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            trainer.fit(task, datamodule=dataset)
 
             ### stage2 complex distubance
-            cfg.trainer.max_epochs = 25 if snr < 24 else 40
+            cfg.trainer.max_epochs = 35
             cfg.data.dataset.num_lines_type = 'L'
             cfg.data.dataset.intermittency_on_prob = 0.75
             cfg.data.dataset.jitter_prob = 0.1
@@ -202,18 +203,9 @@ def train(cfg: DictConfig):
             trainer = build_trainer(cfg)
             trainer.fit(task, datamodule=dataset)
 
-        if cfg.data.dataset.noise_type == 'white': # 噪声为白噪声
-            cfg.data.dataset.snr_range = [-26, -12]
-            snr_range = [12, 16, 20, 24, 26]
-            val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_add_freqshfit'
-        else:
-            cfg.data.dataset.snr_range = [-18, -10] # 噪声为实际数据噪声
-            snr_range = [10, 12, 14, 16, 18]
-            val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_add_freqshfit_jtcnoise'   
-
         print(f"MixTraining")
         cfg.data.dataset.random_snr = True
-        cfg.trainer.max_epochs = 40
+        cfg.trainer.max_epochs = 50
         cfg.data.dataset.num_lines_type = 'L'
         cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
         cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
@@ -222,7 +214,7 @@ def train(cfg: DictConfig):
         dataset = build_dataset(cfg)
         trainer = build_trainer(cfg)
         trainer.fit(task, datamodule=dataset)
-    
+
     elif cfg.train_type == 'online':
 
         ##### mix simalute training #####
