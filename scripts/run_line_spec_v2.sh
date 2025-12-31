@@ -11,6 +11,7 @@ data=$3
 model=$4
 lrconfig=$5
 cuda_idx=$6
+frame_num=64
 
 function run() {
     option=$1
@@ -19,14 +20,14 @@ function run() {
     model=$4
     lrconfig=$5
     cuda_idx=$6
+    frame_num=$7
     train_type='online_ger' # online_ger online offline mix jtc_fine_tune online_mixnoise
     local_norm=False
-    local_loss=False
+    local_loss=True
     focal_loss=False
     mask_balanced_loss=False
     save_flag=False
     random_length=False
-    frame_num=256
     dropout=0.5
     batch_size=32
     echo $option
@@ -37,7 +38,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="1228_$model-DualFLDNet-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
+        pro="1230_$model-DualFLDNet-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
         config_debug=""
     fi
     exp=$model
@@ -54,16 +55,11 @@ function run() {
                      data.dataset.sample_rate=2000
                      data.dataset.has_valid=True
                      data.dataset.n_frames=300
+                     data.dataset.frame_num=$frame_num
                      data.dataset.RandomLenth=$random_length
                      sample_rate=2000
                      data.dataset.noise_type=white
                      data.dataloader.batch_size=$batch_size"
-
-        config_data2="data/dataset=ssl_line_dataset
-                     $config_data_common
-                     data.dataset.sample_rate=5000
-                     data.dataloader.batch_size=$batch_size
-                     sample_rate=5000"
 
     elif [ $data == 'jtc_line_dataset' ]; then
 
@@ -100,7 +96,13 @@ function run() {
                       model.Transformer_dropout=$dropout"
 
     elif [ $model == 'FLDNet' ]; then
-        config_model="model=FLDNet model.model_type=DualBranchFLDNet model.upsampletype=carafe
+        config_model="model=FLDNet model.model_type=FLDNet
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
+                      model.is_add_vit=False"
+
+    elif [ $model == 'DualFLDNet' ]; then
+        config_model="model=FLDNet model.model_type=DualBranchFLDNet model.upsampletype=carafe model.swin_img_size=[$frame_num,256]
                       model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"
@@ -136,8 +138,8 @@ function run() {
         one_cycle=$((half_cycle*2))
 
     elif [ $lrconfig == 'constant' ]; then
-        config_optim1="optim/algo=adam optim.algo.weight_decay=1e-4 optim.algo.lr=1e-3
-                       optim/schedule=constant "
+        config_optim1="optim/algo=adam optim.algo.weight_decay=1e-4 optim.algo.lr=1e-4
+                       optim/schedule=constant"
     
     elif [ $lrconfig == 'warmup' ]; then # TODO
         config_optim1="optim/algo=adam optim.algo.weight_decay=1e-4 optim.algo.lr=1e-3
@@ -173,7 +175,7 @@ function run() {
         config_stage1="$config_stage1 resume=True checkpoint=/workplace/exp_lite/output_0802/model/0915_FLDNet/last.ckpt"
     fi                
 
-    export CUDA_VISIBLE_DEVICES=0,1,2,3
+    export CUDA_VISIBLE_DEVICES=2,3
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug
@@ -184,4 +186,5 @@ function run() {
 # bash ./scripts/run_line_spec_v2.sh train 1 line_dataset FLDNet_transformer cycv1 5
 # bash ./scripts/run_line_spec_v2.sh debug 1 line_dataset FLDNet cycv1 0
 # bash ./scripts/run_line_spec_v2.sh train 1 line_dataset FLDNet cycv1 0
-run $option $gpu_num $data $model $lrconfig $cuda_idx
+# bash ./scripts/run_line_spec_v2.sh train 2 line_dataset DualFLDNet cycv1 0
+run $option $gpu_num $data $model $lrconfig $cuda_idx $frame_num

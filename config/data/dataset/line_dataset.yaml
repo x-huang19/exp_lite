@@ -28,7 +28,7 @@ intermittency: True
 freq_shift: True
 group: True
 strong_weak: False
-time_masking: False
+time_masking: True
 block_size: [6, 12]    
 intermittency_on_prob: 0.7
 intermittency_on_variation: [0.7, 1.3]
@@ -37,6 +37,7 @@ jitter_prob: 0.01
 jitter_range: 2
 n_freq: 256
 n_frames: 64
+frame_num: 256
 res: 1
 noise_type: white
 jtc_noise_matpath: /workplace/data/wav/noise/ArrayData_20240201081401_2161_237f_339f-890b_902b.mat

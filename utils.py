@@ -1,25 +1,43 @@
 import os
+from typing import Iterable, List, Optional
 
-# 读取不同信噪比下结果 写入文件便于转入execel内
-# 0913_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength64
-# 1105_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength256
-# txt_file_dir = '/workplace/exp_lite/result/1106_FLDNet-onlineger-lr1e-31e-6-outdim512-randomlength/simulate_data_test_frame256/version_22/norandom_length/256/last.ckpt/'
-txt_file_dir = '/workplace/exp_lite/result/1106_FLDNet-onlineger-lr1e-31e-6-outdim512-randomlength/simulate_data_test_frame256/version_22/norandom_length/256/last.ckpt/'
-filedirs = ['snr_-10_val', 'snr_-12_val', 'snr_-14_val', 'snr_-16_val', 'snr_-18_val', 'snr_-20_val', 'snr_-22_val', 'snr_-24_val', 'snr_-26_val']
-w_f = open('./result_total.txt', 'w')
-w_f.write(txt_file_dir + '\n')
-for filedir in filedirs:
-    f = open(os.path.join(txt_file_dir, filedir, 'confusion.txt'), 'r')
-    lines = [x.strip() for x in f.readlines()]
-    recall = lines[3].split(':')[-1]
-    far = lines[4].split(':')[-1]
-    lla = lines[5].split(':')[-1]
-    auc = lines[6].split(':')[-1]
-    print(f'{filedir}', file=w_f)
-    print(f'recall\t{recall}', file=w_f)
-    print(f'far\t{far}', file=w_f)
-    print(f'lla\t{lla}', file=w_f)
-    print(f'auc\t{auc}', file=w_f)
-    f.close()
+DEFAULT_SNR_VALUES = list(range(-10, -30, -2))  # -10, -12, ..., -28
+DEFAULT_METRICS = ["recall", "far", "lla", "auc"]
 
-w_f.close()
+def summarize_snr_results(
+    txt_file_dir: str,
+    output_path: str = "./result_total.txt",
+    snr_values: Optional[Iterable[int]] = None,
+    metrics: Optional[List[str]] = None,
+) -> str:
+    snr_values = list(snr_values) if snr_values is not None else DEFAULT_SNR_VALUES
+    metrics = list(metrics) if metrics is not None else DEFAULT_METRICS
+    results = {m: [] for m in metrics}
+
+    for snr in snr_values:
+        filedir = f'snr_{snr}_val'
+        path = os.path.join(txt_file_dir, filedir, 'confusion.txt')
+        if not os.path.exists(path):
+            values = {m: "NA" for m in metrics}
+        else:
+            with open(path, 'r') as f:
+                lines = [x.strip() for x in f.readlines()]
+            try:
+                values = {
+                    "recall": lines[3].split(':')[-1],
+                    "far": lines[4].split(':')[-1],
+                    "lla": lines[5].split(':')[-1],
+                    "auc": lines[6].split(':')[-1],
+                }
+            except (IndexError, ValueError):
+                values = {m: "NA" for m in metrics}
+        for m in metrics:
+            results[m].append(values.get(m, "NA"))
+
+    with open(output_path, 'w') as w_f:
+        header = ["指标"] + [f"snr{snr}" for snr in snr_values]
+        w_f.write("\t".join(header) + "\n")
+        for m in metrics:
+            row = [m] + results[m]
+            w_f.write("\t".join(row) + "\n")
+    return output_path

@@ -282,8 +282,9 @@ class SimulateConfig:
     n_frames: int = 150,
     res :int = 1
     noise_type: str = 'white',
-    jtc_noise_matpath: str = './test.mat'
-    mix_noise: bool = False
+    jtc_noise_matpath: str = './test.mat',
+    mix_noise: bool = False,
+    frame_num: int = 64 ## train frame
 
 class RandomLengthCollate:
     '''

@@ -18,14 +18,16 @@ from src.module.DualBranchFLDNet import DualBranchFLDNet, DualBranchFLDNetModule
 def main():
     # 构建默认配置并实例化模型
     cfg = DualBranchFLDNetModuleConfig(upsampletype='bilinear')
+    cfg.swin_img_size = (128, 256)
     model = DualBranchFLDNet(cfg)
     cfg_carafe = DualBranchFLDNetModuleConfig(upsampletype='carafe')
+    cfg_carafe.swin_img_size =(128, 256)
     model_carafe = DualBranchFLDNet(cfg_carafe)
     model.eval()
     model_carafe.eval()
 
     # 假设输入为 256x256 单通道图像
-    dummy = torch.randn(2, cfg.cnn_input_channel, 256, 256)
+    dummy = torch.randn(2, cfg.cnn_input_channel, 128, 256)
     with torch.no_grad():
         out = model.test_forward(dummy)
         out_carafe = model_carafe.test_forward(dummy)

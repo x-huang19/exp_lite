@@ -154,7 +154,6 @@ def generate_spec(snr: int = -10,
     # 成簇      
     if group:
         nums_group = random.randint(2, 4)
-        create = False
         while True:
             start_freq = random.randint(10, n_freq - 5)
             end_freq = start_freq + nums_group * 3

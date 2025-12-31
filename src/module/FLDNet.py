@@ -975,41 +975,59 @@ class FLDNetModule(nn.Module):
         x = x.permute(0, 2, 1).view(B, C, H, W)
         return x
 
-    def forward(self, x):
+    def _forward_impl(self, x: Tensor, return_features: bool = False):
         # 编码器部分
         out = self.initial_block(x) # 初始化块 B 16 256 256
 
         out = self.encoder1(out)
-        temp_featrue3 = out.clone()
+        enc_h1 = out.clone()
         out = self.maxpool(out)
 
         out = self.encoder2(out)
-        temp_featrue2 = out.clone() # B 64 128 128
+        enc_h2 = out.clone()
         out = self.maxpool(out)
 
         out = self.encoder3(out)
-        temp_featrue1 = out.clone() # B 128 64 64
+        enc_h4 = out.clone()
         out = self.maxpool(out)
    
-        out = self.encoder4(out) # B 128 32 32
+        out = self.encoder4(out)
+        enc_h8 = out.clone()
         
         if self.cfg.is_add_vit:
             out = self.forward_vit(out)
             
         out = self.up1(out)
-        out = self.AFF1(temp_featrue1, out)
-        out = self.decoder1(out)
+        out = self.AFF1(enc_h4, out)
+        dec_h4 = self.decoder1(out)
 
-        out = self.up2(out)
-        out = self.AFF2(temp_featrue2, out)
-        out = self.decoder2(out)
+        out = self.up2(dec_h4)
+        out = self.AFF2(enc_h2, out)
+        dec_h2 = self.decoder2(out)
 
-        out = self.up3(out)
-        out = self.AFF3(temp_featrue3, out)
-        out = self.decoder3(out) 
+        out = self.up3(dec_h2)
+        out = self.AFF3(enc_h1, out)
+        dec_h1 = self.decoder3(out)
 
-        out = self.out_conv(out)
+        out = self.out_conv(dec_h1)
+        if return_features:
+            features = {
+                "enc_h1": enc_h1,
+                "enc_h2": enc_h2,
+                "enc_h4": enc_h4,
+                "enc_h8": enc_h8,
+                "dec_h4": dec_h4,
+                "dec_h2": dec_h2,
+                "dec_h1": dec_h1,
+            }
+            return out, features
         return out
+
+    def forward(self, x: Tensor):
+        return self._forward_impl(x, return_features=False)
+
+    def forward_with_features(self, x: Tensor):
+        return self._forward_impl(x, return_features=True)
 
 # 复合损失函数
 class CompositeLoss(nn.Module):

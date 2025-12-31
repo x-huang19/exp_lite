@@ -21,11 +21,12 @@ function run() {
     cuda_idx=$6
     train_type='online_ger' # online_ger online offline mix jtc_fine_tune online_mixnoise
     local_norm=False
-    local_loss=False
+    local_loss=True
     focal_loss=False
     mask_balanced_loss=False
     save_flag=False
     random_length=False
+    augment=False
     frame_num=256
     dropout=0.5
     batch_size=32
@@ -37,7 +38,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="1228_$model-DualFLDNet-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
+        pro="1230_$model-FLDNet-lr1e-4-1e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type-localloss-$local_loss-noaugment"
         config_debug=""
     fi
     exp=$model
@@ -49,21 +50,23 @@ function run() {
     if [ $data == 'line_dataset' ]; then
         config_data_common="$config_data_common"
 
-        config_data1="data/dataset=line_dataset
+        config_data_tmp="data/dataset=line_dataset
                      $config_data_common
                      data.dataset.sample_rate=2000
                      data.dataset.has_valid=True
                      data.dataset.n_frames=300
+                     data.dataset.frame_num=$frame_num
                      data.dataset.RandomLenth=$random_length
                      sample_rate=2000
                      data.dataset.noise_type=white
                      data.dataloader.batch_size=$batch_size"
-
-        config_data2="data/dataset=ssl_line_dataset
-                     $config_data_common
-                     data.dataset.sample_rate=5000
-                     data.dataloader.batch_size=$batch_size
-                     sample_rate=5000"
+        
+        if [ $augment == 'False' ]; then
+            config_data1="$config_data_tmp data.dataset.intermittency=False 
+                          data.dataset.freq_shift=False data.dataset.time_masking=False"
+        else
+            config_data1="$config_data_tmp"
+        fi
 
     elif [ $data == 'jtc_line_dataset' ]; then
 
@@ -100,7 +103,7 @@ function run() {
                       model.Transformer_dropout=$dropout"
 
     elif [ $model == 'FLDNet' ]; then
-        config_model="model=FLDNet model.model_type=DualBranchFLDNet model.upsampletype=carafe
+        config_model="model=FLDNet model.model_type=FLDNet model.upsampletype=carafe
                       model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"
@@ -173,15 +176,12 @@ function run() {
         config_stage1="$config_stage1 resume=True checkpoint=/workplace/exp_lite/output_0802/model/0915_FLDNet/last.ckpt"
     fi                
 
-    export CUDA_VISIBLE_DEVICES=0,1,2,3
+    export CUDA_VISIBLE_DEVICES=2
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug
     fi
 }
-# bash ./scripts/run_line_spec.sh train 1 line_dataset Conv1DEncoderDecoder cycv1 1
-# bash ./scripts/run_line_spec_v2.sh train 1 line_dataset LineSpecDetec cycv1 1
-# bash ./scripts/run_line_spec_v2.sh train 1 line_dataset FLDNet_transformer cycv1 5
-# bash ./scripts/run_line_spec_v2.sh debug 1 line_dataset FLDNet cycv1 0
-# bash ./scripts/run_line_spec_v2.sh train 1 line_dataset FLDNet cycv1 0
+
+# bash ./scripts/run_FLDNet.sh train 1 line_dataset FLDNet cycv1 0
 run $option $gpu_num $data $model $lrconfig $cuda_idx

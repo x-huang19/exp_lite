@@ -305,7 +305,10 @@ class FLDNetModel(LightningModule):
             ckpt = torch.load(checkpoint, map_location='cpu')
             sd = OrderedDict()
             for k, v in ckpt['state_dict'].items():
-                sd[k[6:]] = v
+                key = k[6:]
+                if key.endswith("attn_mask"):
+                    continue
+                sd[key] = v
             keys = model.load_state_dict(sd, strict=False)
             print(f'FLDNetModel load checkpoint {checkpoint} with {keys}')
             

@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import List, Tuple, Optional
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 import kaldiio
 import soundfile
 from tqdm import tqdm
@@ -19,6 +20,41 @@ from src.data.training_batch import SpecLineDataSample as SLDS
 from torch.utils.data import DataLoader
 # from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
 from sklearn.metrics import roc_auc_score, roc_curve
+
+def grid_cam_from_feature(feat_bchw: torch.Tensor, grid_hw=(8, 16), agg="abs_mean"):
+    """
+    feat_bchw: [B, C, H, W]  中间特征
+    grid_hw:   (gH, gW)      网格尺寸
+    agg:       通道聚合方式: "abs_mean" / "l2" / "max"
+    return:
+        heat_bhw:  [B, H, W]    连续热力图（0~1）
+        grid_bghgw:[B, gH, gW]  网格热力图（0~1）
+    """
+    x = feat_bchw
+
+    # 1) 通道聚合 -> [B,H,W]
+    if agg == "abs_mean":
+        heat = x.abs().mean(dim=1)
+    elif agg == "l2":
+        heat = torch.sqrt((x ** 2).mean(dim=1) + 1e-12)
+    elif agg == "max":
+        heat = x.abs().amax(dim=1)
+    else:
+        raise ValueError("agg must be 'abs_mean', 'l2', or 'max'")
+
+    # 2) 归一化到 0~1（每个样本各自归一）
+    B = heat.shape[0]
+    flat = heat.view(B, -1)
+    heat = (heat - flat.min(dim=1)[0].view(B,1,1)) / (flat.max(dim=1)[0].view(B,1,1) - flat.min(dim=1)[0].view(B,1,1) + 1e-6)
+
+    # 3) 网格化 -> [B,gH,gW]
+    grid = F.adaptive_avg_pool2d(heat.unsqueeze(1), output_size=grid_hw).squeeze(1)
+
+    # 4) 再归一化一次（可选，网格更“满”）
+    flatg = grid.view(B, -1)
+    grid = (grid - flatg.min(dim=1)[0].view(B,1,1)) / (flatg.max(dim=1)[0].view(B,1,1) - flatg.min(dim=1)[0].view(B,1,1) + 1e-6)
+
+    return heat, grid
 
 class Dataset:
     def __init__(
@@ -130,16 +166,19 @@ def save_feature_maps(feature_dict, output_dir: Path, prefix: str, sample_idx: i
     for name, feat in feature_dict.items():
         if feat is None or feat.dim() != 4:
             continue
-        feat_b = feat[sample_idx].detach().float().cpu()
-        feat_map = feat_b.mean(dim=0).numpy()
-        min_val = float(feat_map.min())
-        max_val = float(feat_map.max())
-        if max_val > min_val:
-            feat_map = (feat_map - min_val) / (max_val - min_val)
-        plt.figure(figsize=(6, 4), dpi=120)
-        plt.imshow(feat_map, cmap="magma", aspect="auto", origin="lower")
+        feat_b = feat.detach().float().cpu()
+        heat, grid = grid_cam_from_feature(feat_b, grid_hw=(8, 16), agg="abs_mean")
+        heat_map = heat[sample_idx].numpy()
+        grid_map = grid[sample_idx].numpy()
+        plt.figure(figsize=(8, 4), dpi=120)
+        plt.subplot(1, 2, 1)
+        plt.imshow(heat_map, cmap="magma", aspect="auto", origin="lower")
         plt.colorbar()
-        plt.title(name)
+        plt.title(f"{name}_heat")
+        plt.subplot(1, 2, 2)
+        plt.imshow(grid_map, cmap="magma", aspect="auto", origin="lower")
+        plt.colorbar()
+        plt.title(f"{name}_grid")
         plt.tight_layout()
         plt.savefig(output_dir / f"{prefix}_{name}.png", bbox_inches="tight")
         plt.close()

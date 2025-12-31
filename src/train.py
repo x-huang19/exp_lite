@@ -172,9 +172,23 @@ def train(cfg: DictConfig):
         # snr_range = [12, 16, 20, 24, 28]
         snr_range = [20, 22, 24, 26, 28]
         cfg.data.dataset.random_snr = False
-        cfg.data.dataset.time_masking = True
         cfg.data.dataset.strong_weak = False
-        cfg.data.dataset.block_size = [6, 48]
+
+        if cfg.data.dataset.frame_num == 64:
+            cfg.data.dataset.block_size = [6, 12]
+            cfg.data.pipeline.augment_add_TimeMasking.masking_length = 6
+        elif cfg.data.dataset.frame_num == 128:
+            cfg.data.dataset.block_size = [6, 24]
+            cfg.data.pipeline.augment_add_TimeMasking.masking_length = 12
+        elif cfg.data.dataset.frame_num == 256:
+            cfg.data.dataset.block_size = [6, 48]
+            cfg.data.pipeline.augment_add_TimeMasking.masking_length = 20
+
+        print("cfg.data.dataset.block_size: ", cfg.data.dataset.block_size)
+        print("cfg.model.swin_img_size: ", cfg.model.swin_img_size)
+        print("data.dataset.intermittency: ", cfg.data.dataset.intermittency)
+        print("data.dataset.freq_shift: ", cfg.data.dataset.freq_shift)
+        print("data.dataset.time_masking: ", cfg.data.dataset.time_masking)
         cfg.data.pipeline.augment_add_TimeMasking.masking_length = 20
 
         for snr in snr_range:
