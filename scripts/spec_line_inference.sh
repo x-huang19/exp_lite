@@ -70,7 +70,9 @@ function run()
     path="$PWD/log/$pro/$exp/$mod/train/lightning_logs"
 
     testlist=$PWD/data/$dataset_dir/$filename.txt
-    modelname=$pro
+
+    modelname=$(basename "$check_point_path" .ckpt)
+    echo "$modelname"   # 输出：a
 
     if [ "$test_type" == "random_length" ]; then
         prediction=$PWD/result/$pro/$dataset_dir/$version/$test_type/$modelname/$filename

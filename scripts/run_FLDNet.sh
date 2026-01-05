@@ -26,10 +26,10 @@ function run() {
     mask_balanced_loss=False
     save_flag=False
     random_length=False
-    augment=False
+    augment=True
     frame_num=256
     dropout=0.5
-    batch_size=32
+    batch_size=64
     echo $option
     if [ $option == 'debug' ]; then
         pro=debug
@@ -38,7 +38,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="1230_$model-FLDNet-lr1e-4-1e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type-localloss-$local_loss-noaugment"
+        pro="0103_$model-FLDNet-lr1e-3-1e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type-localloss-$local_loss"
         config_debug=""
     fi
     exp=$model
@@ -121,21 +121,21 @@ function run() {
                       model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
                       model.lstm_feature_size=256
                       model.lstm_hidden_size=512
-                      model.lstm_dropout=$dropout"     
+                      model.lstm_dropout=$dropout"
     
     else
         echo invalid model: $model
         exit 1
     fi
 
-    one_epoch=85
+    one_epoch=100
     if [ $lrconfig == 'cycv1' ]; then
         half_cycle=$((one_epoch))
-        cycle_num=25
+        cycle_num=15
         config_optim1="optim/algo=adamw optim.algo.weight_decay=1e-4 optim/schedule=cyclic
             optim.schedule.scheduler.step_size_up=$half_cycle
             optim.schedule.scheduler.step_size_down=$half_cycle
-            optim.schedule.scheduler.max_lr=1e-4 optim.schedule.scheduler.base_lr=1e-6"
+            optim.schedule.scheduler.max_lr=1e-3 optim.schedule.scheduler.base_lr=1e-6"
         one_cycle=$((half_cycle*2))
 
     elif [ $lrconfig == 'constant' ]; then
@@ -155,7 +155,7 @@ function run() {
         callback.checkpoint.every_n_train_steps=$((one_cycle))
         callback.checkpoint.save_top_k=3
         trainer.detect_anomaly=false trainer.sync_batchnorm=false
-        mod=$mod gpus=$gpu_num trainer.precision=32 git_commit=$commit"
+        mod=$mod gpus=$gpu_num trainer.precision=16 git_commit=$commit"
     work_dir=$PWD/log/$pro/$exp/$mod
     path=$work_dir/train/lightning_logs
     
@@ -176,7 +176,7 @@ function run() {
         config_stage1="$config_stage1 resume=True checkpoint=/workplace/exp_lite/output_0802/model/0915_FLDNet/last.ckpt"
     fi                
 
-    export CUDA_VISIBLE_DEVICES=2
+    export CUDA_VISIBLE_DEVICES=0,1
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug

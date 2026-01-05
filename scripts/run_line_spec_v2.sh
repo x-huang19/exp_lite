@@ -11,7 +11,7 @@ data=$3
 model=$4
 lrconfig=$5
 cuda_idx=$6
-frame_num=64
+frame_num=256
 
 function run() {
     option=$1
@@ -38,7 +38,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="1230_$model-DualFLDNet-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
+        pro="0103_snr-12-28_$model-DualFLDNet-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
         config_debug=""
     fi
     exp=$model
@@ -154,7 +154,7 @@ function run() {
         callback.checkpoint.every_n_train_steps=$((one_cycle))
         callback.checkpoint.save_top_k=3
         trainer.detect_anomaly=false trainer.sync_batchnorm=false
-        mod=$mod gpus=$gpu_num trainer.precision=32 git_commit=$commit"
+        mod=$mod gpus=$gpu_num trainer.precision=16 git_commit=$commit"
     work_dir=$PWD/log/$pro/$exp/$mod
     path=$work_dir/train/lightning_logs
     
@@ -175,7 +175,7 @@ function run() {
         config_stage1="$config_stage1 resume=True checkpoint=/workplace/exp_lite/output_0802/model/0915_FLDNet/last.ckpt"
     fi                
 
-    export CUDA_VISIBLE_DEVICES=2,3
+    export CUDA_VISIBLE_DEVICES=4,5
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug

@@ -169,8 +169,8 @@ def train(cfg: DictConfig):
         # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_freqshift'
         val_dataset_dir = '/workplace/exp_lite/data/simulate_data_test_frame512'
         # snr_range = [18, 20, 22, 24, 26]
-        # snr_range = [12, 16, 20, 24, 28]
-        snr_range = [20, 22, 24, 26, 28]
+        snr_range = [12, 16, 20, 24, 28]
+        # snr_range = [20, 22, 24, 26, 28]
         cfg.data.dataset.random_snr = False
         cfg.data.dataset.strong_weak = False
 
@@ -209,9 +209,9 @@ def train(cfg: DictConfig):
             trainer.fit(task, datamodule=dataset)
 
             ### stage2 complex distubance
-            cfg.trainer.max_epochs = 35
+            cfg.trainer.max_epochs = 25
             cfg.data.dataset.num_lines_type = 'L'
-            cfg.data.dataset.intermittency_on_prob = 0.75
+            cfg.data.dataset.intermittency_on_prob = 0.8
             cfg.data.dataset.jitter_prob = 0.1
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
@@ -219,7 +219,7 @@ def train(cfg: DictConfig):
 
         print(f"MixTraining")
         cfg.data.dataset.random_snr = True
-        cfg.trainer.max_epochs = 50
+        cfg.trainer.max_epochs = 30
         cfg.data.dataset.num_lines_type = 'L'
         cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
         cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
