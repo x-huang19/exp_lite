@@ -38,7 +38,8 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0103_snr-12-28_$model-DualFLDNet-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
+        # pro="0106_$model-DualFLDNet-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
+        pro="0107_$model-DualFLDNet-lr4e-framelength$frame_num-$train_type-localloss$local_loss"
         config_debug=""
     fi
     exp=$model

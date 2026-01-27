@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import matplotlib.pyplot as plt
 import random
+from typing import Tuple, Optional
 import torch
 import torchaudio
 from tqdm import tqdm
@@ -233,9 +234,19 @@ def parse_args():
     parser.add_argument("--num-samples", type=int, default=1, help="Number of samples to generate.")
     parser.add_argument("--snr", type=int, default=-10)
     parser.add_argument(
+        "--mode",
+        type=str,
+        default="batch",
+        choices=["batch", "snr_list"],
+        help=(
+            "Generation mode: batch uses --snr/--num-samples and saves plots only; "
+            "snr_list uses --snr-list/--samples-per-snr and saves npy+plots."
+        ),
+    )
+    parser.add_argument(
         "--snr-list",
         type=str,
-        default="-20,-22,-24,-26,-28",
+        default=None,
         help="Comma-separated SNR list. When set, overrides --snr and uses --samples-per-snr.",
     )
     parser.add_argument(
@@ -258,22 +269,28 @@ def parse_args():
     parser.add_argument("--no-strong-weak", dest="strong_weak", action="store_false")
     parser.set_defaults(strong_weak=False)
     parser.add_argument("--block-size", type=int, nargs=2, default=[6, 48])
-    parser.add_argument("--intermittency-on-prob", type=float, default=0.7)
+    parser.add_argument("--intermittency-on-prob", type=float, default=0.8)
     parser.add_argument("--intermittency-on-variation", type=float, nargs=2, default=[0.7, 1.3])
     parser.add_argument("--intermittency-offscale", type=float, default=0.2)
-    parser.add_argument("--jitter-prob", type=float, default=0.05)
+    parser.add_argument("--jitter-prob", type=float, default=0.1)
     parser.add_argument("--jitter-range", type=int, default=2)
     parser.add_argument("--n-freq", type=int, default=256)
-    parser.add_argument("--n-frames", type=int, default=150)
+    parser.add_argument("--n-frames", type=int, default=256)
     parser.add_argument("--res", type=int, default=1)
     parser.add_argument("--noise-type", type=str, default="white")
     parser.add_argument("--jtc-noise", type=str, default=None, help="Path to npy noise file.")
     parser.add_argument("--flip", action="store_true", help="Apply time/frequency flip.")
     parser.add_argument("--flip-prob", type=float, default=0.5)
     parser.add_argument("--timemasking", action="store_true", help="Apply time masking.")
-    parser.add_argument("--timemasking-length", type=int, default=5)
+    parser.add_argument("--timemasking-length", type=int, default=20)
     parser.add_argument("--timemasking-value", type=float, default=0.001)
     parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument(
+        "--gt-dir",
+        type=str,
+        default=None,
+        help="Output directory for gt files (gt_*.txt, gt_val_*.txt). Defaults to out_dir if unset.",
+    )
     return parser.parse_args()
 
 
@@ -282,6 +299,8 @@ def main():
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    gt_dir = Path(args.gt_dir) if args.gt_dir else out_dir
+    gt_dir.mkdir(parents=True, exist_ok=True)
 
     jtc_noise = None
     if args.jtc_noise:
@@ -290,39 +309,87 @@ def main():
     snr_list = None
     if args.snr_list:
         snr_list = [int(x) for x in args.snr_list.split(",") if x.strip() != ""]
-    if snr_list:
+    if args.mode == "snr_list":
+        if not snr_list:
+            raise ValueError("mode=snr_list requires --snr-list to be provided.")
         total_samples = args.samples_per_snr * len(snr_list)
         snr_plan = []
         for snr in snr_list:
             snr_plan.extend([snr] * args.samples_per_snr)
     else:
+        if snr_list:
+            raise ValueError("mode=batch cannot be used with --snr-list; use --mode snr_list instead.")
         total_samples = args.num_samples
         snr_plan = [args.snr] * args.num_samples
 
     samples = []
+    samples_by_snr = {}
+    per_snr_split = max(1, args.samples_per_snr // 5) if args.mode == "snr_list" else max(1, args.num_samples // 5)
     for idx, snr in tqdm(enumerate(snr_plan), desc="Generating samples", total=total_samples):
         if args.seed is not None:
             sample_seed = args.seed + idx
             random.seed(sample_seed)
             np.random.seed(sample_seed)
             torch.manual_seed(sample_seed)
+        if args.mode == "snr_list":
+            idx_in_snr = idx % args.samples_per_snr
+        else:
+            idx_in_snr = idx
+
+        if idx_in_snr < per_snr_split:
+            spec_cfg = {
+                "num_lines_type": 'S',
+                "intermittency": args.intermittency,
+                "freq_shift": args.freq_shift,
+                "group": args.group,
+                "strong_weak": args.strong_weak,
+                "block_size": list(args.block_size),
+                "intermittency_on_prob": args.intermittency_on_prob,
+                "intermittency_on_variation": list(args.intermittency_on_variation),
+                "intermittency_offscale": args.intermittency_offscale,
+                "jitter_prob": args.jitter_prob,
+                "jitter_range": args.jitter_range,
+                "n_freq": args.n_freq,
+                "n_frames": args.n_frames,
+                "res": args.res,
+                "noise_type": args.noise_type,
+            }
+        else:
+            spec_cfg = {
+                "num_lines_type": 'L',
+                "intermittency": args.intermittency,
+                "freq_shift": args.freq_shift,
+                "group": args.group,
+                "strong_weak": args.strong_weak,
+                "block_size": list(args.block_size),
+                "intermittency_on_prob": args.intermittency_on_prob,
+                "intermittency_on_variation": list(args.intermittency_on_variation),
+                "intermittency_offscale": args.intermittency_offscale,
+                "jitter_prob": args.jitter_prob,
+                "jitter_range": args.jitter_range,
+                "n_freq": args.n_freq,
+                "n_frames": args.n_frames,
+                "res": args.res,
+                "noise_type": args.noise_type,
+            }
+
         noise_spec, spec, label = generate_spec(
             snr=snr,
-            num_lines_type=args.num_lines_type,
-            intermittency=args.intermittency,
-            freq_shift=args.freq_shift,
-            group=args.group,
-            strong_weak=args.strong_weak,
-            block_size=list(args.block_size),
-            intermittency_on_prob=args.intermittency_on_prob,
-            intermittency_on_variation=list(args.intermittency_on_variation),
-            intermittency_offscale=args.intermittency_offscale,
-            jitter_prob=args.jitter_prob,
-            jitter_range=args.jitter_range,
-            n_freq=args.n_freq,
-            n_frames=args.n_frames,
-            res=args.res,
-            noise_type=args.noise_type,
+            num_lines_type=spec_cfg["num_lines_type"],
+            intermittency=spec_cfg["intermittency"],
+            freq_shift=spec_cfg["freq_shift"],
+            group=spec_cfg["group"],
+            strong_weak=spec_cfg["strong_weak"],
+            block_size=spec_cfg["block_size"],
+            intermittency_on_prob=spec_cfg["intermittency_on_prob"],
+            intermittency_on_variation=spec_cfg["intermittency_on_variation"],
+            intermittency_offscale=spec_cfg["intermittency_offscale"],
+            jitter_prob=spec_cfg["jitter_prob"],
+            jitter_range=spec_cfg["jitter_range"],
+            n_freq=spec_cfg["n_freq"],
+            n_frames=spec_cfg["n_frames"],
+            res=spec_cfg["res"],
+            noise_type=spec_cfg["noise_type"],
             jtc_noise=jtc_noise,
         )
         spec_t = torch.from_numpy(spec.astype(np.float32))
@@ -339,25 +406,29 @@ def main():
             spec_t = masker.process(spec_t)
         spec = spec_t.numpy()
         label = label_t.numpy()
-        save_plots = (idx % 1000 == 0)
-        spec_path, label_path = save_triplet(noise_spec, spec, label, out_dir, idx, save_plots)
-        samples.append((spec_path, label_path))
+        save_plots = True
+        save_npy = args.mode == "snr_list"
+        spec_path, label_path = save_triplet(noise_spec, spec, label, out_dir, idx, snr, save_plots, save_npy)
+        if save_npy and spec_path is not None and label_path is not None:
+            samples.append((spec_path, label_path))
+            samples_by_snr.setdefault(snr, []).append((spec_path, label_path))
 
-    if samples:
+    if samples and args.mode == "snr_list":
         rng = random.Random(args.seed)
-        rng.shuffle(samples)
-        split_idx = int(len(samples) * 0.9)
-        train_samples = samples[:split_idx]
-        val_samples = samples[split_idx:]
+        for snr, items in samples_by_snr.items():
+            rng.shuffle(items)
+            split_idx = int(len(items) * 0.9)
+            train_samples = items[:split_idx]
+            val_samples = items[split_idx:]
 
-        train_gt = out_dir / "train_gt.txt"
-        val_gt = out_dir / "val_gt.txt"
-        with open(train_gt, "w") as f_train:
-            for spec_path, label_path in train_samples:
-                f_train.write(f"{spec_path.resolve()} {label_path.resolve()}\n")
-        with open(val_gt, "w") as f_val:
-            for spec_path, label_path in val_samples:
-                f_val.write(f"{spec_path.resolve()} {label_path.resolve()}\n")
+            train_gt = gt_dir / f"gt_{snr}.txt"
+            val_gt = gt_dir / f"gt_val_{snr}.txt"
+            with open(train_gt, "w") as f_train:
+                for spec_path, label_path in train_samples:
+                    f_train.write(f"{spec_path.resolve()} {label_path.resolve()}\n")
+            with open(val_gt, "w") as f_val:
+                for spec_path, label_path in val_samples:
+                    f_val.write(f"{spec_path.resolve()} {label_path.resolve()}\n")
 
     print(f"Saved {len(samples)} samples to {out_dir}")
 
@@ -368,12 +439,17 @@ def save_triplet(
     label: np.ndarray,
     out_dir: Path,
     idx: int,
+    snr: int,
     save_plots: bool,
-) -> Tuple[Path, Path]:
-    spec_path = out_dir / f"spec_{idx}.npy"
-    label_path = out_dir / f"label_{idx}.npy"
-    np.save(spec_path, spec)
-    np.save(label_path, label)
+    save_npy: bool,
+) -> Tuple[Optional[Path], Optional[Path]]:
+    spec_path = None
+    label_path = None
+    if save_npy:
+        spec_path = out_dir / f"spec_snr{snr}_{idx}.npy"
+        label_path = out_dir / f"label_snr{snr}_{idx}.npy"
+        np.save(spec_path, spec)
+        np.save(label_path, label)
 
     if not save_plots:
         return spec_path, label_path
@@ -387,9 +463,21 @@ def save_triplet(
     plt.ylabel('Time (s)')
     plt.xticks([])
     plt.yticks([])
-    plt.savefig(out_dir / f"noise_{idx}.png", bbox_inches="tight")
+    plt.savefig(out_dir / f"noise_snr{snr}_{idx}.png", bbox_inches="tight")
 
     plt.close()
+    plt.figure(figsize=(6, 4), dpi=120)
+    plt.imshow(np.log10(noise_spec + 1e-9), cmap="viridis", aspect="auto", origin="lower")
+    plt.colorbar()
+    plt.title("noise_spec_log")
+    plt.tight_layout()
+    plt.xlabel('Frequency (Hz)')
+    plt.ylabel('Time (s)')
+    plt.xticks([])
+    plt.yticks([])
+    plt.savefig(out_dir / f"noise_snr{snr}_{idx}_log.png", bbox_inches="tight")
+    plt.close()
+
     plt.figure(figsize=(6, 4), dpi=120)
     plt.imshow(spec, cmap="winter", aspect="auto", origin="lower")
     plt.colorbar()
@@ -399,7 +487,19 @@ def save_triplet(
     plt.ylabel('Time (s)')
     plt.xticks([])
     plt.yticks([])
-    plt.savefig(out_dir / f"spec_{idx}.png", bbox_inches="tight")
+    plt.savefig(out_dir / f"spec_snr{snr}_{idx}.png", bbox_inches="tight")
+    plt.close()
+
+    plt.figure(figsize=(6, 4), dpi=120)
+    plt.imshow(np.log10(spec + 1e-9), cmap="viridis", aspect="auto", origin="lower")
+    plt.colorbar()
+    plt.title("spec_log")
+    plt.tight_layout()
+    plt.xlabel('Frequency (Hz)')
+    plt.ylabel('Time (s)')
+    plt.xticks([])
+    plt.yticks([])
+    plt.savefig(out_dir / f"spec_snr{snr}_{idx}_log.png", bbox_inches="tight")
     plt.close()
 
     plt.figure(figsize=(6, 4), dpi=120)
@@ -411,7 +511,7 @@ def save_triplet(
     plt.ylabel('Time (s)')
     plt.xticks([])
     plt.yticks([])
-    plt.savefig(out_dir / f"label_{idx}.png", bbox_inches="tight")
+    plt.savefig(out_dir / f"label_snr{snr}_{idx}.png", bbox_inches="tight")
     plt.close()
     return spec_path, label_path
 

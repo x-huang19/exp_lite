@@ -24,9 +24,14 @@ function run()
     segment_length=$8
     test_type=$9
     check_point_path=${10}
-    plot=${11}
-    visualize_features=${12}
+    plot=${11:-False}
+    visualize_features=${12:-False}
+    infer_mode=${13:-full} # random_subset full
+    sample_count=${14:-10}
+    sample_seed=${15:-123}
+    sample_vis_dir=${16:-"/workplace/exp_lite/png/vis/"}
     echo $model
+    echo $infer_mode
     echo $check_point_path
     exp=$model
     local_norm=False
@@ -108,6 +113,10 @@ function run()
                    plot=$plot
                    visualize_features=$visualize_features
                    th=$th
+                   +infer_mode=$infer_mode
+                   +sample_count=$sample_count
+                   +sample_seed=$sample_seed
+                   +sample_vis_dir=$sample_vis_dir
                    "
     export CUDA_VISIBLE_DEVICES=$cuda_idx
     python specline_inference.py $config_stage1
@@ -120,7 +129,7 @@ dataset_dir4="simulate_data_test_frame256"
 dataset_dir2="simulate_data_test_frame128"
 dataset_dir3="simulate_data_test_frame64"
 version="version_$version_idx"
-th=0.5
+th=0.9
 
 # ### test single for visual feature
 # filename="snr_-26_val"
@@ -137,10 +146,10 @@ index=0
 while [ $index -lt $list_length ]; do
   filename="${filename_list[$index]}"
   echo $filename
-  run $model $pro $filename $version $th $dataset_dir1 $cuda_idx 512 norandom_length $check_point_path False False
-  run $model $pro $filename $version $th $dataset_dir2 $cuda_idx 128 norandom_length $check_point_path False False
-  run $model $pro $filename $version $th $dataset_dir3 $cuda_idx 64 norandom_length $check_point_path False False
-  run $model $pro $filename $version $th $dataset_dir4 $cuda_idx 256 norandom_length $check_point_path False False
+  run $model $pro $filename $version $th $dataset_dir1 $cuda_idx 512 norandom_length $check_point_path
+  run $model $pro $filename $version $th $dataset_dir2 $cuda_idx 128 norandom_length $check_point_path
+  run $model $pro $filename $version $th $dataset_dir3 $cuda_idx 64 norandom_length $check_point_path
+  run $model $pro $filename $version $th $dataset_dir4 $cuda_idx 256 norandom_length $check_point_path
   index=$((index + 1))
 done
 

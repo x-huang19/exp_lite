@@ -128,7 +128,7 @@ function run() {
         exit 1
     fi
 
-    one_epoch=100
+    one_epoch=169
     if [ $lrconfig == 'cycv1' ]; then
         half_cycle=$((one_epoch))
         cycle_num=15
@@ -153,7 +153,7 @@ function run() {
     mod=${data}_${lrconfig}
     config_train_common="
         callback.checkpoint.every_n_train_steps=$((one_cycle))
-        callback.checkpoint.save_top_k=3
+        callback.checkpoint.save_top_k=5
         trainer.detect_anomaly=false trainer.sync_batchnorm=false
         mod=$mod gpus=$gpu_num trainer.precision=16 git_commit=$commit"
     work_dir=$PWD/log/$pro/$exp/$mod
@@ -172,11 +172,7 @@ function run() {
                     save_flag=$save_flag
                     train_type=$train_type" # simulate
 
-    if [ $train_type == 'jtc_fine_tune' ]; then
-        config_stage1="$config_stage1 resume=True checkpoint=/workplace/exp_lite/output_0802/model/0915_FLDNet/last.ckpt"
-    fi                
-
-    export CUDA_VISIBLE_DEVICES=0,1
+    export CUDA_VISIBLE_DEVICES=0
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug

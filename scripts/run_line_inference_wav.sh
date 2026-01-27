@@ -10,6 +10,7 @@ set -euo pipefail
 #   CHECKPOINT=/path/to/ckpt.pt
 #   GPU_ID=0
 #   TH=0.5
+#   TH_LIST=0.3,0.5,0.7
 #   SEGMENT_LENGTH=64
 #   FREQ_NUM=256
 #   FREQ_LOW=0
@@ -30,9 +31,10 @@ fi
 CHECKPOINT="${CHECKPOINT:-}"
 GPU_ID="${GPU_ID:-0}"
 TH="${TH:-0.5}"
+TH_LIST="${TH_LIST:-[0.5,0.6,0.7,0.8,0.9]}"
 SEGMENT_LENGTH="${SEGMENT_LENGTH:-256}"
 FREQ_NUM="${FREQ_NUM:-256}"
-FREQ_LOW="${FREQ_LOW:-0}"
+FREQ_LOW="${FREQ_LOW:-30}"
 PLOT="${PLOT:-True}"
 VIS_FEATURES="${VIS_FEATURES:-False}"
 FEATURE_DIR="${FEATURE_DIR:-}"
@@ -44,6 +46,9 @@ if [[ -n "${CHECKPOINT}" ]]; then
 fi
 if [[ -n "${FEATURE_DIR}" ]]; then
   EXTRA_ARGS+=("feature_vis_dir=${FEATURE_DIR}")
+fi
+if [[ -n "${TH_LIST}" ]]; then
+  EXTRA_ARGS+=("+th_list=${TH_LIST}")
 fi
 if [[ "${MODEL}" == "FLDNet" ]]; then
   EXTRA_ARGS+=(
@@ -82,4 +87,5 @@ python line_inference_wav.py \
   visualize_features="${VIS_FEATURES}" \
   "${EXTRA_ARGS[@]}"
 
-# MODEL=DualFLDNet CHECKPOINT=/workplace/exp_lite/log/1230_DualFLDNet-DualFLDNet-lr4e-31e-6-outdim512-dropout0.5-framelength256-online_ger/DualFLDNet/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model_256_dual_254.ckpt WAV_DIR=/data/gpfs/panguanglin/dataset/qiandao22/singletarget bash scripts/run_line_inference_wav.sh /dev/null ./png/qiandao22/singletarget
+# MODEL=DualFLDNet CHECKPOINT=/workplace/exp_lite/model/20260106/model_256_dual_254_localloss.ckpt WAV_DIR=/workplace/exp_lite/png/data/ bash scripts/run_line_inference_wav.sh /dev/null /workplace/exp_lite/png/dalian/
+# MODEL=FLDNet CHECKPOINT=/workplace/exp_lite/model/20260106/model_FLDNet_256_noaugment.ckpt WAV_DIR=/workplace/exp_lite/png/data/ bash scripts/run_line_inference_wav.sh /dev/null /workplace/exp_lite/png/dalian/

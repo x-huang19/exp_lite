@@ -68,6 +68,64 @@ def save_feature_maps(feature_dict, output_dir: Path, prefix: str, sample_idx: i
         plt.close()
 
 
+LOG_CMAPS = ["viridis", "turbo", "inferno", "magma", "winter"]
+
+
+def plot_input_with_cmap(x_feat_numpy: np.ndarray, out_path: Path, cmap: str) -> None:
+    plt.figure(figsize=(8, 6), dpi=100)
+    plt.pcolormesh(
+        x_feat_numpy,
+        shading="gouraud",
+        cmap=cmap,
+        rasterized=True,
+    )
+    plt.xlim(0, x_feat_numpy.shape[1] - 1)
+    plt.colorbar(label="Intensity [dB]")
+    plt.gca().invert_yaxis()
+    plt.xlabel("Frequency [Hz]")
+    plt.ylabel("Time [frame]")
+    plt.xticks([])
+    plt.yticks([])
+    plt.title("Short-Time Fourier Transform Spectrogram")
+    plt.savefig(out_path, bbox_inches="tight")
+    plt.close()
+
+
+def plot_input(x_feat_numpy: np.ndarray, out_path: Path) -> None:
+    plot_input_with_cmap(x_feat_numpy, out_path, "viridis")
+
+
+def plot_input_log(x_feat_numpy: np.ndarray, out_path: Path) -> None:
+    plot_input_with_cmap(np.log10(x_feat_numpy + 1e-9), out_path, "viridis")
+
+
+def plot_segment_spec(segment_spec_numpy: np.ndarray, out_path: Path) -> None:
+    plot_input(segment_spec_numpy, out_path)
+
+
+def plot_segment_spec_log(segment_spec_numpy: np.ndarray, out_path: Path) -> None:
+    plot_input_log(segment_spec_numpy, out_path)
+
+
+def plot_pred(pred_binary_numpy: np.ndarray, out_path: Path) -> None:
+    plt.figure(figsize=(8, 6), dpi=100)
+    plt.pcolormesh(
+        pred_binary_numpy,
+        shading="gouraud",
+        cmap="binary",
+        rasterized=True,
+    )
+    plt.xlim(0, pred_binary_numpy.shape[1] - 1)
+    plt.colorbar(label="Intensity [dB]")
+    plt.gca().invert_yaxis()
+    plt.xlabel("Frequency [Hz]")
+    plt.ylabel("Time [frame]")
+    plt.xticks([])
+    plt.yticks([])
+    plt.savefig(out_path, bbox_inches="tight")
+    plt.close()
+
+
 def plot_input_pred(x_feat_numpy: np.ndarray, pred_binary_numpy: np.ndarray, output_dir: Path, prefix: str) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     plt.figure(figsize=(12, 6), dpi=100)
@@ -123,7 +181,6 @@ def load_wav_paths(cfg: DictConfig) -> List[Path]:
 def run_inference(
     model,
     segment_spec: torch.Tensor,
-    threshold: float,
     vis_feature: bool,
 ) -> Tuple[torch.Tensor, torch.Tensor, Optional[dict]]:
     feature_maps = None
@@ -153,8 +210,20 @@ def run_inference(
 
     if segment_pred.dim() == 4:
         segment_pred = segment_pred.squeeze(dim=1)
-    pred_binary = (segment_pred > threshold).long()
-    return x_feat, pred_binary, feature_maps
+    return x_feat, segment_pred, feature_maps
+
+
+def parse_thresholds(cfg: DictConfig) -> List[float]:
+    th_list = getattr(cfg, "th_list", None)
+    if th_list is None:
+        return [float(cfg.th)]
+    if isinstance(th_list, list):
+        return [float(x) for x in th_list]
+    text = str(th_list).strip()
+    if text.startswith("[") and text.endswith("]"):
+        text = text[1:-1]
+    parts = [p.strip() for p in text.split(",") if p.strip()]
+    return [float(x) for x in parts]
 
 
 def predict(cfg: DictConfig) -> None:
@@ -170,15 +239,16 @@ def predict(cfg: DictConfig) -> None:
         device = torch.device("cpu")
 
     model = build_model(cfg).to(device).eval()
-    threshold = float(cfg.th)
+    thresholds = parse_thresholds(cfg)
     segment_length = int(cfg.segment_length)
     freq_num = int(getattr(cfg, "freq_num", 256))
     freq_low = int(getattr(cfg, "freq_low", 0))
 
     vis_feature = bool(getattr(cfg, "visualize_features", False))
     feature_dir = getattr(cfg, "feature_vis_dir", None)
-    if vis_feature:
-        feature_dir = Path(feature_dir) if feature_dir else prediction / "feature_maps"
+    base_feature_dir = Path(feature_dir) if feature_dir else None
+    ckpt_path = getattr(cfg, "checkpoint", None)
+    ckpt_stem = Path(ckpt_path).stem if ckpt_path else "no_ckpt"
 
     for wav_path in load_wav_paths(cfg):
         print(wav_path)
@@ -197,24 +267,54 @@ def predict(cfg: DictConfig) -> None:
 
         total_frames = spec.shape[0]
         num_segments = total_frames // segment_length
+        wav_dir = prediction / wav_path.stem / ckpt_stem
+        wav_dir.mkdir(parents=True, exist_ok=True)
+        feature_dir = base_feature_dir if base_feature_dir else (wav_dir / "feature_maps")
         for seg_idx in range(num_segments):
             frame_start = seg_idx * segment_length
             if frame_start + segment_length > total_frames:
                 break
             segment_spec = spec[frame_start:frame_start + segment_length, :].unsqueeze(0)
-            x_feat, pred_binary, feature_maps = run_inference(
-                model, segment_spec, threshold, vis_feature
+            x_feat, segment_pred, feature_maps = run_inference(
+                model, segment_spec, vis_feature
             )
 
             if cfg.plot:
                 x_feat_numpy = x_feat.detach().cpu().numpy()[0]
-                pred_binary_numpy = pred_binary.detach().cpu().numpy()[0]
-                plot_input_pred(
-                    x_feat_numpy,
-                    pred_binary_numpy,
-                    prediction,
-                    f"{wav_path.stem}_{seg_idx}",
+                segment_spec_numpy = segment_spec.detach().cpu().numpy()[0]
+                segment_spec_log = torch.log10(segment_spec + 1e-9)
+                x_feat_log, segment_pred_log, _ = run_inference(
+                    model, segment_spec_log, vis_feature
                 )
+                x_feat_log_numpy = x_feat_log.detach().cpu().numpy()[0]
+                raw_name = "segment_spec.png" if seg_idx == 0 else f"segment_spec_seg{seg_idx}.png"
+                plot_segment_spec(segment_spec_numpy, wav_dir / raw_name)
+                raw_log_base = "segment_spec_log" if seg_idx == 0 else f"segment_spec_seg{seg_idx}_log"
+                for cmap in LOG_CMAPS:
+                    plot_input_with_cmap(
+                        np.log10(segment_spec_numpy + 1e-9),
+                        wav_dir / f"{raw_log_base}_{cmap}.png",
+                        cmap,
+                    )
+                input_name = "input.png" if seg_idx == 0 else f"input_seg{seg_idx}.png"
+                plot_input(x_feat_numpy, wav_dir / input_name)
+                input_log_name = "input_log.png" if seg_idx == 0 else f"input_seg{seg_idx}_log.png"
+                plot_input_log(x_feat_numpy, wav_dir / input_log_name)
+                input_log_infer_name = "input_infer_log.png" if seg_idx == 0 else f"input_seg{seg_idx}_infer_log.png"
+                plot_input(x_feat_log_numpy, wav_dir / input_log_infer_name)
+                for th in thresholds:
+                    pred_binary = (segment_pred > th).long()
+                    pred_binary_numpy = pred_binary.detach().cpu().numpy()[0]
+                    pred_name = f"pred_th{th}.png" if num_segments == 1 else f"pred_th{th}_seg{seg_idx}.png"
+                    plot_pred(pred_binary_numpy, wav_dir / pred_name)
+                    pred_binary_log = (segment_pred_log > th).long()
+                    pred_binary_log_numpy = pred_binary_log.detach().cpu().numpy()[0]
+                    pred_log_name = (
+                        f"pred_th{th}_log.png"
+                        if num_segments == 1
+                        else f"pred_th{th}_seg{seg_idx}_log.png"
+                    )
+                    plot_pred(pred_binary_log_numpy, wav_dir / pred_log_name)
 
             if vis_feature and feature_maps is not None and feature_dir is not None:
                 save_feature_maps(feature_maps, feature_dir, f"{wav_path.stem}_{seg_idx}", 0)

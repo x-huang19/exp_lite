@@ -17,7 +17,7 @@ from torchmetrics import ConfusionMatrix, Recall, Precision, MeanMetric, AUROC, 
 from torchmetrics import Metric
 from src.data.training_batch import SpecLineDataBatch as SLDB
 from src.data.training_batch import SpecLineDataSample as SLDS
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Subset
 # from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
 from sklearn.metrics import roc_auc_score, roc_curve
 
@@ -254,17 +254,115 @@ def predict(cfg: DictConfig):
     feature_dir = getattr(cfg, "feature_vis_dir", None)
     if vis_feature:
         feature_dir = Path(feature_dir) if feature_dir else prediction / "feature_maps"
-    test_dataloader = DataLoader(test_set,
-                batch_size=cfg.batch_size,
-                shuffle=False,
-                num_workers=2,
-                collate_fn=SLDB.default_collate_fn
-                )
+    test_dataloader = DataLoader(
+        test_set,
+        batch_size=cfg.batch_size,
+        shuffle=False,
+        num_workers=2,
+        collate_fn=SLDB.default_collate_fn,
+    )
     
     num_batch = 0
     test_preds = []
     test_targets = []
     bad_case_num = 0
+
+    infer_mode = getattr(cfg, "infer_mode", "full")
+    if infer_mode == "random_subset":
+        sample_count = int(getattr(cfg, "sample_count", 0))
+        sample_seed = int(getattr(cfg, "sample_seed", 0))
+        sample_vis_dir = getattr(cfg, "sample_vis_dir", None)
+        sample_vis_dir = Path(sample_vis_dir) if sample_vis_dir else prediction / "random_subset"
+        testlist_name = Path(cfg.testlist).stem
+        ckpt_name = Path(cfg.checkpoint).stem if cfg.checkpoint else "no_ckpt"
+        sample_vis_dir = sample_vis_dir / testlist_name / ckpt_name
+        sample_vis_dir.mkdir(parents=True, exist_ok=True)
+        if vis_feature and getattr(cfg, "feature_vis_dir", None) is None:
+            feature_dir = sample_vis_dir / "feature_maps"
+
+        total = len(test_set)
+        if sample_count <= 0 or sample_count > total:
+            sample_count = total
+        rng = random.Random(sample_seed)
+        indices = list(range(total))
+        rng.shuffle(indices)
+        subset = Subset(test_set, indices[:sample_count])
+        subset_loader = DataLoader(
+            subset,
+            batch_size=cfg.batch_size,
+            shuffle=False,
+            num_workers=2,
+            collate_fn=SLDB.default_collate_fn,
+        )
+        for batch in tqdm(subset_loader):
+            spec = batch.network_input.to(device)
+            spec = spec.squeeze(dim=1)
+            label = batch.ground_truth.to(device)
+            label = label.squeeze(dim=1)
+            B, T, F = spec.shape
+
+            random.seed(777)
+            if test_type == 'random_length':
+                min_seg_len = segment_length // 2
+                max_seg_len = min(segment_length * 2, T)
+                frame_start = 0
+                while frame_start < T:
+                    rand_seg_len = random.randint(min_seg_len, max_seg_len)
+                    if frame_start + rand_seg_len > T:
+                        rand_seg_len = T - frame_start
+                    segment_spec = spec[:, frame_start:frame_start + rand_seg_len, :]
+                    segment_label = label[:, frame_start:frame_start + rand_seg_len, :]
+                    with torch.no_grad():
+                        feature_maps = None
+                        if vis_feature:
+                            try:
+                                x_feat, segment_pred, segment_label, feature_maps = model.forward_inference(
+                                    segment_spec, segment_label, return_features=True
+                                )
+                            except TypeError:
+                                x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
+                        else:
+                            x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
+                    segment_label = (segment_label > 0.1).to(torch.float32)
+                    segment_pred = segment_pred.squeeze(dim=1)
+                    pred_binary_numpy = (segment_pred > threshold).long().cpu().numpy()
+                    x_feat_numpy = x_feat.cpu().numpy()
+                    segment_label_numpy = segment_label.cpu().numpy()
+                    for b in range(B):
+                        plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, sample_vis_dir, num_batch, b)
+                        if vis_feature and feature_maps is not None and feature_dir is not None:
+                            save_feature_maps(feature_maps, feature_dir, f"{num_batch}_{b}", b)
+                    frame_start += rand_seg_len
+            else:
+                num_segments = T // segment_length
+                for seg_idx in range(num_segments):
+                    frame_start = seg_idx * segment_length
+                    if frame_start + segment_length > T:
+                        break
+                    segment_spec = spec[:, frame_start:frame_start + segment_length, :freq_num]
+                    segment_label = label[:, frame_start:frame_start + segment_length, :freq_num]
+                    with torch.no_grad():
+                        feature_maps = None
+                        if vis_feature:
+                            try:
+                                x_feat, segment_pred, segment_label, feature_maps = model.forward_inference(
+                                    segment_spec, segment_label, return_features=True
+                                )
+                            except TypeError:
+                                x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
+                        else:
+                            x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
+                    segment_label = (segment_label > 0.1).to(torch.float32)
+                    segment_pred = segment_pred.squeeze(dim=1)
+                    pred_binary_numpy = (segment_pred > threshold).long().cpu().numpy()
+                    x_feat_numpy = x_feat.cpu().numpy()
+                    segment_label_numpy = segment_label.cpu().numpy()
+                    for b in range(B):
+                        plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, sample_vis_dir, num_batch, b)
+                        if vis_feature and feature_maps is not None and feature_dir is not None:
+                            save_feature_maps(feature_maps, feature_dir, f"{num_batch}_{b}", b)
+            num_batch += 1
+        return
 
     for batch in tqdm(test_dataloader):
 

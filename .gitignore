@@ -13,6 +13,7 @@ spec_line_logtis/
 /model_test.py
 model/*
 /*.txt
+*.wav
 # # folder
 # /analysis
 # /data

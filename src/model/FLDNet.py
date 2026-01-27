@@ -188,7 +188,10 @@ class FLDNetModel(LightningModule):
             
         # 如果是固定长度训练，则随机裁剪时间 限定频率范围
         if not self.is_random_length_train:
-            frame_start = torch.randint(0, T - self.frame_num_max - 1, (1,), device=x.device).item()
+            if T == self.frame_num_max:
+                frame_start = 0
+            else:
+                frame_start = torch.randint(0, T - self.frame_num_max, (1,), device=x.device).item()
             x = x[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
             x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
             label = label[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
