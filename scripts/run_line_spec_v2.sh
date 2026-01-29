@@ -11,7 +11,7 @@ data=$3
 model=$4
 lrconfig=$5
 cuda_idx=$6
-frame_num=256
+frame_num=64
 
 function run() {
     option=$1
@@ -39,7 +39,7 @@ function run() {
             trainer.limit_val_batches=1"
     else
         # pro="0106_$model-DualFLDNet-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
-        pro="0107_$model-DualFLDNet-lr4e-framelength$frame_num-$train_type-localloss$local_loss"
+        pro="20260128_$model-DualFLDNet-lr4e-framelength$frame_num-$train_type-localloss$local_loss"
         config_debug=""
     fi
     exp=$model
@@ -103,7 +103,7 @@ function run() {
                       model.is_add_vit=False"
 
     elif [ $model == 'DualFLDNet' ]; then
-        config_model="model=FLDNet model.model_type=DualBranchFLDNet model.upsampletype=carafe model.swin_img_size=[$frame_num,256]
+        config_model="model=FLDNet model.model_type=DualBranchFLDNet_v2 model.upsampletype=carafe model.swin_img_size=[$frame_num,256]
                       model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"

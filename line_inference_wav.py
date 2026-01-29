@@ -70,25 +70,35 @@ def save_feature_maps(feature_dict, output_dir: Path, prefix: str, sample_idx: i
 
 LOG_CMAPS = ["viridis", "turbo", "inferno", "magma", "winter"]
 
-
-def plot_input_with_cmap(x_feat_numpy: np.ndarray, out_path: Path, cmap: str) -> None:
-    plt.figure(figsize=(8, 6), dpi=100)
-    plt.pcolormesh(
-        x_feat_numpy,
+def _plot_heatmap(
+    ax: plt.Axes,
+    data: np.ndarray,
+    cmap: str,
+    title: Optional[str] = None,
+    colorbar_label: str = "Intensity [dB]",
+) -> None:
+    mesh = ax.pcolormesh(
+        data,
         shading="gouraud",
         cmap=cmap,
         rasterized=True,
     )
-    plt.xlim(0, x_feat_numpy.shape[1] - 1)
-    plt.colorbar(label="Intensity [dB]")
-    plt.gca().invert_yaxis()
-    plt.xlabel("Frequency [Hz]")
-    plt.ylabel("Time [frame]")
-    plt.xticks([])
-    plt.yticks([])
-    plt.title("Short-Time Fourier Transform Spectrogram")
-    plt.savefig(out_path, bbox_inches="tight")
-    plt.close()
+    ax.set_xlim(0, data.shape[1] - 1)
+    ax.invert_yaxis()
+    ax.set_xlabel("Frequency [Hz]")
+    ax.set_ylabel("Time [frame]")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    if title:
+        ax.set_title(title)
+    plt.colorbar(mesh, ax=ax, label=colorbar_label)
+
+
+def plot_input_with_cmap(x_feat_numpy: np.ndarray, out_path: Path, cmap: str) -> None:
+    fig, ax = plt.subplots(figsize=(8, 6), dpi=100)
+    _plot_heatmap(ax, x_feat_numpy, cmap, title="Short-Time Fourier Transform Spectrogram")
+    fig.savefig(out_path, bbox_inches="tight")
+    plt.close(fig)
 
 
 def plot_input(x_feat_numpy: np.ndarray, out_path: Path) -> None:
@@ -108,56 +118,42 @@ def plot_segment_spec_log(segment_spec_numpy: np.ndarray, out_path: Path) -> Non
 
 
 def plot_pred(pred_binary_numpy: np.ndarray, out_path: Path) -> None:
-    plt.figure(figsize=(8, 6), dpi=100)
-    plt.pcolormesh(
-        pred_binary_numpy,
-        shading="gouraud",
-        cmap="binary",
-        rasterized=True,
-    )
-    plt.xlim(0, pred_binary_numpy.shape[1] - 1)
-    plt.colorbar(label="Intensity [dB]")
-    plt.gca().invert_yaxis()
-    plt.xlabel("Frequency [Hz]")
-    plt.ylabel("Time [frame]")
-    plt.xticks([])
-    plt.yticks([])
-    plt.savefig(out_path, bbox_inches="tight")
-    plt.close()
+    fig, ax = plt.subplots(figsize=(8, 6), dpi=100)
+    _plot_heatmap(ax, pred_binary_numpy, "binary")
+    fig.savefig(out_path, bbox_inches="tight")
+    plt.close(fig)
 
 
 def plot_input_pred(x_feat_numpy: np.ndarray, pred_binary_numpy: np.ndarray, output_dir: Path, prefix: str) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    plt.figure(figsize=(12, 6), dpi=100)
-    plt.subplot(1, 2, 1)
-    plt.pcolormesh(
+    fig, axes = plt.subplots(1, 2, figsize=(12, 6), dpi=100)
+    _plot_heatmap(
+        axes[0],
         x_feat_numpy,
-        shading="gouraud",
-        cmap="winter",
-        rasterized=True,
+        "winter",
+        title="Short-Time Fourier Transform Spectrogram",
     )
-    plt.xlim(0, x_feat_numpy.shape[1] - 1)
-    plt.colorbar(label="Intensity [dB]")
-    plt.gca().invert_yaxis()
-    plt.xlabel("Frequency [Hz]")
-    plt.ylabel("Time [frame]")
-    plt.title("Short-Time Fourier Transform Spectrogram")
-
-    plt.subplot(1, 2, 2)
-    plt.pcolormesh(
+    _plot_heatmap(
+        axes[1],
         pred_binary_numpy,
-        shading="gouraud",
-        cmap="binary",
-        rasterized=True,
+        "binary",
     )
-    plt.xlim(0, pred_binary_numpy.shape[1] - 1)
-    plt.colorbar(label="Intensity [dB]")
-    plt.gca().invert_yaxis()
-    plt.xlabel("Frequency [Hz]")
-    plt.ylabel("Time [frame]")
+    fig.savefig(output_dir / f"{prefix}_combined.png", bbox_inches="tight")
+    plt.close(fig)
 
-    plt.savefig(output_dir / f"{prefix}_combined.png", bbox_inches="tight")
-    plt.close()
+
+def plot_input_pred_triplet(
+    x_feat_numpy: np.ndarray,
+    pred_binary_numpy: np.ndarray,
+    out_path: Path,
+    log_epsilon: float = 1e-9,
+) -> None:
+    fig, axes = plt.subplots(1, 3, figsize=(18, 6), dpi=100)
+    _plot_heatmap(axes[0], x_feat_numpy, "viridis", title="Input")
+    _plot_heatmap(axes[1], np.log10(x_feat_numpy + log_epsilon), "viridis", title="Input (log)")
+    _plot_heatmap(axes[2], pred_binary_numpy, "binary", title="Prediction")
+    fig.savefig(out_path, bbox_inches="tight")
+    plt.close(fig)
 
 
 def load_wav_paths(cfg: DictConfig) -> List[Path]:
@@ -280,41 +276,64 @@ def predict(cfg: DictConfig) -> None:
             )
 
             if cfg.plot:
+                plot_mode = str(getattr(cfg, "plot_mode", "separate")).lower()
+                if plot_mode not in {"separate", "triplet", "both"}:
+                    raise ValueError(
+                        f"plot_mode must be one of 'separate', 'triplet', or 'both', got '{plot_mode}'."
+                    )
+                plot_separate = plot_mode in {"separate", "both"}
+                plot_triplet = plot_mode in {"triplet", "both"}
+
                 x_feat_numpy = x_feat.detach().cpu().numpy()[0]
                 segment_spec_numpy = segment_spec.detach().cpu().numpy()[0]
-                segment_spec_log = torch.log10(segment_spec + 1e-9)
-                x_feat_log, segment_pred_log, _ = run_inference(
-                    model, segment_spec_log, vis_feature
-                )
-                x_feat_log_numpy = x_feat_log.detach().cpu().numpy()[0]
-                raw_name = "segment_spec.png" if seg_idx == 0 else f"segment_spec_seg{seg_idx}.png"
-                plot_segment_spec(segment_spec_numpy, wav_dir / raw_name)
-                raw_log_base = "segment_spec_log" if seg_idx == 0 else f"segment_spec_seg{seg_idx}_log"
-                for cmap in LOG_CMAPS:
-                    plot_input_with_cmap(
-                        np.log10(segment_spec_numpy + 1e-9),
-                        wav_dir / f"{raw_log_base}_{cmap}.png",
-                        cmap,
+                if plot_separate:
+                    segment_spec_log = torch.log10(segment_spec + 1e-9)
+                    x_feat_log, segment_pred_log, _ = run_inference(
+                        model, segment_spec_log, vis_feature
                     )
-                input_name = "input.png" if seg_idx == 0 else f"input_seg{seg_idx}.png"
-                plot_input(x_feat_numpy, wav_dir / input_name)
-                input_log_name = "input_log.png" if seg_idx == 0 else f"input_seg{seg_idx}_log.png"
-                plot_input_log(x_feat_numpy, wav_dir / input_log_name)
-                input_log_infer_name = "input_infer_log.png" if seg_idx == 0 else f"input_seg{seg_idx}_infer_log.png"
-                plot_input(x_feat_log_numpy, wav_dir / input_log_infer_name)
+                    x_feat_log_numpy = x_feat_log.detach().cpu().numpy()[0]
+                    raw_name = "segment_spec.png" if seg_idx == 0 else f"segment_spec_seg{seg_idx}.png"
+                    plot_segment_spec(segment_spec_numpy, wav_dir / raw_name)
+                    raw_log_base = "segment_spec_log" if seg_idx == 0 else f"segment_spec_seg{seg_idx}_log"
+                    for cmap in LOG_CMAPS:
+                        plot_input_with_cmap(
+                            np.log10(segment_spec_numpy + 1e-9),
+                            wav_dir / f"{raw_log_base}_{cmap}.png",
+                            cmap,
+                        )
+                    input_name = "input.png" if seg_idx == 0 else f"input_seg{seg_idx}.png"
+                    plot_input(x_feat_numpy, wav_dir / input_name)
+                    input_log_name = "input_log.png" if seg_idx == 0 else f"input_seg{seg_idx}_log.png"
+                    plot_input_log(x_feat_numpy, wav_dir / input_log_name)
+                    input_log_infer_name = (
+                        "input_infer_log.png" if seg_idx == 0 else f"input_seg{seg_idx}_infer_log.png"
+                    )
+                    plot_input(x_feat_log_numpy, wav_dir / input_log_infer_name)
                 for th in thresholds:
                     pred_binary = (segment_pred > th).long()
                     pred_binary_numpy = pred_binary.detach().cpu().numpy()[0]
-                    pred_name = f"pred_th{th}.png" if num_segments == 1 else f"pred_th{th}_seg{seg_idx}.png"
-                    plot_pred(pred_binary_numpy, wav_dir / pred_name)
-                    pred_binary_log = (segment_pred_log > th).long()
-                    pred_binary_log_numpy = pred_binary_log.detach().cpu().numpy()[0]
-                    pred_log_name = (
-                        f"pred_th{th}_log.png"
-                        if num_segments == 1
-                        else f"pred_th{th}_seg{seg_idx}_log.png"
-                    )
-                    plot_pred(pred_binary_log_numpy, wav_dir / pred_log_name)
+                    if plot_separate:
+                        pred_name = (
+                            f"pred_th{th}.png"
+                            if num_segments == 1
+                            else f"pred_th{th}_seg{seg_idx}.png"
+                        )
+                        plot_pred(pred_binary_numpy, wav_dir / pred_name)
+                        pred_binary_log = (segment_pred_log > th).long()
+                        pred_binary_log_numpy = pred_binary_log.detach().cpu().numpy()[0]
+                        pred_log_name = (
+                            f"pred_th{th}_log.png"
+                            if num_segments == 1
+                            else f"pred_th{th}_seg{seg_idx}_log.png"
+                        )
+                        plot_pred(pred_binary_log_numpy, wav_dir / pred_log_name)
+                    if plot_triplet:
+                        triplet_name = (
+                            f"input_pred_log_th{th}.png"
+                            if num_segments == 1
+                            else f"input_pred_log_th{th}_seg{seg_idx}.png"
+                        )
+                        plot_input_pred_triplet(x_feat_numpy, pred_binary_numpy, wav_dir / triplet_name)
 
             if vis_feature and feature_maps is not None and feature_dir is not None:
                 save_feature_maps(feature_maps, feature_dir, f"{wav_path.stem}_{seg_idx}", 0)

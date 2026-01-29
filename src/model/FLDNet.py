@@ -10,6 +10,7 @@ from src.utils import print
 from pytorch_lightning import LightningModule
 from src.module.FLDNet import FLDNetModule, FLDNetModuleConfig, CompositeLoss
 from src.module.DualBranchFLDNet import DualBranchFLDNet, DualBranchFLDNetModuleConfig
+from src.module.DualBranchFLDNet_v2 import DualBranchFLDNet as DualBranchFLDNet_v2
 # from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
 
 # from src.module.feature import MelSpecModuleConfig, SpecModuleConfig
@@ -130,7 +131,7 @@ class FLDNetModelConfig(
     FocalLossConfig,
     MaskedBalancedBCELossConfig
 ):
-    # model_type: "FLDNet" | "DualBranchFLDNet"
+    # model_type: "FLDNet" | "DualBranchFLDNet" | "DualBranchFLDNet_v2"
     model_type: str = "FLDNet"
     is_random_length_train: bool = False
     frame_num_max: int = 64
@@ -156,6 +157,12 @@ class FLDNetModel(LightningModule):
             if cfg.out_channels != 1:
                 raise ValueError(f"DualBranchFLDNet expects out_channels=1, got {cfg.out_channels}")
             self.encoder = DualBranchFLDNet(cfg)
+        elif cfg.model_type == 'DualBranchFLDNet_v2':
+            if cfg.cnn_input_channel != 1:
+                raise ValueError(f"DualBranchFLDNet_v2 expects cnn_input_channel=1, got {cfg.cnn_input_channel}")
+            if cfg.out_channels != 1:
+                raise ValueError(f"DualBranchFLDNet_v2 expects out_channels=1, got {cfg.out_channels}")
+            self.encoder = DualBranchFLDNet_v2(cfg)
         else:
             raise ValueError(f"invalid model_type: {cfg.model_type}")
         

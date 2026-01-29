@@ -1,6 +1,6 @@
 _target_: src.model.FLDNet.FLDNetModelConfig
 
-# model_type: FLDNet | DualBranchFLDNet
+# model_type: FLDNet | DualBranchFLDNet | DualBranchFLDNet_v2
 model_type: FLDNet
 
 FLDNet_input_channel: int = 1
@@ -14,7 +14,7 @@ FLDNet_block_drop_path: 0.
 FLDNet_block_kwargs: None
 FLDNet_manual_stride: None
 
-# DualBranchFLDNet (only used when model_type=DualBranchFLDNet)
+# DualBranchFLDNet (only used when model_type=DualBranchFLDNet or DualBranchFLDNet_v2)
 cnn_input_channel: 1
 cnn_encoder_channel_num: [16, 32, 64, 128]
 cnn_encoder_layer_num: [1, 4, 6, 8]

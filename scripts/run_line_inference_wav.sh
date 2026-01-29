@@ -15,6 +15,7 @@ set -euo pipefail
 #   FREQ_NUM=256
 #   FREQ_LOW=0
 #   PLOT=True
+#   PLOT_MODE=separate|triplet|both
 #   VIS_FEATURES=False
 #   FEATURE_DIR=/path/to/feature_dir
 
@@ -36,6 +37,7 @@ SEGMENT_LENGTH="${SEGMENT_LENGTH:-256}"
 FREQ_NUM="${FREQ_NUM:-256}"
 FREQ_LOW="${FREQ_LOW:-30}"
 PLOT="${PLOT:-True}"
+PLOT_MODE="${PLOT_MODE:-}"
 VIS_FEATURES="${VIS_FEATURES:-False}"
 FEATURE_DIR="${FEATURE_DIR:-}"
 MODEL="${MODEL:-FLDNet}"
@@ -49,6 +51,9 @@ if [[ -n "${FEATURE_DIR}" ]]; then
 fi
 if [[ -n "${TH_LIST}" ]]; then
   EXTRA_ARGS+=("+th_list=${TH_LIST}")
+fi
+if [[ -n "${PLOT_MODE}" ]]; then
+  EXTRA_ARGS+=("plot_mode=${PLOT_MODE}")
 fi
 if [[ "${MODEL}" == "FLDNet" ]]; then
   EXTRA_ARGS+=(

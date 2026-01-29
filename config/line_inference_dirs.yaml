@@ -1,0 +1,27 @@
+defaults:
+  - _self_
+  - model: LineSpecDetec
+
+# directories of positive / negative wav files
+pos_dirs: []
+neg_dirs: []
+
+# output paths
+pred_dir: ${oc.env:PWD}/data/pred_npy
+train_list: ${oc.env:PWD}/data/train.list
+test_list: ${oc.env:PWD}/data/test.list
+
+# split
+train_ratio: 0.9
+seed: 42
+
+# inference
+checkpoint: null
+gpu_id: 0
+segment_length: 64
+freq_num: 256
+freq_low: 0
+wav_exts: [".wav", ".WAV"]
+
+# behavior
+skip_existing: true
