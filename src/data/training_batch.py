@@ -56,6 +56,60 @@ class SpecLineDataBatch:
             ground_truth=ground_truth
         )
     
+@dataclasses.dataclass
+class SpecLinePairDataSample:
+    key: str
+    pos_input: Tensor
+    pos_label: Tensor
+    neg_input: Tensor
+    neg_label: Tensor
+
+@dataclasses.dataclass
+class SpecLinePairDataBatch:
+    batch_size: int
+    keys: List[str]
+    pos_input: Tensor
+    pos_label: Tensor
+    neg_input: Tensor
+    neg_label: Tensor
+    valid: bool = True
+
+    def __len__(self):
+        return self.batch_size
+
+    def to(self, device: torch.device) -> "SpecLinePairDataBatch":
+        if self.valid:
+            return SpecLinePairDataBatch(
+                self.batch_size,
+                self.keys,
+                self.pos_input.to(device),
+                self.pos_label.to(device),
+                self.neg_input.to(device),
+                self.neg_label.to(device),
+            )
+        else:
+            return self
+
+    @staticmethod
+    def default_collate_fn(
+        lst: List[SpecLinePairDataSample],
+    ) -> "SpecLinePairDataBatch":
+        batch_size = len(lst)
+        keys = default_collate([sample.key for sample in lst])
+        pos_input = default_collate([sample.pos_input for sample in lst])
+        pos_label = default_collate([sample.pos_label for sample in lst])
+        neg_input = default_collate([sample.neg_input for sample in lst])
+        neg_label = default_collate([sample.neg_label for sample in lst])
+
+        return SpecLinePairDataBatch(
+            batch_size=batch_size,
+            keys=keys,
+            pos_input=pos_input,
+            pos_label=pos_label,
+            neg_input=neg_input,
+            neg_label=neg_label,
+        )
+
 
 @dataclasses.dataclass
 class SpeakerClassificationDataSample:

@@ -14,6 +14,7 @@ test_list: ${oc.env:PWD}/data/test.list
 # split
 train_ratio: 0.9
 seed: 42
+train_only: false
 
 # inference
 checkpoint: null

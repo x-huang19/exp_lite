@@ -57,6 +57,8 @@ freq_num: 256
 use_ls_loss: False
 ls_loss_weight: 0.3
 is_random_length_train: False
+use_pair_consistency: False
+pair_consistency_weight: 0.1
 
 use_focal_loss: False
 alpha: 0.5

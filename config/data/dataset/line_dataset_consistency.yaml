@@ -1,0 +1,63 @@
+_target_: src.data.module.simulate_line_dataset_consistency.WavDataModuleConsistencyConfig
+
+name: []
+name_val: []
+ground_truths: []
+ground_truths_val: []
+has_valid: false
+sample_rate: 16000
+Online: false
+Generate: false
+RandomLenth: false
+
+# shared base spec
+len_each_epoch: 2700
+snr: -10
+snr_range: [-28, -20]
+random_snr: false
+num_lines_type: S
+group: true
+strong_weak: false
+n_freq: 256
+n_frames: 64
+res: 1
+frame_num: 64
+
+# shared defaults (used if pos/neg overrides are None)
+freq_shift: true
+time_masking: true
+block_size: [6, 12]
+intermittency_on_prob: 0.7
+intermittency_on_variation: [0.7, 1.3]
+intermittency_offscale: 0.2
+jitter_prob: 0.01
+jitter_range: 2
+noise_type: white
+jtc_noise_matpath: /workplace/data/wav/noise/noise.mat
+mix_noise: false
+
+# pos overrides (continuous lines)
+pos_snr: -10
+pos_noise_type: white
+pos_mix_noise: false
+pos_freq_shift: true
+pos_time_masking: true
+pos_block_size: [6, 12]
+pos_intermittency_on_prob: 0.7
+pos_intermittency_on_variation: [0.7, 1.3]
+pos_intermittency_offscale: 0.2
+pos_jitter_prob: 0.01
+pos_jitter_range: 2
+
+# neg overrides (interrupted lines + stronger interference)
+neg_snr: -16
+neg_noise_type: white
+neg_mix_noise: false
+neg_freq_shift: true
+neg_time_masking: true
+neg_block_size: [8, 16]
+neg_intermittency_on_prob: 0.7
+neg_intermittency_on_variation: [0.7, 1.3]
+neg_intermittency_offscale: 0.1
+neg_jitter_prob: 0.05
+neg_jitter_range: 2

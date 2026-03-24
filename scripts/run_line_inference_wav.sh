@@ -14,6 +14,8 @@ set -euo pipefail
 #   SEGMENT_LENGTH=64
 #   FREQ_NUM=256
 #   FREQ_LOW=0
+#   FREQ_HIGH=512
+#   BAND_NUM=2
 #   PLOT=True
 #   PLOT_MODE=separate|triplet|both
 #   VIS_FEATURES=False
@@ -32,10 +34,12 @@ fi
 CHECKPOINT="${CHECKPOINT:-}"
 GPU_ID="${GPU_ID:-0}"
 TH="${TH:-0.5}"
-TH_LIST="${TH_LIST:-[0.5,0.6,0.7,0.8,0.9]}"
-SEGMENT_LENGTH="${SEGMENT_LENGTH:-256}"
+TH_LIST="${TH_LIST:-[0.5]}"
+SEGMENT_LENGTH="${SEGMENT_LENGTH:-64}"
 FREQ_NUM="${FREQ_NUM:-256}"
-FREQ_LOW="${FREQ_LOW:-30}"
+FREQ_LOW="${FREQ_LOW:-300}"
+FREQ_HIGH="${FREQ_HIGH:-812}"
+BAND_NUM="${BAND_NUM:-2}"
 PLOT="${PLOT:-True}"
 PLOT_MODE="${PLOT_MODE:-}"
 VIS_FEATURES="${VIS_FEATURES:-False}"
@@ -52,6 +56,9 @@ fi
 if [[ -n "${TH_LIST}" ]]; then
   EXTRA_ARGS+=("+th_list=${TH_LIST}")
 fi
+if [[ -n "${FREQ_HIGH}" ]]; then
+  EXTRA_ARGS+=("freq_high=${FREQ_HIGH}")
+fi
 if [[ -n "${PLOT_MODE}" ]]; then
   EXTRA_ARGS+=("plot_mode=${PLOT_MODE}")
 fi
@@ -60,7 +67,7 @@ if [[ "${MODEL}" == "FLDNet" ]]; then
     "model=FLDNet"
     "model.model_type=FLDNet"
     "model.ls_loss_weight=0.1"
-    "model.freq_num=256"
+    "model.freq_num=${FREQ_NUM}"
     "model.is_add_vit=False"
   )
 elif [[ "${MODEL}" == "DualFLDNet" ]]; then
@@ -68,10 +75,10 @@ elif [[ "${MODEL}" == "DualFLDNet" ]]; then
     "model=FLDNet"
     "model.model_type=DualBranchFLDNet"
     "model.upsampletype=carafe"
-    "model.swin_img_size=[${SEGMENT_LENGTH},256]"
+    "model.swin_img_size=[${SEGMENT_LENGTH},${FREQ_NUM}]"
     "model.ls_loss_weight=0.1"
     "model.frame_num_max=${SEGMENT_LENGTH}"
-    "model.freq_num=256"
+    "model.freq_num=${FREQ_NUM}"
     "model.is_add_vit=False"
   )
 else
@@ -87,7 +94,8 @@ python line_inference_wav.py \
   th="${TH}" \
   segment_length="${SEGMENT_LENGTH}" \
   freq_num="${FREQ_NUM}" \
-  +freq_low="${FREQ_LOW}" \
+  freq_low="${FREQ_LOW}" \
+  band_num="${BAND_NUM}" \
   plot="${PLOT}" \
   visualize_features="${VIS_FEATURES}" \
   "${EXTRA_ARGS[@]}"

@@ -28,6 +28,9 @@ th: 0.5
 batch_size: 32
 segment_length: 64
 freq_num: 256
+freq_low: 0
+freq_high: null
+band_num: 1
 test_type: random_length
 
 hydra:

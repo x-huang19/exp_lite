@@ -27,7 +27,7 @@ function run() {
     save_flag=False
     random_length=False
     augment=True
-    frame_num=256
+    frame_num=64
     dropout=0.5
     batch_size=64
     echo $option
@@ -38,7 +38,7 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0103_$model-FLDNet-lr1e-3-1e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type-localloss-$local_loss"
+        pro="0303_$model-FLDNet-lr1e-3-1e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type-localloss-$local_loss"
         config_debug=""
     fi
     exp=$model
@@ -104,7 +104,7 @@ function run() {
 
     elif [ $model == 'FLDNet' ]; then
         config_model="model=FLDNet model.model_type=FLDNet model.upsampletype=carafe
-                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.3
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"
 

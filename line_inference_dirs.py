@@ -195,13 +195,17 @@ def main(cfg: DictConfig) -> None:
     if pred_dir is None:
         raise ValueError("pred_dir must be provided.")
 
+    train_only = bool(getattr(cfg, "train_only", False))
+
     train_list_path = Path(cfg.train_list).expanduser().resolve() if cfg.train_list else None
     test_list_path = Path(cfg.test_list).expanduser().resolve() if cfg.test_list else None
-    if train_list_path is None or test_list_path is None:
-        raise ValueError("train_list and test_list must be provided.")
+    if train_list_path is None:
+        raise ValueError("train_list must be provided.")
+    if not train_only and test_list_path is None:
+        raise ValueError("test_list must be provided when train_only is False.")
 
     train_ratio = float(getattr(cfg, "train_ratio", 0.9))
-    if not 0.0 < train_ratio < 1.0:
+    if not train_only and not 0.0 < train_ratio < 1.0:
         raise ValueError(f"train_ratio must be in (0, 1), got {train_ratio}")
 
     seed = int(getattr(cfg, "seed", 42))
@@ -258,24 +262,34 @@ def main(cfg: DictConfig) -> None:
         if segment_paths:
             neg_entries.append((segment_paths, 0))
 
-    pos_train, pos_test = _split_list(pos_entries, train_ratio, seed)
-    neg_train, neg_test = _split_list(neg_entries, train_ratio, seed + 1)
+    if train_only:
+        train_items = _flatten_segments(pos_entries) + _flatten_segments(neg_entries)
+        rng = random.Random(seed)
+        rng.shuffle(train_items)
+        _write_list(train_list_path, train_items)
+        if test_list_path is not None:
+            _write_list(test_list_path, [])
+        train_audio = len(pos_entries) + len(neg_entries)
+        print(f"train: {len(train_items)} segments from {train_audio} audios (train_only)")
+    else:
+        pos_train, pos_test = _split_list(pos_entries, train_ratio, seed)
+        neg_train, neg_test = _split_list(neg_entries, train_ratio, seed + 1)
 
-    train_items = _flatten_segments(pos_train) + _flatten_segments(neg_train)
-    test_items = _flatten_segments(pos_test) + _flatten_segments(neg_test)
-    rng = random.Random(seed)
-    rng.shuffle(train_items)
-    rng.shuffle(test_items)
+        train_items = _flatten_segments(pos_train) + _flatten_segments(neg_train)
+        test_items = _flatten_segments(pos_test) + _flatten_segments(neg_test)
+        rng = random.Random(seed)
+        rng.shuffle(train_items)
+        rng.shuffle(test_items)
 
-    _write_list(train_list_path, train_items)
-    _write_list(test_list_path, test_items)
+        _write_list(train_list_path, train_items)
+        _write_list(test_list_path, test_items)
 
-    train_audio = len(pos_train) + len(neg_train)
-    test_audio = len(pos_test) + len(neg_test)
-    print(
-        f"train: {len(train_items)} segments from {train_audio} audios, "
-        f"test: {len(test_items)} segments from {test_audio} audios"
-    )
+        train_audio = len(pos_train) + len(neg_train)
+        test_audio = len(pos_test) + len(neg_test)
+        print(
+            f"train: {len(train_items)} segments from {train_audio} audios, "
+            f"test: {len(test_items)} segments from {test_audio} audios"
+        )
 
 
 if __name__ == "__main__":

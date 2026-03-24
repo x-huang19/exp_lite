@@ -140,6 +140,8 @@ class FLDNetModelConfig(
     use_focal_loss: bool = False
     use_mask_balance_loss: bool = False
     ls_loss_weight: float = 0
+    use_pair_consistency: bool = False
+    pair_consistency_weight: float = 0.1
     
 class FLDNetModel(LightningModule):
     def __init__(
@@ -181,6 +183,8 @@ class FLDNetModel(LightningModule):
         self.frame_num_max = cfg.frame_num_max
         self.freq_num = cfg.freq_num
         self.is_random_length_train = cfg.is_random_length_train
+        self.use_pair_consistency = cfg.use_pair_consistency
+        self.pair_consistency_weight = cfg.pair_consistency_weight
 
     def preprocess_feat(self, x: Tensor, label: Tensor):
         """
@@ -210,6 +214,50 @@ class FLDNetModel(LightningModule):
         
         return x_feat, x_norm_global, label
 
+    def preprocess_feat_with_frame_start(self, x: Tensor, label: Tensor, frame_start: int = None):
+        """
+        x: B T F
+        add OTA filter, with optional fixed frame_start for paired samples
+        """
+        B, T, F = x.shape
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2))
+        x = x.transpose(1, 2)
+        x_norm_global = x_norm_global.transpose(1, 2)
+        x_feat = x_norm_global.clone()
+
+        if not self.is_random_length_train:
+            if frame_start is None:
+                if T == self.frame_num_max:
+                    frame_start = 0
+                else:
+                    frame_start = torch.randint(0, T - self.frame_num_max, (1,), device=x.device).item()
+            x = x[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+            x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+            label = label[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+        else:
+            x = x[:, :, :self.freq_num]
+            x_norm_global = x_norm_global[:, :, :self.freq_num]
+            label = label[:, :, :self.freq_num]
+            frame_start = None
+
+        return x_feat, x_norm_global, label, frame_start
+
+    def _forward_logits_and_loss(self, x: Tensor, label: Tensor, frame_start: int = None):
+        x = x.squeeze_(1)
+        label = label.squeeze_(1)
+        _, x, label, frame_start = self.preprocess_feat_with_frame_start(x, label, frame_start)
+        x = self.encoder(x.unsqueeze_(1))
+        pred = torch.squeeze(x, dim=1)
+
+        loss = self.loss(pred, label)
+        if self.use_ls_loss:
+            ls_loss = self.ls_loss(pred, label)
+            loss = loss + ls_loss * self.ls_loss_weight
+        else:
+            ls_loss = torch.tensor(0.0, device=pred.device)
+
+        return pred, loss, ls_loss, frame_start
+
     def preprocess_inference(self, x: Tensor, label: Tensor):
         """
         x: B T F
@@ -236,7 +284,7 @@ class FLDNetModel(LightningModule):
 
         return x_feat, x_norm_global
 
-    def forward(self, x: Tensor, label: Tensor):
+    def forward_train(self, x: Tensor, label: Tensor):
         """
             x : spec B 1 T F
             label: label_matrix B, T, F
@@ -258,6 +306,10 @@ class FLDNetModel(LightningModule):
             ls_loss = torch.tensor(0.0, device=pred.device)
 
         return ls_loss, loss
+
+    def forward(self, x: Tensor):
+        pred = self.encoder(x)
+        return self.sigmoid(pred)
     
     def forward_val(self, x: Tensor, label:Tensor):
 
@@ -303,6 +355,32 @@ class FLDNetModel(LightningModule):
         pred = torch.squeeze(x, dim=1)
 
         return x_feat, self.sigmoid(pred)
+
+    def forward_pair(self, pos_x: Tensor, pos_label: Tensor, neg_x: Tensor, neg_label: Tensor):
+        pos_pred, pos_loss, _, frame_start = self._forward_logits_and_loss(pos_x, pos_label, None)
+        neg_pred, neg_loss, _, _ = self._forward_logits_and_loss(neg_x, neg_label, frame_start)
+
+        consistency = F.mse_loss(pos_pred, neg_pred)
+        total_loss = pos_loss + neg_loss + consistency * self.pair_consistency_weight
+
+        return consistency, total_loss
+
+    def forward_inference_pair(self, pos_x: Tensor, pos_label: Tensor, neg_x: Tensor, neg_label: Tensor):
+        pos_x = pos_x.squeeze_(1)
+        pos_label = pos_label.squeeze_(1)
+        neg_x = neg_x.squeeze_(1)
+        neg_label = neg_label.squeeze_(1)
+
+        _, pos_x_proc, _ = self.preprocess_inference(pos_x, pos_label)
+        _, neg_x_proc, _ = self.preprocess_inference(neg_x, neg_label)
+
+        pos_pred = self.encoder(pos_x_proc.unsqueeze_(1))
+        pos_pred = torch.squeeze(pos_pred, dim=1)
+        neg_pred = self.encoder(neg_x_proc.unsqueeze_(1))
+        neg_pred = torch.squeeze(neg_pred, dim=1)
+
+        consistency = F.mse_loss(self.sigmoid(pos_pred), self.sigmoid(neg_pred))
+        return self.sigmoid(pos_pred), self.sigmoid(neg_pred), consistency
      
     @staticmethod
     def build(

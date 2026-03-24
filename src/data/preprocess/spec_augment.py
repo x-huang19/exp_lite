@@ -1,13 +1,26 @@
+import argparse
 import random
+from pathlib import Path
+import sys
 from typing import List, Tuple, Optional
-import scipy
 import torch
 import numpy as np
 from torch import Tensor
-from src.data.preprocess.base import Preprocessor
-from src.data.preprocess.augment import AugmentWrapper
-from src.data.training_batch import SpecLineDataSample, SpecLineDataBatch
 import torchaudio
+import soundfile as sf
+
+try:
+    from src.data.preprocess.base import Preprocessor
+    from src.data.preprocess.augment import AugmentWrapper
+    from src.data.training_batch import SpecLineDataSample, SpecLineDataBatch
+except ModuleNotFoundError:
+    # Allow running this file directly: python src/data/preprocess/spec_augment.py
+    project_root = Path(__file__).resolve().parents[3]
+    if str(project_root) not in sys.path:
+        sys.path.insert(0, str(project_root))
+    from src.data.preprocess.base import Preprocessor
+    from src.data.preprocess.augment import AugmentWrapper
+    from src.data.training_batch import SpecLineDataSample, SpecLineDataBatch
 
 def extract_spectrogram(y, sr):
 
@@ -97,34 +110,22 @@ def add_noise_jtc(Sxx, snr, n_frames, jtc_noise):
 
     return Sxx * scaling_factor + sel_noise, sel_noise
 
-def generate_spec(snr: int = -10, 
-                  num_lines_type: str = 'S', 
-                  intermittency: bool = True, 
-                  freq_shift: bool = True,
-                  group: bool = True,
-                  strong_weak: bool = True,
-                  block_size: list = [2, 5],        
-                  intermittency_on_prob: float = 0.7,
-                  intermittency_on_variation: list = [0.7, 1.3],
-                  intermittency_offscale: float = 0.2,
-                  jitter_prob: float = 0.05,
-                  jitter_range: int = 2,
-                  n_freq: int = 256,
-                  n_frames: int = 150,
-                  res: int = 1,
-                  noise_type: str = 'white',
-                  jtc_noise = None 
-                  ):
-    
+def generate_base_spec(
+    num_lines_type: str = 'S',
+    group: bool = True,
+    strong_weak: bool = True,
+    n_freq: int = 256,
+    n_frames: int = 150,
+    res: int = 1,
+):
     M = n_frames
     fs = 2000
     T = fs * res
-    
+
     if num_lines_type == 'S':
-        num_lines_conf = {1: random.randint(1, 4), 2: random.randint(1, 2), 5: 0}
+        num_lines_conf = {1: random.randint(1, 2), 2: random.randint(1, 2), 5: 0}
     else:
         num_lines_conf = {1: random.randint(4, 6), 2: random.randint(1, 3), 5: 0}
-
 
     # 获取每条线谱存在的区间 保证线谱无交叉
     freq_intervals_conf = {}
@@ -145,14 +146,13 @@ def generate_spec(snr: int = -10,
                 total_freq_intervals.append((start_freq, end_freq))
                 freq_intervals.append((start_freq, end_freq))
                 if line_type == 1 or line_type == 5:
-                    # freq_lists.append(random.randint(start_freq, end_freq))
                     freq_lists.append(round(random.uniform(start_freq, end_freq), 1))
 
         freq_intervals_conf[line_type] = freq_intervals
-        freq_list[line_type] = freq_lists 
+        freq_list[line_type] = freq_lists
 
-    # 成簇      
-    if group:
+    # 成簇 (50% 概率跳过)
+    if group and random.random() < 0.5:
         nums_group = random.randint(2, 4)
         while True:
             start_freq = random.randint(10, n_freq - 5)
@@ -162,7 +162,6 @@ def generate_spec(snr: int = -10,
                 if not (end_freq < s or start_freq > e):
                     overlap = True
                     break
-                
             if not overlap:
                 total_freq_intervals.append((start_freq, end_freq))
                 temp_freq_list = random.sample(list(range(start_freq, end_freq + 1, 3)), nums_group)
@@ -170,108 +169,195 @@ def generate_spec(snr: int = -10,
                     freq_list[1].append(cell)
                 break
 
-    freqs = {t: [] for t in [1,2]}
+    freqs = {t: [] for t in [1, 2]}
     freq_list_type1 = freq_list[1]
     for k in range(len(freq_list_type1)):
         f = freq_list_type1[k]
-        freqs[1].append((np.full(M, f), np.full(M, f))) # 生成恒定频率序列
-        # print("k1: %s"%(f))
-    
-    # # 类型2：生成线性变化频率信号
+        freqs[1].append((np.full(M, f), np.full(M, f)))  # 生成恒定频率序列
+
+    # 类型2：生成线性变化频率信号
     k2 = num_lines_conf.get(2)
     for k in range(k2):
         freq_start, freq_end = freq_intervals_conf[2][k]
         f_start = np.random.uniform(freq_start, freq_end)  # 随机起始频率
-        f_end= np.random.uniform(freq_start, min(freq_end, freq_start + 4))  # 随机结束频率(大于起始频率)
-        freqs[2].append((np.linspace(f_start, f_end, M), np.linspace(f_start, f_end, M)))  # 生成线性变化频率序列
+        f_end = np.random.uniform(freq_start, min(freq_end, freq_start + 4))  # 随机结束频率
+        freqs[2].append((np.linspace(f_start, f_end, M), np.linspace(f_start, f_end, M)))
 
     freq_dict = freqs
-    all_freqs = []
+    line_seqs = []
     for type_key in sorted(freq_dict.keys()):
-        all_freqs.extend(freq_dict[type_key])
-    K = len(all_freqs)  # 总频率线数量
+        line_seqs.extend(freq_dict[type_key])
 
     # aug1 强弱线谱
     total_lines = sum([len(v) for v in freq_list.values()]) + num_lines_conf[2]
-    if strong_weak: # 强制强弱线谱
+    if strong_weak:  # 强制强弱线谱
         base_amps = generate_amp_weights(total_lines)
     else:
         base_amps = [round(random.uniform(0.5, 1), 2) for _ in range(total_lines)]
 
-    t = np.arange(T)  # 时间序列
-    an = np.tile(base_amps, (M, 1))
+    # 生成基础 label 模板（不受中断影响）
+    label_template = np.zeros((M, n_freq))
+    for k in range(len(line_seqs)):
+        _, label_total = line_seqs[k]
+        for m in range(M):
+            tempf = int(np.floor(label_total[m])) if np.floor(label_total[m]) < n_freq else n_freq - 1
+            label_template[m, tempf] = 1
+
+    return {
+        "M": M,
+        "T": T,
+        "fs": fs,
+        "n_freq": n_freq,
+        "n_frames": n_frames,
+        "freq_dict": freq_dict,
+        "line_seqs": line_seqs,
+        "base_amps": base_amps,
+        "label_template": label_template,
+    }
+
+def render_spec_from_base(
+    base,
+    snr: int = -10,
+    intermittency: bool = True,
+    freq_shift: bool = True,
+    block_size: list = [2, 5],
+    intermittency_on_prob: float = 0.7,
+    intermittency_on_variation: list = [0.7, 1.3],
+    intermittency_offscale: float = 0.2,
+    jitter_prob: float = 0.05,
+    jitter_range: int = 2,
+    noise_type: str = 'white',
+    jtc_noise=None,
+    label_from_base: bool = False,
+    offscale_as_on: bool = False,
+    return_wav: bool = False,
+):
+    M = base["M"]
+    T = base["T"]
+    fs = base["fs"]
+    n_freq = base["n_freq"]
+    line_seqs = base["line_seqs"]
+    K = len(line_seqs)
+
+    # aug1 强弱线谱
+    an = np.tile(base["base_amps"], (M, 1))
 
     # aug2 幅度中断和幅度扰动
     if intermittency:
-
         for k in range(K):
             frame_idx = 0
             while frame_idx < M:
-                # 决定块的状态和大小
                 is_on = np.random.random() < intermittency_on_prob
-                block_length = random.randint(block_size[0], block_size[1]+1)
+                block_length = random.randint(block_size[0], block_size[1] + 1)
                 end_idx = min(frame_idx + block_length, M)
-                
-                if is_on:
-                    segment_variation = np.random.uniform(intermittency_on_variation[0], intermittency_on_variation[1])
+
+                segment_variation = np.random.uniform(
+                    intermittency_on_variation[0], intermittency_on_variation[1]
+                )
+                if is_on or offscale_as_on:
                     an[frame_idx:end_idx, k] *= segment_variation
                 else:
-                    an[frame_idx:end_idx, k] *= intermittency_offscale  # 减弱但不完全消失
-                frame_idx = end_idx        
+                    an[frame_idx:end_idx, k] *= intermittency_offscale
+                frame_idx = end_idx
 
-    # aug3 频率扰动并生成时域信号
-    a = an
-    a = np.maximum(a, 0.0)
-    phi = np.random.uniform(0, 2*np.pi, size=(M, K))  # 随机生成初始相位
+    a = np.maximum(an, 0.0)
+    phi = np.random.uniform(0, 2 * np.pi, size=(M, K))  # 随机生成初始相位
+    t = np.arange(T)
 
     # 生成信号
     S = np.zeros((M, T))  # 初始化信号矩阵 帧
-    label = np.zeros((M, n_freq))  # 初始化标签矩阵 帧
+    if label_from_base:
+        label = base["label_template"].copy()
+    else:
+        label = np.zeros((M, n_freq))  # 初始化标签矩阵 帧
+
     for m in range(M):  # 对每一帧
         for k in range(K):  # 对每个频率分量
-            # 根据频率线的类型获取当前频率值
-            total_length = 0
-            for freq_type in range(1,6):
-                if k < total_length + len(freq_dict[freq_type]):
-                    idx = k - total_length
-                    f_total, label_total = freq_dict[freq_type][idx]
-                    f = f_total[m]
-                    if freq_shift:
-                        if random.random() < jitter_prob:
-                            f += np.random.uniform(-jitter_range, jitter_range)
-                    label_m = label_total[m]
-                    break
-                total_length += len(freq_dict[freq_type])
-            tempf = int(np.floor(label_m)) if np.floor(label_m) < n_freq else n_freq - 1
-            label[m, tempf] = 1 if a[m,k] else 0  # 标记频率 标签不考虑频率漂移
+            f_total, label_total = line_seqs[k]
+            f = f_total[m]
+            if freq_shift:
+                if random.random() < jitter_prob:
+                    f += np.random.uniform(-jitter_range, jitter_range)
+
+            if not label_from_base:
+                label_m = label_total[m]
+                tempf = int(np.floor(label_m)) if np.floor(label_m) < n_freq else n_freq - 1
+                label[m, tempf] = 1 if a[m, k] else 0
 
             # 使用余弦函数合成信号
-            S[m] += a[m,k] * np.cos(2*np.pi * f * t/fs + phi[m,k])
+            S[m] += a[m, k] * np.cos(2 * np.pi * f * t / fs + phi[m, k])
 
+    raw_wav = S.reshape(-1).astype(np.float32)
 
     if noise_type != 'white':
 
         # 添加实际噪声
-        S = S.reshape(-1)
-        Sxx = extract_spectrogram(S, fs)
-        Sxx = Sxx[:n_frames, :n_freq]
-        Sxx_cropped, _ = add_noise_jtc(Sxx, snr, n_frames, jtc_noise)
+        Sxx = extract_spectrogram(raw_wav, fs)
+        Sxx = Sxx[: base["n_frames"], :n_freq]
+        Sxx_cropped, _ = add_noise_jtc(Sxx, snr, base["n_frames"], jtc_noise)
 
     else:
 
         # 添加高斯白噪声
-        signal_power = np.mean(a**2/2)  # 计算信号功率
-        snr_linear = 10**(snr/10)  # 将dB转换为线性比例
+        signal_power = np.mean(a**2 / 2)  # 计算信号功率
+        snr_linear = 10 ** (snr / 10)  # 将dB转换为线性比例
         noise_var = signal_power / snr_linear  # 计算噪声方差
         noise = np.random.normal(0, np.sqrt(noise_var), S.shape)  # 生成高斯白噪声
         S += noise
-        S = S.reshape(-1)
-        Sxx = extract_spectrogram(S, fs)
-        # _, _, Sxx = scipy.signal.spectrogram(S, fs, nperseg=T, noverlap=0)
+        Sxx = extract_spectrogram(S.reshape(-1), fs)
 
-        Sxx_cropped = Sxx[:n_frames, :n_freq]
+        Sxx_cropped = Sxx[: base["n_frames"], :n_freq]
+
+    if return_wav:
+        return Sxx_cropped, label, raw_wav, fs
 
     return Sxx_cropped, label
+
+def generate_spec(snr: int = -10, 
+                  num_lines_type: str = 'S', 
+                  intermittency: bool = True, 
+                  freq_shift: bool = True,
+                  group: bool = True,
+                  strong_weak: bool = True,
+                  block_size: list = [2, 5],        
+                  intermittency_on_prob: float = 0.7,
+                  intermittency_on_variation: list = [0.7, 1.3],
+                  intermittency_offscale: float = 0.2,
+                  jitter_prob: float = 0.05,
+                  jitter_range: int = 2,
+                  n_freq: int = 256,
+                  n_frames: int = 150,
+                  res: int = 1,
+                  noise_type: str = 'white',
+                  jtc_noise = None,
+                  return_wav: bool = False,
+                  ):
+    
+    base = generate_base_spec(
+        num_lines_type=num_lines_type,
+        group=group,
+        strong_weak=strong_weak,
+        n_freq=n_freq,
+        n_frames=n_frames,
+        res=res,
+    )
+
+    return render_spec_from_base(
+        base,
+        snr=snr,
+        intermittency=intermittency,
+        freq_shift=freq_shift,
+        block_size=block_size,
+        intermittency_on_prob=intermittency_on_prob,
+        intermittency_on_variation=intermittency_on_variation,
+        intermittency_offscale=intermittency_offscale,
+        jitter_prob=jitter_prob,
+        jitter_range=jitter_range,
+        noise_type=noise_type,
+        jtc_noise=jtc_noise,
+        label_from_base=False,
+        return_wav=return_wav,
+    )
 
 class SpectralIntermittencyAugment(AugmentWrapper):
     """对频谱图应用幅度中断效果"""
@@ -560,3 +646,181 @@ class SpectralClip(AugmentWrapper):
         clip_label = label[time_start_index:time_start_index + self.clip_frame, freq_start_index:freq_start_index + self.clip_freq]
 
         return clip_spec, clip_label
+
+
+def _count_roots_from_label(label: np.ndarray) -> int:
+    """统计标签在频率维上的有效根数（任意时间帧激活即计入）。"""
+    return len(_extract_freq_positions_from_label(label))
+
+
+def _extract_freq_positions_from_label(label: np.ndarray) -> List[int]:
+    active_bins = np.where(np.sum(label, axis=0) > 0)[0]
+    return [int(i) for i in active_bins.tolist()]
+
+
+def _save_spec_png(spec: np.ndarray, out_path: Path) -> None:
+    import matplotlib.pyplot as plt
+
+    plt.figure(figsize=(6, 4), dpi=120)
+    plt.imshow(spec, cmap="viridis", aspect="auto", origin="lower")
+    plt.colorbar()
+    plt.title("Simulated Spectrogram")
+    plt.tight_layout()
+    plt.xlabel("Frequency (Hz)")
+    plt.ylabel("Time (s)")
+    plt.xticks([])
+    plt.yticks([])
+    plt.savefig(out_path, bbox_inches="tight")
+    plt.close()
+
+
+def _parse_generate_cli_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Generate simulated spectrograms using generate_spec and save raw wav to target directory."
+    )
+    parser.add_argument("--spec-dir", type=str, required=True, help="Directory to save simulated spectrogram pngs.")
+    parser.add_argument("--wav-dir", type=str, required=True, help="Directory to save raw wav files.")
+    parser.add_argument(
+        "--freq-log",
+        type=str,
+        default=None,
+        help="Path to output frequency log. Default: <wav-dir>/freq_positions.log",
+    )
+    parser.add_argument("--num-samples", type=int, default=100, help="Requested number of generated samples.")
+    parser.add_argument(
+        "--max-samples",
+        type=int,
+        default=None,
+        help="Upper limit of generated sample count. Effective count is min(num-samples, max-samples).",
+    )
+    parser.add_argument(
+        "--max-roots",
+        type=int,
+        default=None,
+        help="Upper limit of root count inferred from label; samples above this limit are skipped.",
+    )
+    parser.add_argument(
+        "--max-attempts",
+        type=int,
+        default=None,
+        help="Upper limit of generation attempts (including skipped samples).",
+    )
+    parser.add_argument("--start-index", type=int, default=0, help="Start index for output filenames.")
+    parser.add_argument("--prefix", type=str, default="sim", help="Filename prefix for saved outputs.")
+    parser.add_argument("--seed", type=int, default=None, help="Base random seed.")
+
+    parser.add_argument("--snr", type=int, default=-20)
+    parser.add_argument("--num-lines-type", type=str, default="S", choices=["S", "L"])
+    parser.add_argument("--intermittency", action="store_true")
+    parser.add_argument("--no-intermittency", dest="intermittency", action="store_false")
+    parser.set_defaults(intermittency=True)
+    parser.add_argument("--freq-shift", action="store_true")
+    parser.add_argument("--no-freq-shift", dest="freq_shift", action="store_false")
+    parser.set_defaults(freq_shift=True)
+    parser.add_argument("--group", action="store_true")
+    parser.add_argument("--no-group", dest="group", action="store_false")
+    parser.set_defaults(group=True)
+    parser.add_argument("--strong-weak", action="store_true")
+    parser.add_argument("--no-strong-weak", dest="strong_weak", action="store_false")
+    parser.set_defaults(strong_weak=False)
+    parser.add_argument("--block-size", type=int, nargs=2, default=[12, 48])
+    parser.add_argument("--intermittency-on-prob", type=float, default=0.8)
+    parser.add_argument("--intermittency-on-variation", type=float, nargs=2, default=[0.7, 1.3])
+    parser.add_argument("--intermittency-offscale", type=float, default=0.2)
+    parser.add_argument("--jitter-prob", type=float, default=0.05)
+    parser.add_argument("--jitter-range", type=int, default=2)
+    parser.add_argument("--n-freq", type=int, default=256)
+    parser.add_argument("--n-frames", type=int, default=256)
+    parser.add_argument("--res", type=int, default=1)
+    parser.add_argument("--noise-type", type=str, default="white", choices=["white", "jtc"])
+    parser.add_argument("--jtc-noise", type=str, default=None, help="Path to jtc noise npy/npz file.")
+
+    return parser.parse_args()
+
+
+def _load_jtc_noise(noise_path: Optional[str]) -> Optional[np.ndarray]:
+    if noise_path is None:
+        return None
+
+    loaded = np.load(noise_path)
+    if isinstance(loaded, np.ndarray):
+        return loaded
+    if "noise" not in loaded:
+        raise ValueError("jtc noise npz must contain key 'noise'.")
+    return loaded["noise"]
+
+
+def main() -> None:
+    args = _parse_generate_cli_args()
+    spec_dir = Path(args.spec_dir)
+    wav_dir = Path(args.wav_dir)
+    freq_log = Path(args.freq_log) if args.freq_log else wav_dir / "freq_positions.log"
+    spec_dir.mkdir(parents=True, exist_ok=True)
+    wav_dir.mkdir(parents=True, exist_ok=True)
+    freq_log.parent.mkdir(parents=True, exist_ok=True)
+
+    jtc_noise = _load_jtc_noise(args.jtc_noise)
+    if args.noise_type == "jtc" and jtc_noise is None:
+        raise ValueError("noise_type=jtc requires --jtc-noise to be set.")
+
+    target_samples = args.num_samples if args.max_samples is None else min(args.num_samples, args.max_samples)
+    if target_samples <= 0:
+        raise ValueError("target sample count must be > 0.")
+    max_attempts = args.max_attempts if args.max_attempts is not None else max(target_samples * 20, target_samples)
+
+    seed_rng = np.random.default_rng(args.seed)
+    generated = 0
+    attempts = 0
+    with open(freq_log, "w", encoding="utf-8") as f_log:
+        while generated < target_samples and attempts < max_attempts:
+            attempts += 1
+            if args.seed is not None:
+                sample_seed = int(seed_rng.integers(0, 2**31 - 1))
+                random.seed(sample_seed)
+                np.random.seed(sample_seed)
+                torch.manual_seed(sample_seed)
+
+            spec, label, raw_wav, sample_rate = generate_spec(
+                snr=args.snr,
+                num_lines_type=args.num_lines_type,
+                intermittency=args.intermittency,
+                freq_shift=args.freq_shift,
+                group=args.group,
+                strong_weak=args.strong_weak,
+                block_size=list(args.block_size),
+                intermittency_on_prob=args.intermittency_on_prob,
+                intermittency_on_variation=list(args.intermittency_on_variation),
+                intermittency_offscale=args.intermittency_offscale,
+                jitter_prob=args.jitter_prob,
+                jitter_range=args.jitter_range,
+                n_freq=args.n_freq,
+                n_frames=args.n_frames,
+                res=args.res,
+                noise_type=args.noise_type,
+                jtc_noise=jtc_noise,
+                return_wav=True,
+            )
+
+            freq_positions = _extract_freq_positions_from_label(label)
+            if args.max_roots is not None and len(freq_positions) > args.max_roots:
+                continue
+
+            out_idx = args.start_index + generated
+            spec_path = spec_dir / f"{args.prefix}_spec_{out_idx:06d}.png"
+            wav_path = wav_dir / f"{args.prefix}_raw_{out_idx:06d}.wav"
+            _save_spec_png(spec, spec_path)
+            sf.write(str(wav_path), raw_wav.astype(np.float32), samplerate=sample_rate, subtype="FLOAT")
+            log_line = f"{wav_path.name}"
+            if freq_positions:
+                log_line += " " + " ".join(str(v) for v in freq_positions)
+            f_log.write(log_line + "\n")
+            generated += 1
+
+    print(
+        f"Generated {generated}/{target_samples} samples. "
+        f"spec_dir={spec_dir} wav_dir={wav_dir} freq_log={freq_log} attempts={attempts}/{max_attempts}"
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -66,11 +66,12 @@ class LineSpecDetecTask(BaseTask):
         # self.metric_train_LLA = LineLocationMetric()
     
     def prepare(self, batch: SLDB):
+        if hasattr(batch, "pos_input"):
+            return batch.pos_input, batch.pos_label, batch.neg_input, batch.neg_label, True
 
-        audio_input = batch.network_input # B 1 2000*500
+        audio_input = batch.network_input  # B 1 2000*500
         label = batch.ground_truth
-
-        return audio_input, label
+        return audio_input, label, None, None, False
     
     def on_train_epoch_start(self):
         
@@ -83,7 +84,7 @@ class LineSpecDetecTask(BaseTask):
         batch_idx: int,
         optimized_idx: Optional[int] = None,
     ):
-        audio_input, label = self.prepare(batch)
+        audio_input, label, neg_input, neg_label, is_pair = self.prepare(batch)
         
         # 每个step保存一次数据
         if self.save_flag:
@@ -94,7 +95,10 @@ class LineSpecDetecTask(BaseTask):
                 np.save(os.path.join(save_path, f'{self.global_step}_{batch_idx}_{b}_spec.npy'), spec_numpy)
                 np.save(os.path.join(save_path, f'{self.global_step}_{batch_idx}_{b}_label.npy'), label_numpy)
 
-        loss_Consistency, loss = self.model(audio_input, label)
+        if is_pair:
+            loss_Consistency, loss = self.model.forward_pair(audio_input, label, neg_input, neg_label)
+        else:
+            loss_Consistency, loss = self.model.forward_train(audio_input, label)
         
         self._log_train_loss(loss.item(), batch_idx)
         self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
@@ -107,7 +111,7 @@ class LineSpecDetecTask(BaseTask):
         batch: SLDB,
         batch_idx: int
     ):  
-        audio_input, label = self.prepare(batch)
+        audio_input, label, _, _, _ = self.prepare(batch)
         label = (label > 0.2).float()
         batch_size_val = audio_input.shape[0]
         with torch.cuda.amp.autocast(False) and torch.no_grad():
@@ -165,3 +169,8 @@ class LineSpecDetecTask(BaseTask):
                 prog_bar=True,
             )
             self.metric_train_loss_cos.reset()
+
+    def optimizer_step(self, *args, **kwargs):
+        super().optimizer_step(*args, **kwargs)
+        if hasattr(self.model, "_update_ema_teacher"):
+            self.model._update_ema_teacher()

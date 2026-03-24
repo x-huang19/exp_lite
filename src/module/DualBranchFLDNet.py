@@ -721,7 +721,7 @@ class DualBranchFLDNet(nn.Module):
 
         out = self.cnn_branch.encoder3(out)
         out = self.cnn_branch.maxpool(out)
-   
+
         cnn_feat_h8 = out.clone()
         out = self.cnn_branch.encoder4(out) # (H/8, W/8) -> 深层特征
         out = self.cnn_branch.maxpool(out)

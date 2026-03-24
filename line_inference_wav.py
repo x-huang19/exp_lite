@@ -7,6 +7,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 import matplotlib.pyplot as plt
+from matplotlib import font_manager
 from omegaconf import DictConfig, OmegaConf
 
 from src.build import build_model
@@ -16,6 +17,32 @@ from src.utils import parse_sum, parse_path
 
 OmegaConf.register_new_resolver("path", parse_path)
 OmegaConf.register_new_resolver("sum", parse_sum)
+
+
+def configure_matplotlib_for_chinese() -> None:
+    preferred_fonts = [
+        "Noto Sans CJK SC",
+        "Source Han Sans SC",
+        "Microsoft YaHei",
+        "SimHei",
+        "WenQuanYi Zen Hei",
+        "PingFang SC",
+        "Heiti SC",
+        "STHeiti",
+        "Arial Unicode MS",
+    ]
+    available_fonts = {font.name for font in font_manager.fontManager.ttflist}
+    selected_fonts = [font for font in preferred_fonts if font in available_fonts]
+    if selected_fonts:
+        plt.rcParams["font.family"] = "sans-serif"
+        plt.rcParams["font.sans-serif"] = selected_fonts + ["DejaVu Sans"]
+    else:
+        plt.rcParams["font.family"] = "sans-serif"
+        plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+    plt.rcParams["axes.unicode_minus"] = False
+
+
+configure_matplotlib_for_chinese()
 
 
 def grid_cam_from_feature(feat_bchw: torch.Tensor, grid_hw: Tuple[int, int] = (8, 16), agg: str = "abs_mean"):
@@ -68,7 +95,8 @@ def save_feature_maps(feature_dict, output_dir: Path, prefix: str, sample_idx: i
         plt.close()
 
 
-LOG_CMAPS = ["viridis", "turbo", "inferno", "magma", "winter"]
+# LOG_CMAPS = ["viridis", "turbo", "inferno", "magma", "winter"]
+LOG_CMAPS = ["viridis"]
 
 def _plot_heatmap(
     ax: plt.Axes,
@@ -85,13 +113,13 @@ def _plot_heatmap(
     )
     ax.set_xlim(0, data.shape[1] - 1)
     ax.invert_yaxis()
-    ax.set_xlabel("Frequency [Hz]")
-    ax.set_ylabel("Time [frame]")
+    # ax.set_xlabel("频率 [Hz]")
+    # ax.set_ylabel("时间 [frame]")
     ax.set_xticks([])
     ax.set_yticks([])
     if title:
         ax.set_title(title)
-    plt.colorbar(mesh, ax=ax, label=colorbar_label)
+    # plt.colorbar(mesh, ax=ax, label=colorbar_label)
 
 
 def plot_input_with_cmap(x_feat_numpy: np.ndarray, out_path: Path, cmap: str) -> None:
@@ -222,6 +250,44 @@ def parse_thresholds(cfg: DictConfig) -> List[float]:
     return [float(x) for x in parts]
 
 
+def build_band_ranges(
+    total_freq_bins: int,
+    freq_low: int,
+    freq_num: int,
+    band_num: int,
+    freq_high: Optional[int] = None,
+) -> List[Tuple[int, int]]:
+    if freq_num <= 0:
+        raise ValueError(f"freq_num must be positive, got {freq_num}.")
+    if band_num <= 0:
+        raise ValueError(f"band_num must be positive, got {band_num}.")
+    if freq_low < 0 or freq_low >= total_freq_bins:
+        raise ValueError(f"freq_low {freq_low} out of range for spec with {total_freq_bins} bins.")
+
+    upper_freq = total_freq_bins if freq_high is None else int(freq_high)
+    if upper_freq <= freq_low or upper_freq > total_freq_bins:
+        raise ValueError(
+            f"freq_high must be in ({freq_low}, {total_freq_bins}], got {upper_freq}."
+        )
+
+    available_bins = upper_freq - freq_low
+    max_band_num = available_bins // freq_num
+    if max_band_num <= 0:
+        raise ValueError(
+            f"Frequency range [{freq_low}, {upper_freq}) is smaller than one band width {freq_num}."
+        )
+    if band_num > max_band_num:
+        raise ValueError(
+            f"band_num {band_num} exceeds available full bands {max_band_num} "
+            f"within [{freq_low}, {upper_freq}) for freq_num {freq_num}."
+        )
+
+    return [
+        (freq_low + band_idx * freq_num, freq_low + (band_idx + 1) * freq_num)
+        for band_idx in range(band_num)
+    ]
+
+
 def predict(cfg: DictConfig) -> None:
     prediction = Path(cfg.prediction) if cfg.prediction else None
     if prediction is None:
@@ -239,6 +305,8 @@ def predict(cfg: DictConfig) -> None:
     segment_length = int(cfg.segment_length)
     freq_num = int(getattr(cfg, "freq_num", 256))
     freq_low = int(getattr(cfg, "freq_low", 0))
+    freq_high = getattr(cfg, "freq_high", None)
+    band_num = int(getattr(cfg, "band_num", 1))
 
     vis_feature = bool(getattr(cfg, "visualize_features", False))
     feature_dir = getattr(cfg, "feature_vis_dir", None)
@@ -255,14 +323,11 @@ def predict(cfg: DictConfig) -> None:
 
         spec = extract_spectrogram(wav, sr)
         spec = torch.tensor(spec, dtype=torch.float32, device=device)
-
-        if freq_low < 0 or freq_low >= spec.shape[1]:
-            raise ValueError(f"freq_low {freq_low} out of range for spec with {spec.shape[1]} bins.")
-        freq_high = min(freq_low + freq_num, spec.shape[1])
-        spec = spec[:, freq_low:freq_high]
+        band_ranges = build_band_ranges(spec.shape[1], freq_low, freq_num, band_num, freq_high)
 
         total_frames = spec.shape[0]
         num_segments = total_frames // segment_length
+        print(num_segments)
         wav_dir = prediction / wav_path.stem / ckpt_stem
         wav_dir.mkdir(parents=True, exist_ok=True)
         feature_dir = base_feature_dir if base_feature_dir else (wav_dir / "feature_maps")
@@ -270,73 +335,83 @@ def predict(cfg: DictConfig) -> None:
             frame_start = seg_idx * segment_length
             if frame_start + segment_length > total_frames:
                 break
-            segment_spec = spec[frame_start:frame_start + segment_length, :].unsqueeze(0)
-            x_feat, segment_pred, feature_maps = run_inference(
-                model, segment_spec, vis_feature
-            )
+            segment_full_spec = spec[frame_start:frame_start + segment_length, :]
+            for band_idx, (band_start, band_end) in enumerate(band_ranges):
+                band_dir = wav_dir / f"band{band_idx}_f{band_start}_{band_end}"
+                band_dir.mkdir(parents=True, exist_ok=True)
 
-            if cfg.plot:
-                plot_mode = str(getattr(cfg, "plot_mode", "separate")).lower()
-                if plot_mode not in {"separate", "triplet", "both"}:
-                    raise ValueError(
-                        f"plot_mode must be one of 'separate', 'triplet', or 'both', got '{plot_mode}'."
-                    )
-                plot_separate = plot_mode in {"separate", "both"}
-                plot_triplet = plot_mode in {"triplet", "both"}
+                segment_spec = segment_full_spec[:, band_start:band_end].unsqueeze(0)
+                x_feat, segment_pred, feature_maps = run_inference(
+                    model, segment_spec, vis_feature
+                )
 
-                x_feat_numpy = x_feat.detach().cpu().numpy()[0]
-                segment_spec_numpy = segment_spec.detach().cpu().numpy()[0]
-                if plot_separate:
-                    segment_spec_log = torch.log10(segment_spec + 1e-9)
-                    x_feat_log, segment_pred_log, _ = run_inference(
-                        model, segment_spec_log, vis_feature
-                    )
-                    x_feat_log_numpy = x_feat_log.detach().cpu().numpy()[0]
-                    raw_name = "segment_spec.png" if seg_idx == 0 else f"segment_spec_seg{seg_idx}.png"
-                    plot_segment_spec(segment_spec_numpy, wav_dir / raw_name)
-                    raw_log_base = "segment_spec_log" if seg_idx == 0 else f"segment_spec_seg{seg_idx}_log"
-                    for cmap in LOG_CMAPS:
-                        plot_input_with_cmap(
-                            np.log10(segment_spec_numpy + 1e-9),
-                            wav_dir / f"{raw_log_base}_{cmap}.png",
-                            cmap,
+                if cfg.plot:
+                    plot_mode = str(getattr(cfg, "plot_mode", "separate")).lower()
+                    if plot_mode not in {"separate", "triplet", "both"}:
+                        raise ValueError(
+                            f"plot_mode must be one of 'separate', 'triplet', or 'both', got '{plot_mode}'."
                         )
-                    input_name = "input.png" if seg_idx == 0 else f"input_seg{seg_idx}.png"
-                    plot_input(x_feat_numpy, wav_dir / input_name)
-                    input_log_name = "input_log.png" if seg_idx == 0 else f"input_seg{seg_idx}_log.png"
-                    plot_input_log(x_feat_numpy, wav_dir / input_log_name)
-                    input_log_infer_name = (
-                        "input_infer_log.png" if seg_idx == 0 else f"input_seg{seg_idx}_infer_log.png"
-                    )
-                    plot_input(x_feat_log_numpy, wav_dir / input_log_infer_name)
-                for th in thresholds:
-                    pred_binary = (segment_pred > th).long()
-                    pred_binary_numpy = pred_binary.detach().cpu().numpy()[0]
+                    plot_separate = plot_mode in {"separate", "both"}
+                    plot_triplet = plot_mode in {"triplet", "both"}
+
+                    x_feat_numpy = x_feat.detach().cpu().numpy()[0]
+                    segment_spec_numpy = segment_spec.detach().cpu().numpy()[0]
                     if plot_separate:
-                        pred_name = (
-                            f"pred_th{th}.png"
-                            if num_segments == 1
-                            else f"pred_th{th}_seg{seg_idx}.png"
+                        segment_spec_log = torch.log10(segment_spec + 1e-9)
+                        x_feat_log, segment_pred_log, _ = run_inference(
+                            model, segment_spec_log, vis_feature
                         )
-                        plot_pred(pred_binary_numpy, wav_dir / pred_name)
-                        pred_binary_log = (segment_pred_log > th).long()
-                        pred_binary_log_numpy = pred_binary_log.detach().cpu().numpy()[0]
-                        pred_log_name = (
-                            f"pred_th{th}_log.png"
-                            if num_segments == 1
-                            else f"pred_th{th}_seg{seg_idx}_log.png"
+                        x_feat_log_numpy = x_feat_log.detach().cpu().numpy()[0]
+                        raw_name = "segment_spec.png" if seg_idx == 0 else f"segment_spec_seg{seg_idx}.png"
+                        plot_segment_spec(segment_spec_numpy, band_dir / raw_name)
+                        raw_log_base = "segment_spec_log" if seg_idx == 0 else f"segment_spec_seg{seg_idx}_log"
+                        for cmap in LOG_CMAPS:
+                            plot_input_with_cmap(
+                                np.log10(segment_spec_numpy + 1e-9),
+                                band_dir / f"{raw_log_base}_{cmap}.png",
+                                cmap,
+                            )
+                        input_name = "input.png" if seg_idx == 0 else f"input_seg{seg_idx}.png"
+                        plot_input(x_feat_numpy, band_dir / input_name)
+                        input_log_name = "input_log.png" if seg_idx == 0 else f"input_seg{seg_idx}_log.png"
+                        # plot_input_log(x_feat_numpy, band_dir / input_log_name)
+                        input_log_infer_name = (
+                            "input_infer_log.png" if seg_idx == 0 else f"input_seg{seg_idx}_infer_log.png"
                         )
-                        plot_pred(pred_binary_log_numpy, wav_dir / pred_log_name)
-                    if plot_triplet:
-                        triplet_name = (
-                            f"input_pred_log_th{th}.png"
-                            if num_segments == 1
-                            else f"input_pred_log_th{th}_seg{seg_idx}.png"
-                        )
-                        plot_input_pred_triplet(x_feat_numpy, pred_binary_numpy, wav_dir / triplet_name)
+                        # plot_input(x_feat_log_numpy, band_dir / input_log_infer_name)
+                    for th in thresholds:
+                        pred_binary = (segment_pred > th).long()
+                        pred_binary_numpy = pred_binary.detach().cpu().numpy()[0]
+                        if plot_separate:
+                            pred_name = (
+                                f"pred_th{th}.png"
+                                if num_segments == 1
+                                else f"pred_th{th}_seg{seg_idx}.png"
+                            )
+                            plot_pred(pred_binary_numpy, band_dir / pred_name)
+                            pred_binary_log = (segment_pred_log > th).long()
+                            pred_binary_log_numpy = pred_binary_log.detach().cpu().numpy()[0]
+                            pred_log_name = (
+                                f"pred_th{th}_log.png"
+                                if num_segments == 1
+                                else f"pred_th{th}_seg{seg_idx}_log.png"
+                            )
+                            # plot_pred(pred_binary_log_numpy, band_dir / pred_log_name)
+                        if plot_triplet:
+                            triplet_name = (
+                                f"input_pred_log_th{th}.png"
+                                if num_segments == 1
+                                else f"input_pred_log_th{th}_seg{seg_idx}.png"
+                            )
+                            plot_input_pred_triplet(x_feat_numpy, pred_binary_numpy, band_dir / triplet_name)
 
-            if vis_feature and feature_maps is not None and feature_dir is not None:
-                save_feature_maps(feature_maps, feature_dir, f"{wav_path.stem}_{seg_idx}", 0)
+                if vis_feature and feature_maps is not None and feature_dir is not None:
+                    save_feature_maps(
+                        feature_maps,
+                        feature_dir,
+                        f"{wav_path.stem}_seg{seg_idx}_band{band_idx}_f{band_start}_{band_end}",
+                        0,
+                    )
 
 
 @hydra.main(config_path="config", config_name="specline_inference", version_base="1.1")

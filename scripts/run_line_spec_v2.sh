@@ -11,7 +11,8 @@ data=$3
 model=$4
 lrconfig=$5
 cuda_idx=$6
-frame_num=64
+frame_num=${7:-256}
+train_type=$8
 
 function run() {
     option=$1
@@ -21,7 +22,17 @@ function run() {
     lrconfig=$5
     cuda_idx=$6
     frame_num=$7
-    train_type='online_ger' # online_ger online offline mix jtc_fine_tune online_mixnoise
+    train_type=$8
+    if [ -z "$train_type" ]; then
+        if [ $data == 'line_dataset_consistency' ]; then
+            train_type='consistency_ger'
+            use_pair_consistency=True
+        else
+            train_type='online_ger'
+            use_pair_consistency=False
+        fi
+    fi
+    # online_ger online offline mix jtc_fine_tune online_mixnoise consistency_ger
     local_norm=False
     local_loss=True
     focal_loss=False
@@ -30,6 +41,7 @@ function run() {
     random_length=False
     dropout=0.5
     batch_size=32
+    consistency_a=0.2
     echo $option
     if [ $option == 'debug' ]; then
         pro=debug
@@ -39,7 +51,7 @@ function run() {
             trainer.limit_val_batches=1"
     else
         # pro="0106_$model-DualFLDNet-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
-        pro="20260128_$model-DualFLDNet-lr4e-framelength$frame_num-$train_type-localloss$local_loss"
+        pro="20260205-MeanTeacherconsistency$consistency_a-$model-DualFLDNet-lr4e-framelength$frame_num-$train_type-localloss$local_loss"
         config_debug=""
     fi
     exp=$model
@@ -52,6 +64,20 @@ function run() {
         config_data_common="$config_data_common"
 
         config_data1="data/dataset=line_dataset
+                     $config_data_common
+                     data.dataset.sample_rate=2000
+                     data.dataset.has_valid=True
+                     data.dataset.n_frames=300
+                     data.dataset.frame_num=$frame_num
+                     data.dataset.RandomLenth=$random_length
+                     sample_rate=2000
+                     data.dataset.noise_type=white
+                     data.dataloader.batch_size=$batch_size"
+
+    elif [ $data == 'line_dataset_consistency' ]; then
+        config_data_common="$config_data_common"
+
+        config_data1="data/dataset=line_dataset_consistency
                      $config_data_common
                      data.dataset.sample_rate=2000
                      data.dataset.has_valid=True
@@ -99,12 +125,28 @@ function run() {
     elif [ $model == 'FLDNet' ]; then
         config_model="model=FLDNet model.model_type=FLDNet
                       model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
+                      model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
+                      model.is_add_vit=False"
+
+    elif [ $model == 'FLDNet_meant' ]; then
+        config_model="model=FLDNet_meant model.model_type=DualBranchFLDNet
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"
 
     elif [ $model == 'DualFLDNet' ]; then
+        config_model="model=FLDNet model.model_type=DualBranchFLDNet model.upsampletype=carafe model.swin_img_size=[$frame_num,256]
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
+                      model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
+                      model.is_add_vit=False"
+
+    elif [ $model == 'DualFLDNet_v2' ]; then
         config_model="model=FLDNet model.model_type=DualBranchFLDNet_v2 model.upsampletype=carafe model.swin_img_size=[$frame_num,256]
                       model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"
 
@@ -176,7 +218,7 @@ function run() {
         config_stage1="$config_stage1 resume=True checkpoint=/workplace/exp_lite/output_0802/model/0915_FLDNet/last.ckpt"
     fi                
 
-    export CUDA_VISIBLE_DEVICES=4,5
+    export CUDA_VISIBLE_DEVICES=2,3
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug
@@ -188,4 +230,5 @@ function run() {
 # bash ./scripts/run_line_spec_v2.sh debug 1 line_dataset FLDNet cycv1 0
 # bash ./scripts/run_line_spec_v2.sh train 1 line_dataset FLDNet cycv1 0
 # bash ./scripts/run_line_spec_v2.sh train 2 line_dataset DualFLDNet cycv1 0
-run $option $gpu_num $data $model $lrconfig $cuda_idx $frame_num
+# bash scripts/run_line_spec_v2.sh train 1 line_dataset_consistency DualFLDNet cycv1 0 256 consistency_ger
+run $option $gpu_num $data $model $lrconfig $cuda_idx $frame_num $train_type

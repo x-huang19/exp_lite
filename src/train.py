@@ -4,8 +4,11 @@ from src.build import build_pipeline, build_task, build_dataset, build_trainer, 
 from pytorch_lightning import seed_everything
 from torch.utils.data import DataLoader
 from src.utils import print
+from omegaconf import OmegaConf
 import os
+import random
 import torch
+from pathlib import Path
 
 def OTA_smooth(p: torch.Tensor):
     # 对数据进行OTA平滑
@@ -125,6 +128,19 @@ def preprocess_spec_train(x, label):
 
     return x_feat, label
 
+def _is_main_process() -> bool:
+    if torch.distributed.is_available() and torch.distributed.is_initialized():
+        return torch.distributed.get_rank() == 0
+    return True
+
+def fit_and_save(trainer, task, dataset, cfg: DictConfig) -> None:
+    trainer.fit(task, datamodule=dataset)
+    log_dir = Path(trainer.logger.log_dir)
+    OmegaConf.save(
+        cfg,
+        log_dir / "config_final.yaml"
+    )
+
 def train(cfg: DictConfig):
 
     seed_everything(cfg.seed, workers=True) # workers 保证不同work进程之间的seed也不一样
@@ -154,7 +170,7 @@ def train(cfg: DictConfig):
         dateset = build_dataset(cfg)  # 构建数据集
         task = build_task(cfg)
         trainer = build_trainer(cfg)  # 构建训练器
-        trainer.fit(task,datamodule=dateset)
+        fit_and_save(trainer, task, dateset, cfg)
 
     elif cfg.train_type == 'online_ger':
 
@@ -168,9 +184,9 @@ def train(cfg: DictConfig):
         # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_strongweak'
         # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_freqshift'
         val_dataset_dir = '/workplace/exp_lite/data/simulate_data_test_frame256'
-        # snr_range = [18, 20, 22, 24, 26]
+        snr_range = [18, 20, 22, 24, 26]
         # snr_range = [12, 16, 20, 24, 28]
-        snr_range = [20, 22, 24, 26, 28]
+        # snr_range = [20, 22, 24, 26, 28]
         cfg.data.dataset.random_snr = False
         cfg.data.dataset.strong_weak = False
 
@@ -206,7 +222,7 @@ def train(cfg: DictConfig):
             
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
-            trainer.fit(task, datamodule=dataset)
+            fit_and_save(trainer, task, dataset, cfg)
 
             ### stage2 complex distubance
             cfg.trainer.max_epochs = 35
@@ -215,19 +231,93 @@ def train(cfg: DictConfig):
             cfg.data.dataset.jitter_prob = 0.1
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
-            trainer.fit(task, datamodule=dataset)
+            fit_and_save(trainer, task, dataset, cfg)
 
         print(f"MixTraining")
+
+    elif cfg.train_type == 'consistency_ger':
+
+        ##### consistency_ger training #####
+        cfg.data.dataset.Online = True
+        cfg.data.dataset.Generate = True
+        cfg.data.dataset.has_valid = True
+        task = build_task(cfg)
+        # keep same paths/ranges as online_ger
+        val_dataset_dir = '/workplace/exp_lite/data/simulate_data_test_frame256'
+        # snr_range = [20, 22, 24, 26, 28]
+        snr_range = [18, 20, 22, 24, 26]
+        cfg.data.dataset.random_snr = False
+        cfg.data.dataset.strong_weak = False
+
+        if cfg.data.dataset.frame_num == 64:
+            cfg.data.dataset.pos_block_size = [6, 12]
+            cfg.data.dataset.neg_block_size = [6, 12]
+            cfg.data.pipeline.augment_add_TimeMasking.masking_length = 6
+        elif cfg.data.dataset.frame_num == 128:
+            cfg.data.dataset.pos_block_size = [6, 24]
+            cfg.data.dataset.neg_block_size = [6, 24]
+            cfg.data.pipeline.augment_add_TimeMasking.masking_length = 12
+        elif cfg.data.dataset.frame_num == 256:
+            cfg.data.dataset.pos_block_size = [6, 48]
+            cfg.data.dataset.neg_block_size = [6, 48]
+            cfg.data.pipeline.augment_add_TimeMasking.masking_length = 24
+
+        print("cfg.data.dataset.block_size: ", cfg.data.dataset.block_size)
+        print("cfg.model.swin_img_size: ", cfg.model.swin_img_size)
+        print("data.dataset.freq_shift: ", cfg.data.dataset.freq_shift)
+        print("data.dataset.time_masking: ", cfg.data.dataset.time_masking)
+
+        for i, snr in enumerate(snr_range):
+
+            pos_snr = snr * -1
+            if i < len(snr_range) - 1:
+                next_snr = snr_range[i + 1]
+                neg_snr = random.randint(snr, next_snr) * -1
+            else:
+                neg_snr = pos_snr
+
+            cfg.data.dataset.pos_snr = pos_snr
+            cfg.data.dataset.neg_snr = neg_snr
+            cfg.data.dataset.snr = pos_snr
+            cfg.data.dataset.name_val = [f"mix_val"]
+            cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt")]
+
+            # stage1 simple disturbance
+            cfg.trainer.max_epochs = 5
+            cfg.data.dataset.num_lines_type = 'S'
+            cfg.data.dataset.pos_intermittency_on_prob = 0.9
+            cfg.data.dataset.neg_intermittency_on_prob = 0.8
+            cfg.data.dataset.pos_jitter_prob = 0.05
+            cfg.data.dataset.neg_jitter_prob = 0.1
+
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            fit_and_save(trainer, task, dataset, cfg)
+
+            # stage2 complex disturbance
+            cfg.trainer.max_epochs = 35
+            cfg.data.dataset.num_lines_type = 'L'
+            cfg.data.dataset.pos_intermittency_on_prob = 0.8
+            cfg.data.dataset.neg_intermittency_on_prob = 0.75
+            cfg.data.dataset.pos_jitter_prob = 0.1
+            cfg.data.dataset.neg_jitter_prob = 0.15
+
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            fit_and_save(trainer, task, dataset, cfg)
+
         cfg.data.dataset.random_snr = True
         cfg.trainer.max_epochs = 50
         cfg.data.dataset.num_lines_type = 'L'
         cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
         cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
-        cfg.data.dataset.intermittency_on_prob = 0.7
-        cfg.data.dataset.jitter_prob = 0.2
+        cfg.data.dataset.pos_intermittency_on_prob = 0.8
+        cfg.data.dataset.neg_intermittency_on_prob = 0.7
+        cfg.data.dataset.pos_jitter_prob = 0.1
+        cfg.data.dataset.neg_jitter_prob = 0.15
         dataset = build_dataset(cfg)
         trainer = build_trainer(cfg)
-        trainer.fit(task, datamodule=dataset)
+        fit_and_save(trainer, task, dataset, cfg)
 
     elif cfg.train_type == 'online':
 

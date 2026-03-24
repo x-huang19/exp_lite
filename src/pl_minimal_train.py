@@ -11,9 +11,10 @@ from pytorch_lightning.callbacks import ModelCheckpoint
 
 
 class NpyListDataset(Dataset):
-    def __init__(self, list_path: str) -> None:
+    def __init__(self, list_path: str, return_path: bool = False) -> None:
         if not os.path.isfile(list_path):
             raise FileNotFoundError(f"List file not found: {list_path}")
+        self.return_path = return_path
         self.samples = []
         with open(list_path, "r", encoding="utf-8") as f:
             for line in f:
@@ -39,6 +40,8 @@ class NpyListDataset(Dataset):
         arr = np.load(path)
         x = torch.from_numpy(arr).float()
         y = torch.tensor([label], dtype=torch.float32)
+        if self.return_path:
+            return x, y, path
         return x, y
 
 
@@ -189,6 +192,13 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--log-every-n-steps", type=int, default=50)
     parser.add_argument("--deterministic", action="store_true")
+    parser.add_argument("--ckpt-dir", type=str, default="checkpoints")
+    parser.add_argument(
+        "--ckpt-name",
+        type=str,
+        default="epoch={epoch}-val_acc={val_acc:.4f}",
+        help="ModelCheckpoint filename template",
+    )
     args = parser.parse_args()
 
     pl.seed_everything(args.seed, workers=True)
@@ -211,6 +221,8 @@ def main() -> None:
     )
 
     ckpt = ModelCheckpoint(
+        dirpath=args.ckpt_dir,
+        filename=args.ckpt_name,
         save_top_k=-1,
         every_n_epochs=1,
         save_on_train_epoch_end=True,
