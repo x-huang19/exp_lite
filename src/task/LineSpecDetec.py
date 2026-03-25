@@ -1,16 +1,13 @@
 import logging
 from typing import Optional
 from pytorch_lightning import LightningModule
-import random
 import torch
 import torch.nn
-import torch.nn as nn
 import torchmetrics
 import os
 from omegaconf import DictConfig
 from src.task.base import BaseTask
 from src.data.training_batch import SpecLineDataBatch as SLDB
-# import matplotlib.pyplot as plt
 import numpy as np
 
 log = logging.getLogger(__name__)
@@ -52,18 +49,32 @@ class LineSpecDetecTask(BaseTask):
         self.label_exist = hyperparameter_config.label_exist
         self.save_flag = hyperparameter_config.save_flag # 决定是否保存训练数据
         self.save_dir = '/data/gpfs/liuzhengkun/cds/huangxian/train_online_0613'
+        self.is_deeplofar = hasattr(model, "training_step_core")
 
-        # used to keep track of training/val accuracy
+        # used to keep track of training/val metrics
         self.metric_train_acc = torchmetrics.Accuracy(task='binary')
         self.metric_train_loss = torchmetrics.MeanMetric()
         self.metric_train_loss_cos = torchmetrics.MeanMetric()
         self.metric_val_acc = torchmetrics.Accuracy(task='binary')
         self.metric_val_loss = torchmetrics.MeanMetric()
         self.metric_val_LLA = torchmetrics.MeanMetric()
+        self.metric_train_det_loss = torchmetrics.MeanMetric()
+        self.metric_train_rec_loss = torchmetrics.MeanMetric()
+        self.metric_train_ls_loss = torchmetrics.MeanMetric()
+        self.metric_val_det_loss = torchmetrics.MeanMetric()
+        self.metric_val_rec_loss = torchmetrics.MeanMetric()
+        self.metric_val_ls_loss = torchmetrics.MeanMetric()
+        self.metric_val_precision = torchmetrics.Precision(task='binary')
+        self.metric_val_recall = torchmetrics.Recall(task='binary')
+        self.metric_val_f1 = torchmetrics.F1Score(task='binary')
+        self.metric_val_auc = torchmetrics.AUROC(task='binary')
+        self.metric_val_rec_iou = torchmetrics.MeanMetric()
+        self.metric_val_rec_dice = torchmetrics.MeanMetric()
+        self.metric_val_rec_pixel_f1 = torchmetrics.MeanMetric()
+        self._val_auc_updated = False
+        self._val_rec_updated = False
 
         self.my_epoch = 0
-        # self.confusion = torchmetrics.ConfusionMatrix(num_classes=2)
-        # self.metric_train_LLA = LineLocationMetric()
     
     def prepare(self, batch: SLDB):
         if hasattr(batch, "pos_input"):
@@ -77,6 +88,27 @@ class LineSpecDetecTask(BaseTask):
         
         if self.save_flag:
             os.makedirs(os.path.join(self.save_dir, f'train_online_{self.my_epoch}'), exist_ok=True)
+
+    @staticmethod
+    def _compute_segmentation_metrics(pred: torch.Tensor, target: torch.Tensor, threshold: float = 0.5):
+        pred_bin = (pred > threshold).float()
+        target_bin = (target > threshold).float()
+
+        pred_flat = pred_bin.view(pred_bin.shape[0], -1)
+        target_flat = target_bin.view(target_bin.shape[0], -1)
+
+        intersection = (pred_flat * target_flat).sum(dim=1)
+        pred_sum = pred_flat.sum(dim=1)
+        target_sum = target_flat.sum(dim=1)
+        union = pred_sum + target_sum - intersection
+
+        iou = intersection / union.clamp_min(1.0)
+        dice = 2.0 * intersection / (pred_sum + target_sum).clamp_min(1.0)
+        precision = intersection / pred_sum.clamp_min(1.0)
+        recall = intersection / target_sum.clamp_min(1.0)
+        pixel_f1 = 2.0 * precision * recall / (precision + recall).clamp_min(1e-9)
+
+        return iou.mean(), dice.mean(), pixel_f1.mean()
 
     def training_step(
         self,
@@ -95,13 +127,32 @@ class LineSpecDetecTask(BaseTask):
                 np.save(os.path.join(save_path, f'{self.global_step}_{batch_idx}_{b}_spec.npy'), spec_numpy)
                 np.save(os.path.join(save_path, f'{self.global_step}_{batch_idx}_{b}_label.npy'), label_numpy)
 
-        if is_pair:
+        if self.is_deeplofar:
+            if is_pair:
+                raise ValueError("DeepLofar does not support pair consistency batches.")
+            outputs = self.model.training_step_core(audio_input, label)
+            loss = outputs["loss"]
+            y_cls = outputs["y_cls"]
+            pos_prob = outputs["probs"][:, 1]
+            pred_cls = (pos_prob > 0.5).long()
+
+            self._log_train_loss(loss.item(), batch_idx)
+            self.metric_train_det_loss(outputs["loss_det"].item())
+            self.metric_train_rec_loss(outputs["loss_rec"].item())
+            self.metric_train_ls_loss(outputs["loss_ls"].item())
+            self._log_train_det_loss(batch_idx)
+            self._log_train_rec_loss(batch_idx)
+            self._log_train_ls_loss(batch_idx)
+            self._log_train_acc(pos_prob.detach(), y_cls.detach(), batch_idx)
+        elif is_pair:
             loss_Consistency, loss = self.model.forward_pair(audio_input, label, neg_input, neg_label)
+            self._log_train_loss(loss.item(), batch_idx)
+            self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
         else:
             loss_Consistency, loss = self.model.forward_train(audio_input, label)
-        
-        self._log_train_loss(loss.item(), batch_idx)
-        self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
+
+            self._log_train_loss(loss.item(), batch_idx)
+            self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
         self.log('global_step', float(self.global_step))
         
         return {"loss": loss}
@@ -113,21 +164,91 @@ class LineSpecDetecTask(BaseTask):
     ):  
         audio_input, label, _, _, _ = self.prepare(batch)
         label = (label > 0.2).float()
-        batch_size_val = audio_input.shape[0]
-        with torch.cuda.amp.autocast(False) and torch.no_grad():
-            loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
-        
-        self.metric_val_loss(loss.item())
-        for b in range(batch_size_val):
-            self.metric_val_LLA(LLA_metric(pred_sigmoid[b,:,:].squeeze(), label[b,:,:].squeeze(), self.threshold, 1))
+
+        if self.is_deeplofar:
+            with torch.cuda.amp.autocast(False):
+                outputs = self.model.validation_step_core(audio_input, label)
+            pos_prob = outputs["probs"][:, 1].detach()
+            y_cls = outputs["y_cls"].detach()
+            pred_cls = (pos_prob > 0.5).long()
+            self.metric_val_loss(outputs["loss"].item())
+            self.metric_val_det_loss(outputs["loss_det"].item())
+            self.metric_val_rec_loss(outputs["loss_rec"].item())
+            self.metric_val_ls_loss(outputs["loss_ls"].item())
+            self.metric_val_acc(pos_prob, y_cls)
+            self.metric_val_precision(pos_prob, y_cls)
+            self.metric_val_recall(pos_prob, y_cls)
+            self.metric_val_f1(pos_prob, y_cls)
+            if y_cls.min() != y_cls.max():
+                self.metric_val_auc(pos_prob, y_cls)
+                self._val_auc_updated = True
+
+            pos_mask = y_cls == 1
+            if pos_mask.any():
+                rec_pred = outputs["recovery_prob"].detach()[pos_mask]
+                rec_target = outputs["y_map"].detach()[pos_mask]
+                iou, dice, pixel_f1 = self._compute_segmentation_metrics(rec_pred, rec_target)
+                self.metric_val_rec_iou(iou)
+                self.metric_val_rec_dice(dice)
+                self.metric_val_rec_pixel_f1(pixel_f1)
+                batch_pos = rec_pred.shape[0]
+                for b in range(batch_pos):
+                    self.metric_val_LLA(
+                        LLA_metric(
+                            rec_pred[b].squeeze(),
+                            rec_target[b].squeeze(),
+                            self.threshold,
+                            1,
+                        )
+                    )
+                self._val_rec_updated = True
+        else:
+            batch_size_val = audio_input.shape[0]
+            with torch.cuda.amp.autocast(False) and torch.no_grad():
+                loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
+            
+            self.metric_val_loss(loss.item())
+            for b in range(batch_size_val):
+                self.metric_val_LLA(LLA_metric(pred_sigmoid[b,:,:].squeeze(), label[b,:,:].squeeze(), self.threshold, 1))
 
     def on_validation_epoch_end(self):
-
         self.log("val_loss", self.metric_val_loss.compute(), on_epoch=True, prog_bar=True)
         self.metric_val_loss.reset()
 
-        self.log("val_LLA", self.metric_val_LLA.compute(), on_epoch=True, prog_bar=True)
-        self.metric_val_LLA.reset()
+        if self.is_deeplofar:
+            self.log("val_det_loss", self.metric_val_det_loss.compute(), on_epoch=True, prog_bar=False)
+            self.log("val_rec_loss", self.metric_val_rec_loss.compute(), on_epoch=True, prog_bar=False)
+            self.log("val_ls_loss", self.metric_val_ls_loss.compute(), on_epoch=True, prog_bar=False)
+            self.log("val_acc", self.metric_val_acc.compute(), on_epoch=True, prog_bar=True)
+            self.log("val_precision", self.metric_val_precision.compute(), on_epoch=True, prog_bar=False)
+            self.log("val_recall", self.metric_val_recall.compute(), on_epoch=True, prog_bar=False)
+            self.log("val_f1", self.metric_val_f1.compute(), on_epoch=True, prog_bar=True)
+            if self._val_rec_updated:
+                self.log("val_LLA", self.metric_val_LLA.compute(), on_epoch=True, prog_bar=True)
+            if self._val_auc_updated:
+                self.log("val_auc", self.metric_val_auc.compute(), on_epoch=True, prog_bar=False)
+            if self._val_rec_updated:
+                self.log("val_rec_iou", self.metric_val_rec_iou.compute(), on_epoch=True, prog_bar=False)
+                self.log("val_rec_dice", self.metric_val_rec_dice.compute(), on_epoch=True, prog_bar=False)
+                self.log("val_rec_pixel_f1", self.metric_val_rec_pixel_f1.compute(), on_epoch=True, prog_bar=False)
+
+            self.metric_val_det_loss.reset()
+            self.metric_val_rec_loss.reset()
+            self.metric_val_ls_loss.reset()
+            self.metric_val_acc.reset()
+            self.metric_val_precision.reset()
+            self.metric_val_recall.reset()
+            self.metric_val_f1.reset()
+            self.metric_val_LLA.reset()
+            self.metric_val_auc.reset()
+            self.metric_val_rec_iou.reset()
+            self.metric_val_rec_dice.reset()
+            self.metric_val_rec_pixel_f1.reset()
+            self._val_auc_updated = False
+            self._val_rec_updated = False
+        else:
+            self.log("val_LLA", self.metric_val_LLA.compute(), on_epoch=True, prog_bar=True)
+            self.metric_val_LLA.reset()
 
         self.my_epoch += 1
 
@@ -156,6 +277,39 @@ class LineSpecDetecTask(BaseTask):
                 prog_bar=True,
             )
             self.metric_train_loss.reset()
+
+    def _log_train_det_loss(self, batch_idx: int):
+        if batch_idx % 10 == 0:
+            self.log(
+                "tra_loss_det",
+                self.metric_train_det_loss.compute(),
+                on_step=True,
+                on_epoch=False,
+                prog_bar=False,
+            )
+            self.metric_train_det_loss.reset()
+
+    def _log_train_rec_loss(self, batch_idx: int):
+        if batch_idx % 10 == 0:
+            self.log(
+                "tra_loss_rec",
+                self.metric_train_rec_loss.compute(),
+                on_step=True,
+                on_epoch=False,
+                prog_bar=False,
+            )
+            self.metric_train_rec_loss.reset()
+
+    def _log_train_ls_loss(self, batch_idx: int):
+        if batch_idx % 10 == 0:
+            self.log(
+                "tra_loss_ls",
+                self.metric_train_ls_loss.compute(),
+                on_step=True,
+                on_epoch=False,
+                prog_bar=False,
+            )
+            self.metric_train_ls_loss.reset()
 
     def _log_train_loss_cos(self, loss: torch.Tensor, batch_idx: int):
 

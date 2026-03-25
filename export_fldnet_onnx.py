@@ -10,7 +10,8 @@ class FLDNetOnnxWrapper(nn.Module):
     def __init__(self, checkpoint: str, model_type: str):
         super().__init__()
         cfg = FLDNetModelConfig(model_type=model_type)
-        self.model = FLDNetModel.build(cfg, checkpoint).eval()
+        self.model = FLDNetModel.build(cfg, checkpoint)
+        self.model.encoder.prepare_for_onnx_export()
 
     def forward(self, x):
         y = self.model.encoder(x)

@@ -50,8 +50,8 @@ function run() {
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        # pro="0106_$model-DualFLDNet-lr4e-31e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type"
-        pro="20260205-MeanTeacherconsistency$consistency_a-$model-DualFLDNet-lr4e-framelength$frame_num-$train_type-localloss$local_loss"
+        time_tag=$(date +%F)
+        pro="${time_tag}-${model}-lr4e-framelength${frame_num}-${train_type}-localloss${local_loss}"
         config_debug=""
     fi
     exp=$model
@@ -150,6 +150,22 @@ function run() {
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"
 
+    elif [ $model == 'DeepLofar' ]; then
+        if [ $train_type == 'consistency_ger' ]; then
+            echo "DeepLofar does not support consistency_ger because it requires H0/H1 batches."
+            exit 1
+        fi
+        config_model="model=DeepLofar
+                      model.backbone=alexnet model.in_channels=1 model.num_classes=2
+                      model.det_loss_weight=0.0 model.rec_loss_weight=1.0
+                      model.use_ls_loss=True model.ls_loss_weight=0.1
+                      model.saliency_mode=bp model.dropout=$dropout
+                      data.dataset.allow_noise_only=True data.dataset.h0_ratio=0.5
+                      data.dataset.n_frames=$frame_num
+                      callback.checkpoint.monitor=val_LLA
+                      callback.checkpoint.mode=max
+                      callback.checkpoint.filename='{global_step}-{tra_loss:.3f}-{val_LLA:.3f}'"
+
     elif [ $model == 'FLDNet_transformer' ]; then
         config_model="model=FLDNet_transformer
                       model.frame_num_max=$frame_num model.freq_num=256
@@ -183,10 +199,12 @@ function run() {
     elif [ $lrconfig == 'constant' ]; then
         config_optim1="optim/algo=adam optim.algo.weight_decay=1e-4 optim.algo.lr=1e-4
                        optim/schedule=constant"
+        one_cycle=$one_epoch
     
     elif [ $lrconfig == 'warmup' ]; then # TODO
         config_optim1="optim/algo=adam optim.algo.weight_decay=1e-4 optim.algo.lr=1e-3
                        optim/schedule=constant "
+        one_cycle=$one_epoch
     else
         echo invalid lrconfig: $lrconfig
         exit 1

@@ -15,7 +15,7 @@ from src.data.training_batch import SpecLineDataBatch as SLDB
 from src.data.training_batch import SpecLineDataSample as SLDS
 from src.data.preprocess.base import Preprocessor
 from src.utils import pad_wav
-from src.data.preprocess.spec_augment import generate_spec
+from src.data.preprocess.spec_augment import generate_noise_only_spec, generate_spec
 import scipy.io
 import scipy
 
@@ -159,25 +159,35 @@ class DatasetOnlineGenerate:
         else:
             choose_noise_type = self.cfg.noise_type
 
-        spec, label = generate_spec(
-                snr, 
-                self.cfg.num_lines_type, 
-                self.cfg.intermittency, 
-                self.cfg.freq_shift,
-                self.cfg.group,
-                self.cfg.strong_weak,
-                self.cfg.block_size,        
-                self.cfg.intermittency_on_prob,
-                self.cfg.intermittency_on_variation,
-                self.cfg.intermittency_offscale,
-                self.cfg.jitter_prob,
-                self.cfg.jitter_range,
-                self.cfg.n_freq,
-                self.cfg.n_frames,
-                self.cfg.res,
-                choose_noise_type,
-                self.jtc_noise
-        )
+        is_noise_only = self.cfg.allow_noise_only and random.random() < self.cfg.h0_ratio
+        if is_noise_only:
+            spec, label = generate_noise_only_spec(
+                n_freq=self.cfg.n_freq,
+                n_frames=self.cfg.n_frames,
+                res=self.cfg.res,
+                noise_type=choose_noise_type,
+                jtc_noise=self.jtc_noise,
+            )
+        else:
+            spec, label = generate_spec(
+                    snr, 
+                    self.cfg.num_lines_type, 
+                    self.cfg.intermittency, 
+                    self.cfg.freq_shift,
+                    self.cfg.group,
+                    self.cfg.strong_weak,
+                    self.cfg.block_size,        
+                    self.cfg.intermittency_on_prob,
+                    self.cfg.intermittency_on_variation,
+                    self.cfg.intermittency_offscale,
+                    self.cfg.jitter_prob,
+                    self.cfg.jitter_range,
+                    self.cfg.n_freq,
+                    self.cfg.n_frames,
+                    self.cfg.res,
+                    choose_noise_type,
+                    self.jtc_noise
+            )
 
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
@@ -285,6 +295,8 @@ class SimulateConfig:
     jtc_noise_matpath: str = './test.mat',
     mix_noise: bool = False,
     frame_num: int = 64 ## train frame
+    allow_noise_only: bool = False
+    h0_ratio: float = 0.5
 
 class RandomLengthCollate:
     '''
@@ -318,23 +330,31 @@ class RandomLengthCollate:
         label_list = []
         keys = []
         for idx in batch_indices:
-
-            spec, label = generate_spec(
-                    snr, 
-                    self.cfg.num_lines_type, 
-                    self.cfg.intermittency, 
-                    self.cfg.freq_shift,
-                    self.cfg.group,
-                    self.cfg.strong_weak,
-                    block_size,        
-                    self.cfg.intermittency_on_prob,
-                    self.cfg.intermittency_on_variation,
-                    self.cfg.intermittency_offscale,
-                    self.cfg.jitter_prob,
-                    self.cfg.jitter_range,
-                    self.cfg.n_freq,
-                    length
-            )
+            is_noise_only = self.cfg.allow_noise_only and random.random() < self.cfg.h0_ratio
+            if is_noise_only:
+                spec, label = generate_noise_only_spec(
+                    n_freq=self.cfg.n_freq,
+                    n_frames=length,
+                    res=self.cfg.res,
+                    noise_type=self.cfg.noise_type,
+                )
+            else:
+                spec, label = generate_spec(
+                        snr, 
+                        self.cfg.num_lines_type, 
+                        self.cfg.intermittency, 
+                        self.cfg.freq_shift,
+                        self.cfg.group,
+                        self.cfg.strong_weak,
+                        block_size,        
+                        self.cfg.intermittency_on_prob,
+                        self.cfg.intermittency_on_variation,
+                        self.cfg.intermittency_offscale,
+                        self.cfg.jitter_prob,
+                        self.cfg.jitter_range,
+                        self.cfg.n_freq,
+                        length
+                )
             spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
             label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
             p = self.pipeline[0]

@@ -184,9 +184,9 @@ def train(cfg: DictConfig):
         # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_strongweak'
         # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_freqshift'
         val_dataset_dir = '/workplace/exp_lite/data/simulate_data_test_frame256'
-        snr_range = [18, 20, 22, 24, 26]
+        # snr_range = [18, 20, 22, 24, 26]
         # snr_range = [12, 16, 20, 24, 28]
-        # snr_range = [20, 22, 24, 26, 28]
+        snr_range = [20, 22, 24, 26, 28]
         cfg.data.dataset.random_snr = False
         cfg.data.dataset.strong_weak = False
 
@@ -201,11 +201,9 @@ def train(cfg: DictConfig):
             cfg.data.pipeline.augment_add_TimeMasking.masking_length = 20
 
         print("cfg.data.dataset.block_size: ", cfg.data.dataset.block_size)
-        print("cfg.model.swin_img_size: ", cfg.model.swin_img_size)
         print("data.dataset.intermittency: ", cfg.data.dataset.intermittency)
         print("data.dataset.freq_shift: ", cfg.data.dataset.freq_shift)
         print("data.dataset.time_masking: ", cfg.data.dataset.time_masking)
-        cfg.data.pipeline.augment_add_TimeMasking.masking_length = 20
 
         for snr in snr_range:
             
@@ -234,6 +232,16 @@ def train(cfg: DictConfig):
             fit_and_save(trainer, task, dataset, cfg)
 
         print(f"MixTraining")
+        cfg.data.dataset.random_snr = True
+        cfg.trainer.max_epochs = 50
+        cfg.data.dataset.num_lines_type = 'L'
+        cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
+        cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
+        cfg.data.dataset.intermittency_on_prob = 0.7
+        cfg.data.dataset.jitter_prob = 0.2
+        dataset = build_dataset(cfg)
+        trainer = build_trainer(cfg)
+        fit_and_save(trainer, task, dataset, cfg)
 
     elif cfg.train_type == 'consistency_ger':
 

@@ -42,3 +42,5 @@ res: 1
 noise_type: white
 jtc_noise_matpath: /workplace/data/wav/noise/ArrayData_20240201081401_2161_237f_339f-890b_902b.mat
 mix_noise: False
+h0_ratio: 0.5
+allow_noise_only: False

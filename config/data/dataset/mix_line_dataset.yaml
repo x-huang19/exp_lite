@@ -36,3 +36,5 @@ jitter_prob: 0.01
 jitter_range: 2
 n_freq: 256
 n_frames: 64
+h0_ratio: 0.5
+allow_noise_only: False

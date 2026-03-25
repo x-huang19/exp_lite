@@ -359,6 +359,41 @@ def generate_spec(snr: int = -10,
         return_wav=return_wav,
     )
 
+
+def generate_noise_only_spec(
+    n_freq: int = 256,
+    n_frames: int = 150,
+    res: int = 1,
+    noise_type: str = 'white',
+    jtc_noise=None,
+    return_wav: bool = False,
+):
+    fs = 2000
+    T = fs * res
+    label = np.zeros((n_frames, n_freq), dtype=np.float32)
+
+    if noise_type != 'white':
+        if jtc_noise is None:
+            raise ValueError("jtc_noise is required when noise_type is not white")
+        noise_spec = jtc_noise
+        total_frames, total_freq = noise_spec.shape
+        if total_frames < n_frames or total_freq < n_freq:
+            raise ValueError(
+                f"jtc_noise shape {noise_spec.shape} is smaller than requested {(n_frames, n_freq)}"
+            )
+        frame_start = random.randint(0, total_frames - n_frames)
+        freq_start = random.randint(0, total_freq - n_freq)
+        spec = noise_spec[frame_start:frame_start + n_frames, freq_start:freq_start + n_freq].astype(np.float32)
+        if return_wav:
+            return spec, label, None, fs
+        return spec, label
+
+    wav = np.random.normal(0.0, 1.0, size=(n_frames * T,)).astype(np.float32)
+    spec = extract_spectrogram(wav, fs)[:n_frames, :n_freq].astype(np.float32)
+    if return_wav:
+        return spec, label, wav, fs
+    return spec, label
+
 class SpectralIntermittencyAugment(AugmentWrapper):
     """对频谱图应用幅度中断效果"""
     

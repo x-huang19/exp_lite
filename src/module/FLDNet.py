@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import torch
 import torch.nn as nn
 from torch import Tensor
+from torch.nn.utils.fusion import fuse_conv_bn_eval
 from timm.models.layers import DropPath
 # form timm.layers import DropPath
 # from src.module.layer import (AttentiveStatPool, ChannelWiseCorrelationPooling, FlattenLayer,
@@ -21,6 +22,23 @@ def conv3x3(in_planes: int, out_planes: int, stride: int = 1, groups: int = 1, d
 def conv1x1(in_planes: int, out_planes: int, stride: int = 1) -> nn.Conv2d:
     """1x1 convolution"""
     return nn.Conv2d(in_planes, out_planes, kernel_size=1, stride=stride, bias=False)
+
+def global_avg_pool2d(x: Tensor) -> Tensor:
+    return x.mean(dim=(2, 3), keepdim=True)
+
+def global_max_pool2d(x: Tensor) -> Tensor:
+    x = torch.max(x, dim=2, keepdim=True)[0]
+    x = torch.max(x, dim=3, keepdim=True)[0]
+    return x
+
+def fuse_conv_bn_in_module(module: nn.Module, conv_name: str, bn_name: str) -> None:
+    conv = getattr(module, conv_name, None)
+    bn = getattr(module, bn_name, None)
+    if not isinstance(conv, nn.Conv2d) or not isinstance(bn, nn.BatchNorm2d):
+        return
+    fused_conv = fuse_conv_bn_eval(conv, bn)
+    setattr(module, conv_name, fused_conv)
+    setattr(module, bn_name, nn.Identity())
 
 class SeLayer(nn.Module):
     def __init__(self, channel, reduction=8):
@@ -828,12 +846,11 @@ class VitModule(nn.Module):
         x = self.pos_embed(x)
         xs = self.forward_block(x)
         return xs[-1]
-
-# 注意力特征融合模块（AFF）
 class AFFModule(nn.Module):
     def __init__(self, encoder_channels, decoder_channels):
         super(AFFModule, self).__init__()
         assert encoder_channels == decoder_channels, "encoder_channels must be equal to decoder_channels"   
+        self.export_compat = False
         self.encoder_conv = conv1x1(encoder_channels, encoder_channels)
         self.decoder_conv = conv1x1(decoder_channels, decoder_channels)
         self.out_conv = conv1x1(2 * decoder_channels, decoder_channels) # TODO: 这里需要调整
@@ -870,6 +887,23 @@ class AFFModule(nn.Module):
         X = torch.cat([enhanced_features, decoder_features], dim=1)
         X = self.out_conv(X)
         return X
+
+    def _forward_export_compat(self, encoder_features, decoder_features):
+        e = self.encoder_conv(encoder_features)
+        d = self.decoder_conv(decoder_features)
+        I = e + d
+        As = self.spatial_attention(I)
+        avg_pool = global_avg_pool2d(I)
+        max_pool = global_max_pool2d(I)
+        Ac = self.channel_attention(torch.cat([avg_pool, max_pool], dim=1))
+        enhanced_features = (As * Ac) * encoder_features
+        X = torch.cat([enhanced_features, decoder_features], dim=1)
+        X = self.out_conv(X)
+        return X
+
+    def prepare_for_onnx_export(self) -> None:
+        self.export_compat = True
+        self.forward = self._forward_export_compat
 
 @dataclass
 class FLDNetModuleConfig(VitModuleConfig):
@@ -949,6 +983,29 @@ class FLDNetModule(nn.Module):
         self.out_conv = nn.Sequential(
             conv1x1(self.decoder_channel_num[-1], 1)
         )
+
+    def _prepare_module_for_onnx_export(self, module: nn.Module) -> None:
+        module.eval()
+        if module is not self and hasattr(module, "prepare_for_onnx_export"):
+            module.prepare_for_onnx_export()
+
+        for child in module.children():
+            self._prepare_module_for_onnx_export(child)
+
+        fuse_conv_bn_in_module(module, "conv1", "bn1")
+        fuse_conv_bn_in_module(module, "conv2", "bn2")
+        fuse_conv_bn_in_module(module, "conv3", "bn3")
+
+        if isinstance(module, nn.Sequential):
+            for idx in range(len(module) - 1):
+                if isinstance(module[idx], nn.Conv2d) and isinstance(module[idx + 1], nn.BatchNorm2d):
+                    module[idx] = fuse_conv_bn_eval(module[idx], module[idx + 1])
+                    module[idx + 1] = nn.Identity()
+
+    def prepare_for_onnx_export(self) -> "FLDNetModule":
+        self.eval()
+        self._prepare_module_for_onnx_export(self)
+        return self
 
     def _make_layer(self, block: BLOCK, planes, blocks, stride: int = 1):
         downsample = None
