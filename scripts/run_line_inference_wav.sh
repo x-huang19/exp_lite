@@ -18,8 +18,13 @@ set -euo pipefail
 #   BAND_NUM=2
 #   PLOT=True
 #   PLOT_MODE=separate|triplet|both
+#   SAVE_INPUT_SPEC_MAT=False
 #   VIS_FEATURES=False
 #   FEATURE_DIR=/path/to/feature_dir
+#
+# Notes:
+#   MODEL=DualFLDNet additionally writes input npy files, temp label npy files,
+#   and prediction/test_real.list with "input_npy label_npy" pairs.
 
 WAV_PATH="${1:-}"
 OUT_DIR="${2:-}"
@@ -31,20 +36,21 @@ if [[ ( -z "${WAV_PATH}" && -z "${WAV_DIR}" ) || -z "${OUT_DIR}" ]]; then
   exit 1
 fi
 
-CHECKPOINT="${CHECKPOINT:-}"
+CHECKPOINT="${CHECKPOINT:-/workplace/exp_lite/model/20260106/model_256_dual_254_localloss.ckpt}"
 GPU_ID="${GPU_ID:-0}"
 TH="${TH:-0.5}"
 TH_LIST="${TH_LIST:-[0.5]}"
-SEGMENT_LENGTH="${SEGMENT_LENGTH:-64}"
+SEGMENT_LENGTH="${SEGMENT_LENGTH:-256}"
 FREQ_NUM="${FREQ_NUM:-256}"
-FREQ_LOW="${FREQ_LOW:-300}"
-FREQ_HIGH="${FREQ_HIGH:-812}"
-BAND_NUM="${BAND_NUM:-2}"
+FREQ_LOW="${FREQ_LOW:-30}"
+FREQ_HIGH="${FREQ_HIGH:-286}"
+BAND_NUM="${BAND_NUM:-1}"
 PLOT="${PLOT:-True}"
 PLOT_MODE="${PLOT_MODE:-}"
+SAVE_INPUT_SPEC_MAT="${SAVE_INPUT_SPEC_MAT:-False}"
 VIS_FEATURES="${VIS_FEATURES:-False}"
 FEATURE_DIR="${FEATURE_DIR:-}"
-MODEL="${MODEL:-FLDNet}"
+MODEL="${MODEL:-DualFLDNet}"
 
 EXTRA_ARGS=()
 if [[ -n "${CHECKPOINT}" ]]; then
@@ -97,6 +103,7 @@ python line_inference_wav.py \
   freq_low="${FREQ_LOW}" \
   band_num="${BAND_NUM}" \
   plot="${PLOT}" \
+  save_input_spec_mat="${SAVE_INPUT_SPEC_MAT}" \
   visualize_features="${VIS_FEATURES}" \
   "${EXTRA_ARGS[@]}"
 

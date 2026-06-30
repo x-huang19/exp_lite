@@ -10,13 +10,15 @@ from torch import Tensor
 
 from src.module.FLDNet import CompositeLoss
 from src.module.DeepLofar import DeepLofarModule, DeepLofarModuleConfig
+from src.model.FLDNet import extract_compensated_spectrum
 from src.utils import print
 
 
 @dataclass
 class DeepLofarModelConfig(DeepLofarModuleConfig):
-    det_loss_weight: float = 0.0
-    rec_loss_weight: float = 1.0
+    frame_num_max: int = 64
+    freq_num: int = 256
+    is_random_length_train: bool = False
     use_ls_loss: bool = True
     ls_loss_weight: float = 0.1
     saliency_mode: str = "bp"
@@ -32,12 +34,17 @@ def compute_saliency(
 ) -> Tensor:
     if mode != "bp":
         raise NotImplementedError(f"unsupported saliency mode: {mode}")
-    with torch.enable_grad():
+    with torch.inference_mode(False), torch.enable_grad():
         if not x.requires_grad:
             x = x.requires_grad_(True)
         if logits is None or not logits.requires_grad:
             logits = model.forward(x)
-        score_h1 = logits[:, 1].sum()
+        if logits.dim() == 1:
+            score_h1 = logits.sum()
+        elif logits.shape[1] == 1:
+            score_h1 = logits[:, 0].sum()
+        else:
+            score_h1 = logits[:, 1].sum()
         saliency = torch.autograd.grad(
             score_h1,
             x,
@@ -91,16 +98,16 @@ def compute_recovery_loss(saliency: Tensor, y_map: Tensor, y_cls: Tensor, eps: f
 
 
 def training_step(batch: Dict[str, Tensor], model: "DeepLofarModel", optimizer=None):
-    outputs = model.training_step_core(batch["x"], batch["y_map"])
+    ls_loss, loss = model.forward_train(batch["x"], batch["y_map"])
     if optimizer is not None:
         optimizer.zero_grad()
-        outputs["loss"].backward()
+        loss.backward()
         optimizer.step()
-    return outputs
+    return {"ls_loss": ls_loss, "loss": loss}
 
 
 def validation_step(batch: Dict[str, Tensor], model: "DeepLofarModel"):
-    return model.validation_step_core(batch["x"], batch["y_map"])
+    return model.forward_val(batch["x"], batch["y_map"])
 
 
 class DeepLofarModel(LightningModule):
@@ -108,15 +115,78 @@ class DeepLofarModel(LightningModule):
         super().__init__()
         self.cfg = cfg
         self.encoder = DeepLofarModule(cfg)
-        self.ce_loss = nn.CrossEntropyLoss()
+        self.loss = nn.BCEWithLogitsLoss()
         self.ls_loss = CompositeLoss()
+        self.use_ls_loss = cfg.use_ls_loss
+        self.ls_loss_weight = cfg.ls_loss_weight
+        self.sigmoid = nn.Sigmoid()
+        self.frame_num_max = cfg.frame_num_max
+        self.freq_num = cfg.freq_num
+        self.is_random_length_train = cfg.is_random_length_train
+        self.requires_input_grad = True
 
-    def forward(self, x: Tensor) -> Tensor:
+    def forward_class_logits(self, x: Tensor) -> Tensor:
         return self.encoder.forward_logits(x)
 
+    def _forward_map_logits(self, x: Tensor, create_graph: bool = False) -> Tensor:
+        with torch.inference_mode(False), torch.enable_grad():
+            x = x.float().requires_grad_(True)
+            logits = self.forward_class_logits(x)
+            saliency = self.compute_saliency(
+                x,
+                logits=logits,
+                mode=self.cfg.saliency_mode,
+                create_graph=create_graph,
+            )
+            return saliency.clamp(min=-30.0, max=30.0)
+
+    def preprocess_feat(self, x: Tensor, label: Tensor):
+        _, T, _ = x.shape
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2))
+        x = x.transpose(1, 2)
+        x_norm_global = x_norm_global.transpose(1, 2)
+        x_feat = x_norm_global.clone()
+
+        if not self.is_random_length_train:
+            if T == self.frame_num_max:
+                frame_start = 0
+            else:
+                frame_start = torch.randint(0, T - self.frame_num_max, (1,), device=x.device).item()
+            x_norm_global = x_norm_global[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+            label = label[:, frame_start:frame_start + self.frame_num_max, :self.freq_num]
+        else:
+            x_norm_global = x_norm_global[:, :, :self.freq_num]
+            label = label[:, :, :self.freq_num]
+        return x_feat, x_norm_global, label
+
+    def preprocess_inference(self, x: Tensor, label: Tensor):
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2))
+        x = x.transpose(1, 2)
+        x_norm_global = x_norm_global.transpose(1, 2)
+        x_feat = x_norm_global.clone()
+        x_norm_global = x_norm_global[:, :, :self.freq_num]
+        label = label[:, :, :self.freq_num]
+        return x_feat, x_norm_global, label
+
+    def preprocess_x(self, x: Tensor):
+        x, x_norm_global = extract_compensated_spectrum(x.transpose(1, 2))
+        x = x.transpose(1, 2)
+        x_norm_global = x_norm_global.transpose(1, 2)
+        x_feat = x_norm_global.clone()
+        x_norm_global = x_norm_global[:, :, :self.freq_num]
+        return x_feat, x_norm_global
+
+    def forward(self, x: Tensor) -> Tensor:
+        pred = self._forward_map_logits(x, create_graph=False)
+        return self.sigmoid(pred)
+
     def forward_with_probs(self, x: Tensor) -> Tuple[Tensor, Tensor]:
-        logits = self.forward(x)
-        probs = F.softmax(logits, dim=1)
+        logits = self.forward_class_logits(x)
+        if logits.shape[1] == 1:
+            pos_prob = torch.sigmoid(logits)
+            probs = torch.cat([1.0 - pos_prob, pos_prob], dim=1)
+        else:
+            probs = F.softmax(logits, dim=1)
         return logits, probs
 
     def compute_saliency(
@@ -145,58 +215,57 @@ class DeepLofarModel(LightningModule):
         y_cls = (y_map.view(y_map.shape[0], -1).amax(dim=1) > 0.5).long()
         return y_cls
 
-    def compute_detection_loss(self, logits: Tensor, y_cls: Tensor) -> Tensor:
-        return self.ce_loss(logits, y_cls)
-
     def compute_recovery_loss(self, saliency: Tensor, y_map: Tensor, y_cls: Tensor) -> Tensor:
         return compute_recovery_loss(saliency, y_map, y_cls, eps=self.cfg.eps)
 
-    def _shared_step(self, x: Tensor, y_map: Tensor, create_graph: bool) -> Dict[str, Tensor]:
-        if y_map.dim() == 3:
-            y_map = y_map.unsqueeze(1)
+    def forward_train(self, x: Tensor, label: Tensor):
+        x = x.squeeze(1)
+        label = label.squeeze(1)
+        _, x, label = self.preprocess_feat(x, label)
 
-        with torch.enable_grad():
+        with torch.inference_mode(False), torch.enable_grad():
             with torch.cuda.amp.autocast(False):
-                x = x.clone().detach().float().requires_grad_(True)
-                y_map = y_map.float()
-                logits, probs = self.forward_with_probs(x)
-                saliency, recovery_prob = self.recover(
-                    x,
-                    logits=logits,
-                    mode=self.cfg.saliency_mode,
-                    create_graph=create_graph,
-                )
-                y_cls = self.derive_cls_label(y_map)
-                loss_det = self.compute_detection_loss(logits, y_cls)
-                loss_rec = self.compute_recovery_loss(saliency, y_map, y_cls)
-                if self.cfg.use_ls_loss:
-                    loss_ls = self.ls_loss(saliency.squeeze(1), y_map.squeeze(1))
+                pred = self._forward_map_logits(x.unsqueeze(1), create_graph=True).squeeze(1)
+                loss = self.loss(pred, label)
+                if self.use_ls_loss:
+                    ls_loss = self.ls_loss(pred, label)
+                    loss = loss + ls_loss * self.ls_loss_weight
                 else:
-                    loss_ls = saliency.new_tensor(0.0)
-                loss = (
-                    self.cfg.det_loss_weight * loss_det
-                    + self.cfg.rec_loss_weight * loss_rec
-                    + self.cfg.ls_loss_weight * loss_ls
-                )
+                    ls_loss = torch.tensor(0.0, device=pred.device)
+        return ls_loss, loss
 
-        return {
-            "loss": loss,
-            "loss_det": loss_det.detach(),
-            "loss_rec": loss_rec.detach(),
-            "loss_ls": loss_ls.detach(),
-            "logits": logits,
-            "probs": probs,
-            "y_cls": y_cls,
-            "y_map": y_map,
-            "saliency": saliency,
-            "recovery_prob": recovery_prob,
-        }
+    def forward_val(self, x: Tensor, label: Tensor):
+        x = x.squeeze(1)
+        label = label.squeeze(1)
+        _, x, label = self.preprocess_feat(x, label)
 
-    def training_step_core(self, x: Tensor, y_map: Tensor) -> Dict[str, Tensor]:
-        return self._shared_step(x, y_map, create_graph=True)
+        with torch.inference_mode(False), torch.enable_grad():
+            with torch.cuda.amp.autocast(False):
+                pred = self._forward_map_logits(x.unsqueeze(1), create_graph=False).squeeze(1)
+                loss = self.loss(pred, label)
+                if self.use_ls_loss:
+                    ls_loss = self.ls_loss(pred, label)
+                    loss = loss + ls_loss * self.ls_loss_weight
+                else:
+                    ls_loss = torch.tensor(0.0, device=pred.device)
+        return ls_loss, loss, self.sigmoid(pred), label
 
-    def validation_step_core(self, x: Tensor, y_map: Tensor) -> Dict[str, Tensor]:
-        return self._shared_step(x, y_map, create_graph=False)
+    def forward_inference(self, x: Tensor, label: Tensor, return_features: bool = False):
+        x = x.squeeze(1)
+        label = label.squeeze(1)
+        x_feat, x, label = self.preprocess_inference(x, label)
+        with torch.inference_mode(False), torch.enable_grad():
+            pred = self._forward_map_logits(x.unsqueeze(1), create_graph=False).squeeze(1)
+        if return_features:
+            return x_feat, self.sigmoid(pred), label, None
+        return x_feat, self.sigmoid(pred), label
+
+    def forward_inference_x(self, x: Tensor):
+        x = x.squeeze(1)
+        x_feat, x = self.preprocess_x(x)
+        with torch.inference_mode(False), torch.enable_grad():
+            pred = self._forward_map_logits(x.unsqueeze(1), create_graph=False).squeeze(1)
+        return x_feat, self.sigmoid(pred)
 
     @staticmethod
     def build(

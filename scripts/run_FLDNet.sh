@@ -27,9 +27,9 @@ function run() {
     save_flag=False
     random_length=False
     augment=True
-    frame_num=64
+    frame_num=256
     dropout=0.5
-    batch_size=64
+    batch_size=32
     echo $option
     if [ $option == 'debug' ]; then
         pro=debug
@@ -128,10 +128,10 @@ function run() {
         exit 1
     fi
 
-    one_epoch=169
+    one_epoch=85
     if [ $lrconfig == 'cycv1' ]; then
         half_cycle=$((one_epoch))
-        cycle_num=15
+        cycle_num=25
         config_optim1="optim/algo=adamw optim.algo.weight_decay=1e-4 optim/schedule=cyclic
             optim.schedule.scheduler.step_size_up=$half_cycle
             optim.schedule.scheduler.step_size_down=$half_cycle

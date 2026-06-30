@@ -1,6 +1,6 @@
 _target_: src.model.FLDNet.FLDNetModelConfig
 
-# model_type: FLDNet | DualBranchFLDNet | DualBranchFLDNet_v2
+# model_type: FLDNet | DualBranchFLDNet | DualBranchFLDNet_v2 | BiSeNetV2 | TransFuse | SwinUNet
 model_type: FLDNet
 
 FLDNet_input_channel: int = 1
@@ -42,6 +42,44 @@ upsampletype: bilinear
 carafe_up_kernel: 5
 carafe_enc_kernel: 3
 carafe_compressed_channels: None
+
+# BiSeNetV2
+BiSeNetV2_input_channel: 1
+BiSeNetV2_num_classes: 1
+BiSeNetV2_detail_channels: [64, 64, 128]
+BiSeNetV2_semantic_channels: [16, 32, 64, 128]
+BiSeNetV2_semantic_stage_blocks: [2, 2, 4]
+BiSeNetV2_head_mid_channels: 1024
+BiSeNetV2_aux_head_mid_channels: 128
+BiSeNetV2_head_dropout: 0.1
+BiSeNetV2_use_aux_heads: False
+
+# TransFuse
+TransFuse_input_channel: 1
+TransFuse_num_classes: 1
+TransFuse_cnn_channels: [64, 128, 256, 512]
+TransFuse_transformer_embed_dim: 256
+TransFuse_transformer_patch_size: 16
+TransFuse_transformer_depth: 8
+TransFuse_transformer_num_heads: 8
+TransFuse_transformer_mlp_ratio: 4.0
+TransFuse_transformer_drop_rate: 0.0
+TransFuse_fusion_channels: [256, 128, 64]
+TransFuse_decoder_channels: [128, 64, 64]
+TransFuse_head_dropout: 0.1
+
+# SwinUNet
+swin_unet_input_channel: 1
+swin_unet_out_channels: 1
+swin_unet_img_size: [256, 256]
+swin_unet_patch_size: 2
+swin_unet_embed_dim: 96
+swin_unet_depths: [2, 2, 2]
+swin_unet_decoder_depths: [2, 2, 2]
+swin_unet_num_heads: [3, 6, 12]
+swin_unet_bottleneck_depth: 2
+swin_unet_bottleneck_num_heads: 24
+swin_unet_window_size: 7
 
 # spec_pre_emphasis: True
 # spec_sample_rate: 2000

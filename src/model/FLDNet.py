@@ -11,6 +11,9 @@ from pytorch_lightning import LightningModule
 from src.module.FLDNet import FLDNetModule, FLDNetModuleConfig, CompositeLoss
 from src.module.DualBranchFLDNet import DualBranchFLDNet, DualBranchFLDNetModuleConfig
 from src.module.DualBranchFLDNet_v2 import DualBranchFLDNet as DualBranchFLDNet_v2
+from src.module.BiSeNetV2 import BiSeNetV2Module, BiSeNetV2ModuleConfig
+from src.module.TransFuse import TransFuseModule, TransFuseModuleConfig
+from src.module.SwinUNet import SwinUNetModule, SwinUNetModuleConfig
 # from src.module.feature import MelSpecModule, MelSpecModuleConfig, SpecModuleConfig, SpecModule
 
 # from src.module.feature import MelSpecModuleConfig, SpecModuleConfig
@@ -127,11 +130,14 @@ def extract_compensated_spectrum(P: torch.Tensor, eps=1e-9):
 class FLDNetModelConfig(
     FLDNetModuleConfig,
     DualBranchFLDNetModuleConfig,
+    BiSeNetV2ModuleConfig,
+    TransFuseModuleConfig,
+    SwinUNetModuleConfig,
     # SpecModuleConfig,
     FocalLossConfig,
     MaskedBalancedBCELossConfig
 ):
-    # model_type: "FLDNet" | "DualBranchFLDNet" | "DualBranchFLDNet_v2"
+    # model_type: "FLDNet" | "DualBranchFLDNet" | "DualBranchFLDNet_v2" | "BiSeNetV2" | "TransFuse" | "SwinUNet"
     model_type: str = "FLDNet"
     is_random_length_train: bool = False
     frame_num_max: int = 64
@@ -165,6 +171,36 @@ class FLDNetModel(LightningModule):
             if cfg.out_channels != 1:
                 raise ValueError(f"DualBranchFLDNet_v2 expects out_channels=1, got {cfg.out_channels}")
             self.encoder = DualBranchFLDNet_v2(cfg)
+        elif cfg.model_type == 'BiSeNetV2':
+            if cfg.BiSeNetV2_input_channel != 1:
+                raise ValueError(
+                    f"BiSeNetV2 expects BiSeNetV2_input_channel=1, got {cfg.BiSeNetV2_input_channel}"
+                )
+            if cfg.BiSeNetV2_num_classes != 1:
+                raise ValueError(
+                    f"BiSeNetV2 expects BiSeNetV2_num_classes=1, got {cfg.BiSeNetV2_num_classes}"
+                )
+            self.encoder = BiSeNetV2Module(cfg)
+        elif cfg.model_type == 'TransFuse':
+            if cfg.TransFuse_input_channel != 1:
+                raise ValueError(
+                    f"TransFuse expects TransFuse_input_channel=1, got {cfg.TransFuse_input_channel}"
+                )
+            if cfg.TransFuse_num_classes != 1:
+                raise ValueError(
+                    f"TransFuse expects TransFuse_num_classes=1, got {cfg.TransFuse_num_classes}"
+                )
+            self.encoder = TransFuseModule(cfg)
+        elif cfg.model_type == 'SwinUNet':
+            if cfg.swin_unet_input_channel != 1:
+                raise ValueError(
+                    f"SwinUNet expects swin_unet_input_channel=1, got {cfg.swin_unet_input_channel}"
+                )
+            if cfg.swin_unet_out_channels != 1:
+                raise ValueError(
+                    f"SwinUNet expects swin_unet_out_channels=1, got {cfg.swin_unet_out_channels}"
+                )
+            self.encoder = SwinUNetModule(cfg)
         else:
             raise ValueError(f"invalid model_type: {cfg.model_type}")
         

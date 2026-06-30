@@ -9,7 +9,7 @@ import torch.nn.functional as F
 class DeepLofarModuleConfig:
     backbone: str = "alexnet"
     in_channels: int = 1
-    num_classes: int = 2
+    num_classes: int = 1
     classifier_hidden_dim: int = 1024
     dropout: float = 0.5
     alexnet_channels: tuple = (64, 192, 384, 256, 256)
@@ -36,8 +36,8 @@ class DeepLofarModule(nn.Module):
         super().__init__()
         self.cfg = cfg
 
-        if cfg.num_classes != 2:
-            raise ValueError(f"DeepLofarModule expects num_classes=2, got {cfg.num_classes}")
+        if cfg.num_classes not in (1, 2):
+            raise ValueError(f"DeepLofarModule expects num_classes in (1, 2), got {cfg.num_classes}")
 
         backbone = cfg.backbone.lower()
         if backbone == "alexnet":
@@ -58,7 +58,7 @@ class DeepLofarModule(nn.Module):
             nn.Dropout(p=cfg.dropout),
             nn.Linear(cfg.classifier_hidden_dim, cfg.classifier_hidden_dim),
             nn.ReLU(inplace=True),
-            nn.Linear(cfg.classifier_hidden_dim, cfg.num_classes),
+            nn.Linear(cfg.classifier_hidden_dim, cfg.num_classes, bias=False),
         )
 
     def _build_alexnet_backbone(self) -> nn.Sequential:

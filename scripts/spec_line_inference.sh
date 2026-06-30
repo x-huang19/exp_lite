@@ -11,6 +11,8 @@ version_idx=$3
 cuda_idx=$4
 check_point_path=$5
 frame_num=$6 ## train frame num
+experiment_mode=${7:-infer} # infer threshold_experiment outsnr real
+real_list_path=${8:-""}
 
 function run() 
 {
@@ -30,6 +32,10 @@ function run()
     sample_count=${14:-10}
     sample_seed=${15:-123}
     sample_vis_dir=${16:-"/workplace/exp_lite/png/vis/"}
+    threshold_exp_mode=${17:-default}
+    threshold_exp_snr_name=${18:-""}
+    threshold_exp_root=${19:-""}
+    testlist_override=${20:-""}
     echo $model
     echo $infer_mode
     echo $check_point_path
@@ -44,6 +50,14 @@ function run()
     elif [ $model == 'DualFLDNet' ]; then
         config_model="model=FLDNet model.model_type=DualBranchFLDNet model.upsampletype=carafe
                       model.swin_img_size=[$segment_length,256] model.ls_loss_weight=0.1
+                      model.frame_num_max=$segment_length model.freq_num=256 model.is_random_length_train=$random_length
+                      model.is_add_vit=False"
+    elif [ $model == 'TransFuse' ]; then
+        config_model="model=FLDNet model.model_type=TransFuse model.ls_loss_weight=0.1
+                      model.frame_num_max=$segment_length model.freq_num=256 model.is_random_length_train=$random_length
+                      model.is_add_vit=False"
+    elif [ $model == 'SwinUNet' ]; then
+        config_model="model=FLDNet model.model_type=SwinUNet model.swin_unet_img_size=[$segment_length,256] model.ls_loss_weight=0.1
                       model.frame_num_max=$segment_length model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"
     elif [ $model == 'LineSpecDetec' ]; then
@@ -74,7 +88,11 @@ function run()
     mod="line_dataset_cycv1"
     path="$PWD/log/$pro/$exp/$mod/train/lightning_logs"
 
-    testlist=$PWD/data/$dataset_dir/$filename.txt
+    if [ -n "$testlist_override" ]; then
+        testlist=$testlist_override
+    else
+        testlist=$PWD/data/$dataset_dir/$filename.txt
+    fi
 
     modelname=$(basename "$check_point_path" .ckpt)
     echo "$modelname"   # 输出：a
@@ -83,6 +101,12 @@ function run()
         prediction=$PWD/result/$pro/$dataset_dir/$version/$test_type/$modelname/$filename
     else
         prediction=$PWD/result/$pro/$dataset_dir/$version/$test_type/$segment_length/$modelname/$filename
+    fi
+
+    if [ "$threshold_exp_mode" == "threshold_experiment" ]; then
+        prediction=$threshold_exp_root/$filename
+    elif [ "$threshold_exp_mode" == "threshold_experiment_summary" ]; then
+        prediction=$threshold_exp_root/summary
     fi
 
     logits_save_path=$PWD/spec_line_logtis/$version/$filename/$modelname
@@ -117,19 +141,26 @@ function run()
                    +sample_count=$sample_count
                    +sample_seed=$sample_seed
                    +sample_vis_dir=$sample_vis_dir
+                   +experiment_mode=$threshold_exp_mode
+                   +threshold_exp_snr_name=$threshold_exp_snr_name
+                   +threshold_exp_root=$threshold_exp_root
+                   +threshold_sample_seed=123
+                   +threshold_max_points_per_class=200000
                    "
     export CUDA_VISIBLE_DEVICES=$cuda_idx
-    python specline_inference.py $config_stage1
+    python3 specline_inference.py $config_stage1
 }
 
 ### top define
 dataset_dir="simulate_data_test_frame$frame_num"
 dataset_dir1="simulate_data_test_frame512"
 dataset_dir4="simulate_data_test_frame256"
+dataset_dir_outsnr="simulate_data_test_frame256_outsnr"
 dataset_dir2="simulate_data_test_frame128"
 dataset_dir3="simulate_data_test_frame64"
 version="version_$version_idx"
-th=0.9
+th=0.5
+modelname=$(basename "$check_point_path" .ckpt)
 
 # ### test single for visual feature
 # filename="snr_-26_val"
@@ -138,20 +169,57 @@ th=0.9
 
 # bash ./scripts/spec_line_inference.sh DualFLDNet 1228_FLDNet-DualFLDNet-lr4e-31e-6-outdim512-dropout0.5-framelength256-online_ger 25 1 /workplace/exp_lite/log/1228_FLDNet-DualFLDNet-lr4e-31e-6-outdim512-dropout0.5-framelength256-online_ger/FLDNet/line_dataset_cycv1/train/lightning_logs/version_25/checkpoints/model_256_dual.ckpt 256
 # bash ./scripts/spec_line_inference.sh FLDNet 1229_FLDNet-FLDNet-lr1e-4-1e-6-outdim512-dropout0.5-framelength256-online_ger 11 1 /workplace/exp_lite/log/1229_FLDNet-FLDNet-lr1e-4-1e-6-outdim512-dropout0.5-framelength256-online_ger/FLDNet/line_dataset_cycv1/train/lightning_logs/version_11/checkpoints/model_256_FLDNet_02.ckpt 256
+# bash ./scripts/spec_line_inference.sh TransFuse 2026xxxx-TransFuse-online_ger 0 1 /workplace/exp_lite/log/<pro>/FLDNet/line_dataset_cycv1/train/lightning_logs/version_0/checkpoints/<model>.ckpt 256
+# bash ./scripts/spec_line_inference.sh SwinUNet 2026xxxx-SwinUNet-online_ger 0 1 /workplace/exp_lite/log/<pro>/FLDNet/line_dataset_cycv1/train/lightning_logs/version_0/checkpoints/<model>.ckpt 256
 
 ### test total
 filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val" "snr_-28_val")
 list_length=${#filename_list[@]}
 index=0
-while [ $index -lt $list_length ]; do
-  filename="${filename_list[$index]}"
+if [ "$experiment_mode" == "threshold_experiment" ]; then
+  dataset_dir="simulate_data_test_frame$frame_num"
+  threshold_exp_root=$PWD/result/$pro/threshold_experiment/$version/$modelname/frame_$frame_num
+  while [ $index -lt $list_length ]; do
+    filename="${filename_list[$index]}"
+    echo $filename
+    run $model $pro $filename $version $th $dataset_dir $cuda_idx $frame_num norandom_length $check_point_path False False full 10 123 "/workplace/exp_lite/png/vis/" threshold_experiment $filename $threshold_exp_root
+    index=$((index + 1))
+  done
+  summary_filename="snr_summary"
+  run $model $pro $summary_filename $version $th $dataset_dir $cuda_idx $frame_num norandom_length $check_point_path False False full 10 123 "/workplace/exp_lite/png/vis/" threshold_experiment_summary summary $threshold_exp_root
+elif [ "$experiment_mode" == "outsnr" ]; then
+  filename="snr_mixed_all"
   echo $filename
-  run $model $pro $filename $version $th $dataset_dir1 $cuda_idx 512 norandom_length $check_point_path
-  run $model $pro $filename $version $th $dataset_dir2 $cuda_idx 128 norandom_length $check_point_path
-  run $model $pro $filename $version $th $dataset_dir3 $cuda_idx 64 norandom_length $check_point_path
-  run $model $pro $filename $version $th $dataset_dir4 $cuda_idx 256 norandom_length $check_point_path
-  index=$((index + 1))
-done
+  run $model $pro $filename $version $th $dataset_dir_outsnr $cuda_idx 256 outsnr $check_point_path
+elif [ "$experiment_mode" == "real" ]; then
+  if [ -z "$real_list_path" ]; then
+    echo "real mode requires a .list path as the 8th argument."
+    echo "Usage: bash ./scripts/spec_line_inference.sh <model> <pro> <version_idx> <cuda_idx> <ckpt> <frame_num> real <test_real.list>"
+    exit 1
+  fi
+  if [[ "$real_list_path" != /* ]]; then
+    real_list_path=$PWD/$real_list_path
+  fi
+  if [ ! -f "$real_list_path" ]; then
+    echo "real list not found: $real_list_path"
+    exit 1
+  fi
+  filename=$(basename "$real_list_path")
+  filename="${filename%.*}"
+  echo $filename
+  echo "real testlist: $real_list_path"
+  run $model $pro $filename $version $th real $cuda_idx $frame_num real $check_point_path False False full 10 123 "/workplace/exp_lite/png/vis/" real "" "" $real_list_path
+else
+  while [ $index -lt $list_length ]; do
+    filename="${filename_list[$index]}"
+    echo $filename
+    run $model $pro $filename $version $th $dataset_dir1 $cuda_idx 512 norandom_length $check_point_path
+    run $model $pro $filename $version $th $dataset_dir2 $cuda_idx 128 norandom_length $check_point_path
+    run $model $pro $filename $version $th $dataset_dir3 $cuda_idx 64 norandom_length $check_point_path
+    run $model $pro $filename $version $th $dataset_dir4 $cuda_idx 256 norandom_length $check_point_path
+    index=$((index + 1))
+  done
+fi
 
 # 0913_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength64
 # bash ./scripts/spec_line_inference.sh FLDNet 1105_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength256 22 1

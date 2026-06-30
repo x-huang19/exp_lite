@@ -1,5 +1,7 @@
 from pathlib import Path
 from typing import List, Tuple, Optional
+import csv
+import json
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -98,31 +100,53 @@ class Dataset:
         )
         return sample
 
-def LLA_metric(pred, label, threshold_pred, lambd):
-    
-    pred_indices = torch.nonzero(pred > threshold_pred)
-    P = pred_indices.flip(1)  # 转换为 (x, y) 坐标
-    # 获取标签点集：矩阵中等于 1 的点的坐标
-    label_indices = torch.nonzero(label > threshold_pred)
-    F = label_indices.flip(1)  # 转换为 (x, y) 坐标   
+def LLA_metric(pred, label, threshold_pred, lambd, max_pred_points: Optional[int] = 2048):
+    pred_mask = pred > threshold_pred
+    label_mask = label > threshold_pred
+
+    pred_indices = torch.nonzero(pred_mask, as_tuple=False)
+    label_indices = torch.nonzero(label_mask, as_tuple=False)
+
+    if pred_indices.numel() == 0 and label_indices.numel() == 0:
+        return pred.new_tensor(1.0)
+    if pred_indices.numel() == 0 or label_indices.numel() == 0:
+        return pred.new_tensor(0.0)
+
+    if max_pred_points is not None and max_pred_points > 0 and pred_indices.size(0) > max_pred_points:
+        pred_scores = pred[pred_mask]
+        topk_idx = torch.topk(pred_scores, k=max_pred_points, sorted=False).indices
+        pred_indices = pred_indices[topk_idx]
+
+    P = pred_indices.flip(1).float()
+    F = label_indices.flip(1).float()
     max_points = max(P.size(0), F.size(0))
-    # 计算所有点对之间的欧几里得距离平方
-    distances_squared = torch.sum((P.unsqueeze(1) - F.unsqueeze(0)) ** 2, dim=2)
-    # 找到每个预测点到真实点集的最小距离平方
-    min_distances_squared = torch.min(distances_squared, dim=1).values
-    # 计算每个预测点的分数
+
+    chunk_size = 512
+    min_distances_squared_chunks = []
+    for start in range(0, P.size(0), chunk_size):
+        p_chunk = P[start:start + chunk_size]
+        distances_squared = torch.sum((p_chunk.unsqueeze(1) - F.unsqueeze(0)) ** 2, dim=2)
+        min_distances_squared_chunks.append(torch.min(distances_squared, dim=1).values)
+
+    min_distances_squared = torch.cat(min_distances_squared_chunks, dim=0)
     scores = 1.0 / (1.0 + lambd * min_distances_squared)
-    
-    # 计算 LLA
-    lla = torch.sum(scores) / max_points   
+    lla = torch.sum(scores) / max_points
 
     return lla
 
-def plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, prediction, num_batch, b):
+def plot1_4(
+    x_feat_numpy,
+    pred_prob_numpy,
+    pred_binary_numpy,
+    segment_label_numpy,
+    prediction,
+    num_batch,
+    b,
+):
 
-    plt.figure(figsize=(16, 8), dpi=100)  # 设置图形大小
+    plt.figure(figsize=(20, 8), dpi=100)  # 设置图形大小
     # 绘制原始频谱图
-    plt.subplot(1, 3, 1)  # 1行2列的第1个子图
+    plt.subplot(1, 4, 1)
     plt.pcolormesh(x_feat_numpy[b,:,:],  # 转换为dB尺度
                 shading='gouraud',  # 平滑渲染
                 cmap='winter',  # 使用turbo颜色映射
@@ -134,7 +158,21 @@ def plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, prediction, nu
     plt.ylabel('Time [frame]')
     plt.title('Short-Time Fourier Transform Spectrogram')
 
-    plt.subplot(1, 3, 2)  # 1行2列的第2个子图
+    plt.subplot(1, 4, 2)
+    plt.pcolormesh(pred_prob_numpy[b,:,:],
+                shading='gouraud',
+                cmap='turbo',
+                vmin=0.0,
+                vmax=1.0,
+                rasterized=True)
+    plt.xlim(0, 255)
+    plt.colorbar(label='Probability')
+    plt.gca().invert_yaxis()
+    plt.xlabel('Frequency [Hz]')
+    plt.ylabel('Time [frame]')
+    plt.title('Prediction Heatmap')
+
+    plt.subplot(1, 4, 3)
     plt.pcolormesh(pred_binary_numpy[b,:,:],  # 转换为dB尺度
                 shading='gouraud',  # 平滑渲染
                 cmap='binary',  # 使用turbo颜色映射
@@ -144,8 +182,9 @@ def plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, prediction, nu
     plt.gca().invert_yaxis()
     plt.xlabel('Frequency [Hz]')
     plt.ylabel('Time [frame]')
+    plt.title('Prediction Binary')
 
-    plt.subplot(1, 3, 3)  # 1行2列的第2个子图
+    plt.subplot(1, 4, 4)
     plt.pcolormesh(segment_label_numpy[b, :, :],  # 转换为dB尺度
                 shading='gouraud',  # 平滑渲染
                 cmap='binary',  # 使用turbo颜色映射
@@ -155,6 +194,7 @@ def plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, prediction, nu
     plt.gca().invert_yaxis()
     plt.xlabel('Frequency [Hz]')
     plt.ylabel('Time [frame]')
+    plt.title('Ground Truth')
 
     plt.savefig(f'{prediction}/{num_batch}_{b}_combined.png', bbox_inches='tight')
     plt.close()
@@ -183,6 +223,481 @@ def save_feature_maps(feature_dict, output_dir: Path, prefix: str, sample_idx: i
         plt.savefig(output_dir / f"{prefix}_{name}.png", bbox_inches="tight")
         plt.close()
 
+def ensure_probability_tensor(pred: torch.Tensor) -> torch.Tensor:
+    pred = pred.float()
+    min_val = pred.detach().amin().item()
+    max_val = pred.detach().amax().item()
+    if min_val < 0.0 or max_val > 1.0:
+        pred = torch.sigmoid(pred)
+    return pred
+
+def infer_segment(
+    model,
+    segment_spec: torch.Tensor,
+    segment_label: torch.Tensor,
+    vis_feature: bool = False,
+):
+    with torch.no_grad():
+        feature_maps = None
+        if vis_feature:
+            try:
+                x_feat, segment_pred, segment_label, feature_maps = model.forward_inference(
+                    segment_spec, segment_label, return_features=True
+                )
+            except TypeError:
+                x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
+        else:
+            x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
+
+    segment_label = (segment_label > 0.1).to(torch.float32)
+    segment_pred = segment_pred.squeeze(dim=1)
+    segment_pred = ensure_probability_tensor(segment_pred)
+    return x_feat, segment_pred, segment_label, feature_maps
+
+def safe_divide(numerator: np.ndarray, denominator: np.ndarray) -> np.ndarray:
+    result = np.zeros_like(numerator, dtype=np.float64)
+    valid = denominator > 0
+    result[valid] = numerator[valid] / denominator[valid]
+    return result
+
+def compute_threshold_counts(
+    pred: torch.Tensor,
+    label: torch.Tensor,
+    thresholds: np.ndarray,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    pred_flat = pred.detach().reshape(-1, 1).cpu()
+    label_flat = label.detach().reshape(-1, 1).cpu() > 0.5
+    threshold_tensor = torch.from_numpy(thresholds.astype(np.float32)).view(1, -1)
+    pred_bin = pred_flat > threshold_tensor
+
+    tp = (pred_bin & label_flat).sum(dim=0).numpy().astype(np.int64)
+    fp = (pred_bin & (~label_flat)).sum(dim=0).numpy().astype(np.int64)
+    fn = ((~pred_bin) & label_flat).sum(dim=0).numpy().astype(np.int64)
+    tn = ((~pred_bin) & (~label_flat)).sum(dim=0).numpy().astype(np.int64)
+    return tp, fp, fn, tn
+
+def compute_metrics_from_counts(
+    tp: np.ndarray,
+    fp: np.ndarray,
+    fn: np.ndarray,
+    tn: np.ndarray,
+) -> dict:
+    precision = safe_divide(tp, tp + fp)
+    recall = safe_divide(tp, tp + fn)
+    f1 = safe_divide(2.0 * precision * recall, precision + recall)
+    iou = safe_divide(tp, tp + fp + fn)
+    far = safe_divide(fp, fp + tn)
+    accuracy = safe_divide(tp + tn, tp + fp + fn + tn)
+    return {
+        "precision": precision,
+        "recall": recall,
+        "f1": f1,
+        "iou": iou,
+        "far": far,
+        "accuracy": accuracy,
+    }
+
+def update_probability_samples(
+    cache: dict,
+    pred: torch.Tensor,
+    label: torch.Tensor,
+    rng: np.random.Generator,
+    max_points_per_class: int,
+) -> None:
+    pred_np = pred.detach().reshape(-1).cpu().numpy()
+    label_np = (label.detach().reshape(-1).cpu().numpy() > 0.5)
+    for key, mask in (("line", label_np), ("noise", ~label_np)):
+        values = pred_np[mask]
+        if values.size == 0:
+            continue
+        if values.size > max_points_per_class:
+            idx = rng.choice(values.size, size=max_points_per_class, replace=False)
+            values = values[idx]
+        if cache[key].size == 0:
+            merged = values.astype(np.float32, copy=False)
+        else:
+            merged = np.concatenate([cache[key], values.astype(np.float32, copy=False)])
+        if merged.size > max_points_per_class:
+            idx = rng.choice(merged.size, size=max_points_per_class, replace=False)
+            merged = merged[idx]
+        cache[key] = merged
+
+def plot_probability_distribution(
+    output_path: Path,
+    line_probs: np.ndarray,
+    noise_probs: np.ndarray,
+    threshold: float,
+    title: str,
+) -> None:
+    plt.figure(figsize=(8, 6), dpi=120)
+    if line_probs.size > 0:
+        plt.hist(
+            line_probs,
+            bins=50,
+            range=(0.0, 1.0),
+            density=True,
+            alpha=0.5,
+            color="tab:blue",
+            label="frequency line",
+        )
+    if noise_probs.size > 0:
+        plt.hist(
+            noise_probs,
+            bins=50,
+            range=(0.0, 1.0),
+            density=True,
+            alpha=0.5,
+            color="tab:orange",
+            label="noise",
+        )
+    plt.axvline(threshold, color="red", linestyle="--", linewidth=2, label=f"p_thre={threshold:.2f}")
+    plt.xlim(0.0, 1.0)
+    plt.xlabel("Pred Probability")
+    plt.ylabel("Probability Density")
+    plt.title(title)
+    plt.legend()
+    plt.tight_layout()
+    plt.savefig(output_path, bbox_inches="tight")
+    plt.close()
+
+def plot_threshold_curves(
+    output_path: Path,
+    thresholds: np.ndarray,
+    metrics: dict,
+    title: str,
+    best_threshold: float,
+) -> None:
+    plt.figure(figsize=(9, 6), dpi=120)
+    for key, color in (
+        ("precision", "tab:blue"),
+        ("recall", "tab:orange"),
+        ("f1", "tab:green"),
+        ("iou", "tab:purple"),
+        ("far", "tab:red"),
+    ):
+        if key in metrics:
+            plt.plot(thresholds, metrics[key], label=key.upper(), color=color)
+    plt.axvline(best_threshold, color="red", linestyle="--", linewidth=2, label=f"p_thre={best_threshold:.2f}")
+    plt.xlim(0.0, 1.0)
+    plt.ylim(0.0, 1.0)
+    plt.xlabel("Threshold")
+    plt.ylabel("Metric")
+    plt.title(title)
+    plt.grid(alpha=0.3)
+    plt.legend()
+    plt.tight_layout()
+    plt.savefig(output_path, bbox_inches="tight")
+    plt.close()
+
+def write_threshold_metrics_csv(output_path: Path, thresholds: np.ndarray, metrics: dict) -> None:
+    fieldnames = [
+        "threshold",
+        "precision",
+        "recall",
+        "f1",
+        "iou",
+        "far",
+        "accuracy",
+        "tp",
+        "fp",
+        "fn",
+        "tn",
+    ]
+    with open(output_path, "w", newline="") as fw:
+        writer = csv.DictWriter(fw, fieldnames=fieldnames)
+        writer.writeheader()
+        for idx, threshold in enumerate(thresholds):
+            writer.writerow(
+                {
+                    "threshold": f"{threshold:.2f}",
+                    "precision": f"{metrics['precision'][idx]:.6f}",
+                    "recall": f"{metrics['recall'][idx]:.6f}",
+                    "f1": f"{metrics['f1'][idx]:.6f}",
+                    "iou": f"{metrics['iou'][idx]:.6f}",
+                    "far": f"{metrics['far'][idx]:.6f}",
+                    "accuracy": f"{metrics['accuracy'][idx]:.6f}",
+                    "tp": int(metrics["tp"][idx]) if "tp" in metrics else "",
+                    "fp": int(metrics["fp"][idx]) if "fp" in metrics else "",
+                    "fn": int(metrics["fn"][idx]) if "fn" in metrics else "",
+                    "tn": int(metrics["tn"][idx]) if "tn" in metrics else "",
+                }
+            )
+
+def run_threshold_experiment(cfg: DictConfig) -> None:
+    testlist = [Path(cfg.testlist)]
+    name = ["test"]
+    prediction = Path(cfg.prediction)
+    prediction.mkdir(parents=True, exist_ok=True)
+
+    gpu_id = int(cfg.gpu_id)
+    device = f"cuda:{gpu_id}"
+    model = build_model(cfg).cuda(device=device).eval()
+
+    test_set = Dataset(name, testlist)
+    test_dataloader = DataLoader(
+        test_set,
+        batch_size=cfg.batch_size,
+        shuffle=False,
+        num_workers=2,
+        collate_fn=SLDB.default_collate_fn,
+    )
+
+    thresholds = np.round(np.arange(0.0, 1.01, 0.01), 2)
+    total_tp = np.zeros_like(thresholds, dtype=np.int64)
+    total_fp = np.zeros_like(thresholds, dtype=np.int64)
+    total_fn = np.zeros_like(thresholds, dtype=np.int64)
+    total_tn = np.zeros_like(thresholds, dtype=np.int64)
+    probability_samples = {
+        "line": np.array([], dtype=np.float32),
+        "noise": np.array([], dtype=np.float32),
+    }
+    rng = np.random.default_rng(int(getattr(cfg, "threshold_sample_seed", 123)))
+    max_points_per_class = int(getattr(cfg, "threshold_max_points_per_class", 200000))
+
+    segment_length = cfg.segment_length
+    freq_num = cfg.freq_num
+    test_type = cfg.test_type
+    vis_feature = bool(getattr(cfg, "visualize_features", False))
+
+    segment_count = 0
+    pred_chunks = []
+    label_chunks = []
+
+    for batch in tqdm(test_dataloader):
+        spec = batch.network_input.to(device).squeeze(dim=1)
+        label = batch.ground_truth.to(device).squeeze(dim=1)
+        _, T, F = spec.shape
+
+        random.seed(777)
+        if test_type == "random_length":
+            min_seg_len = segment_length // 2
+            max_seg_len = min(segment_length * 2, T)
+            frame_start = 0
+            while frame_start < T:
+                rand_seg_len = random.randint(min_seg_len, max_seg_len)
+                if frame_start + rand_seg_len > T:
+                    rand_seg_len = T - frame_start
+                segment_spec = spec[:, frame_start:frame_start + rand_seg_len, :]
+                segment_label = label[:, frame_start:frame_start + rand_seg_len, :]
+                _, segment_pred, segment_label, _ = infer_segment(
+                    model,
+                    segment_spec,
+                    segment_label,
+                    vis_feature=vis_feature,
+                )
+                tp, fp, fn, tn = compute_threshold_counts(segment_pred, segment_label, thresholds)
+                total_tp += tp
+                total_fp += fp
+                total_fn += fn
+                total_tn += tn
+                update_probability_samples(probability_samples, segment_pred, segment_label, rng, max_points_per_class)
+                pred_chunks.append(segment_pred.reshape(-1).detach().cpu())
+                label_chunks.append(segment_label.reshape(-1).detach().cpu())
+                frame_start += rand_seg_len
+                segment_count += 1
+        else:
+            num_segments = T // segment_length
+            for seg_idx in range(num_segments):
+                frame_start = seg_idx * segment_length
+                if frame_start + segment_length > T:
+                    break
+                segment_spec = spec[:, frame_start:frame_start + segment_length, :freq_num]
+                segment_label = label[:, frame_start:frame_start + segment_length, :freq_num]
+                _, segment_pred, segment_label, _ = infer_segment(
+                    model,
+                    segment_spec,
+                    segment_label,
+                    vis_feature=vis_feature,
+                )
+                tp, fp, fn, tn = compute_threshold_counts(segment_pred, segment_label, thresholds)
+                total_tp += tp
+                total_fp += fp
+                total_fn += fn
+                total_tn += tn
+                update_probability_samples(probability_samples, segment_pred, segment_label, rng, max_points_per_class)
+                pred_chunks.append(segment_pred.reshape(-1).detach().cpu())
+                label_chunks.append(segment_label.reshape(-1).detach().cpu())
+                segment_count += 1
+
+    metrics = compute_metrics_from_counts(total_tp, total_fp, total_fn, total_tn)
+    metrics["tp"] = total_tp
+    metrics["fp"] = total_fp
+    metrics["fn"] = total_fn
+    metrics["tn"] = total_tn
+
+    pred_flat = torch.cat(pred_chunks).numpy() if pred_chunks else np.array([], dtype=np.float32)
+    label_flat = torch.cat(label_chunks).numpy() if label_chunks else np.array([], dtype=np.int64)
+    auc = float("nan")
+    if label_flat.size > 0 and label_flat.min() != label_flat.max():
+        auc = roc_auc_score(label_flat, pred_flat)
+
+    best_idx = int(np.argmax(metrics["f1"]))
+    best_threshold = float(thresholds[best_idx])
+    snr_name = str(getattr(cfg, "threshold_exp_snr_name", Path(cfg.testlist).stem))
+
+    write_threshold_metrics_csv(prediction / "threshold_metrics.csv", thresholds, metrics)
+    plot_probability_distribution(
+        prediction / "probability_distribution.png",
+        probability_samples["line"],
+        probability_samples["noise"],
+        best_threshold,
+        f"Probability Distribution - {snr_name}",
+    )
+    plot_threshold_curves(
+        prediction / "threshold_metric_curves.png",
+        thresholds,
+        metrics,
+        f"Threshold Curves - {snr_name}",
+        best_threshold,
+    )
+
+    summary = {
+        "snr_name": snr_name,
+        "best_threshold_by_f1": best_threshold,
+        "best_f1": float(metrics["f1"][best_idx]),
+        "precision_at_best": float(metrics["precision"][best_idx]),
+        "recall_at_best": float(metrics["recall"][best_idx]),
+        "iou_at_best": float(metrics["iou"][best_idx]),
+        "far_at_best": float(metrics["far"][best_idx]),
+        "accuracy_at_best": float(metrics["accuracy"][best_idx]),
+        "auc": auc,
+        "segments": int(segment_count),
+        "line_sample_count": int(probability_samples["line"].size),
+        "noise_sample_count": int(probability_samples["noise"].size),
+    }
+    with open(prediction / "threshold_summary.json", "w") as fw:
+        json.dump(summary, fw, indent=2)
+
+    np.savez_compressed(
+        prediction / "threshold_scan_counts.npz",
+        thresholds=thresholds,
+        tp=total_tp,
+        fp=total_fp,
+        fn=total_fn,
+        tn=total_tn,
+        line_probs=probability_samples["line"],
+        noise_probs=probability_samples["noise"],
+        auc=np.array([auc], dtype=np.float64),
+    )
+
+    with open(prediction / "recommendation.txt", "w") as fw:
+        fw.write(f"snr_name: {snr_name}\n")
+        fw.write(f"recommended_threshold: {best_threshold:.2f}\n")
+        fw.write(f"best_f1: {metrics['f1'][best_idx]:.4f}\n")
+        fw.write(f"precision: {metrics['precision'][best_idx]:.4f}\n")
+        fw.write(f"recall: {metrics['recall'][best_idx]:.4f}\n")
+        fw.write(f"iou: {metrics['iou'][best_idx]:.4f}\n")
+        fw.write(f"far: {metrics['far'][best_idx]:.4f}\n")
+        fw.write(f"accuracy: {metrics['accuracy'][best_idx]:.4f}\n")
+        fw.write(f"auc: {auc:.4f}\n")
+
+def summarize_threshold_experiment(cfg: DictConfig) -> None:
+    root_dir = Path(getattr(cfg, "threshold_exp_root"))
+    output_dir = Path(getattr(cfg, "prediction", root_dir / "summary"))
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    stat_paths = sorted(root_dir.glob("*/threshold_scan_counts.npz"))
+    if not stat_paths:
+        raise FileNotFoundError(f"No threshold_scan_counts.npz found under {root_dir}")
+
+    per_snr_metrics = []
+    thresholds = None
+    f1_stack = []
+    precision_stack = []
+    recall_stack = []
+    iou_stack = []
+    far_stack = []
+    accuracy_stack = []
+
+    for stat_path in stat_paths:
+        data = np.load(stat_path)
+        if thresholds is None:
+            thresholds = data["thresholds"]
+        tp = data["tp"]
+        fp = data["fp"]
+        fn = data["fn"]
+        tn = data["tn"]
+        metrics = compute_metrics_from_counts(tp, fp, fn, tn)
+        best_idx = int(np.argmax(metrics["f1"]))
+        snr_name = stat_path.parent.name
+        per_snr_metrics.append(
+            {
+                "snr_name": snr_name,
+                "best_threshold_by_f1": float(thresholds[best_idx]),
+                "best_f1": float(metrics["f1"][best_idx]),
+                "precision_at_best": float(metrics["precision"][best_idx]),
+                "recall_at_best": float(metrics["recall"][best_idx]),
+                "iou_at_best": float(metrics["iou"][best_idx]),
+                "far_at_best": float(metrics["far"][best_idx]),
+                "accuracy_at_best": float(metrics["accuracy"][best_idx]),
+                "auc": float(data["auc"][0]),
+            }
+        )
+        f1_stack.append(metrics["f1"])
+        precision_stack.append(metrics["precision"])
+        recall_stack.append(metrics["recall"])
+        iou_stack.append(metrics["iou"])
+        far_stack.append(metrics["far"])
+        accuracy_stack.append(metrics["accuracy"])
+
+    mean_metrics = {
+        "precision": np.mean(np.stack(precision_stack, axis=0), axis=0),
+        "recall": np.mean(np.stack(recall_stack, axis=0), axis=0),
+        "f1": np.mean(np.stack(f1_stack, axis=0), axis=0),
+        "iou": np.mean(np.stack(iou_stack, axis=0), axis=0),
+        "far": np.mean(np.stack(far_stack, axis=0), axis=0),
+        "accuracy": np.mean(np.stack(accuracy_stack, axis=0), axis=0),
+    }
+    best_idx = int(np.argmax(mean_metrics["f1"]))
+    best_threshold = float(thresholds[best_idx])
+
+    plot_threshold_curves(
+        output_dir / "global_threshold_metric_curves.png",
+        thresholds,
+        mean_metrics,
+        "Global Threshold Curves Across SNRs",
+        best_threshold,
+    )
+    write_threshold_metrics_csv(output_dir / "global_threshold_metrics.csv", thresholds, mean_metrics)
+
+    with open(output_dir / "per_snr_best_thresholds.csv", "w", newline="") as fw:
+        fieldnames = [
+            "snr_name",
+            "best_threshold_by_f1",
+            "best_f1",
+            "precision_at_best",
+            "recall_at_best",
+            "iou_at_best",
+            "far_at_best",
+            "accuracy_at_best",
+            "auc",
+        ]
+        writer = csv.DictWriter(fw, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in per_snr_metrics:
+            writer.writerow(row)
+
+    summary = {
+        "recommended_global_threshold": best_threshold,
+        "mean_f1_at_recommended_threshold": float(mean_metrics["f1"][best_idx]),
+        "mean_precision_at_recommended_threshold": float(mean_metrics["precision"][best_idx]),
+        "mean_recall_at_recommended_threshold": float(mean_metrics["recall"][best_idx]),
+        "mean_iou_at_recommended_threshold": float(mean_metrics["iou"][best_idx]),
+        "mean_far_at_recommended_threshold": float(mean_metrics["far"][best_idx]),
+        "mean_accuracy_at_recommended_threshold": float(mean_metrics["accuracy"][best_idx]),
+        "snr_count": len(per_snr_metrics),
+    }
+    with open(output_dir / "global_recommendation.json", "w") as fw:
+        json.dump(summary, fw, indent=2)
+    with open(output_dir / "global_recommendation.txt", "w") as fw:
+        fw.write(f"recommended_global_threshold: {best_threshold:.2f}\n")
+        fw.write(f"mean_f1: {mean_metrics['f1'][best_idx]:.4f}\n")
+        fw.write(f"mean_precision: {mean_metrics['precision'][best_idx]:.4f}\n")
+        fw.write(f"mean_recall: {mean_metrics['recall'][best_idx]:.4f}\n")
+        fw.write(f"mean_iou: {mean_metrics['iou'][best_idx]:.4f}\n")
+        fw.write(f"mean_far: {mean_metrics['far'][best_idx]:.4f}\n")
+        fw.write(f"mean_accuracy: {mean_metrics['accuracy'][best_idx]:.4f}\n")
+
 def eval_one(
     model,
     segment_spec,
@@ -196,42 +711,65 @@ def eval_one(
     vis_feature: bool = False,
     feature_dir: Optional[Path] = None,
     max_vis_per_batch: int = 1,
+    lla_max_pred_points: Optional[int] = 2048,
 ):
-
-    with torch.no_grad():
-        feature_maps = None
-        if vis_feature:
-            try:
-                x_feat, segment_pred, segment_label, feature_maps = model.forward_inference(
-                    segment_spec, segment_label, return_features=True
-                )
-            except TypeError:
-                x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
-        else:
-            x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
-    segment_label = (segment_label > 0.1).to(torch.float32)
-    segment_pred = segment_pred.squeeze(dim=1)
+    x_feat, segment_pred, segment_label, feature_maps = infer_segment(
+        model,
+        segment_spec,
+        segment_label,
+        vis_feature=vis_feature,
+    )
+    pred_prob_numpy = segment_pred.detach().cpu().numpy()
     pred_binary_numpy = (segment_pred > threshold).long().cpu().numpy()  # 转换为二值矩阵
 
     for b in range(B):
         pred_temp = segment_pred[b,:,:].squeeze(dim=1)
         label_temp = segment_label[b,:,:].squeeze(dim=1)
-        lla = LLA_metric(pred_temp.float(), label_temp.float().cuda(device=segment_spec.device), threshold, 1)
+        lla = LLA_metric(
+            pred_temp.float(),
+            label_temp.float().cuda(device=segment_spec.device),
+            threshold,
+            1,
+            max_pred_points=lla_max_pred_points,
+        )
         if lla.item() < 0.8 and plot_flag:
             bad_case_num += 1
             if bad_case_num % 100 == 0:
                 x_feat_numpy = x_feat.cpu().numpy()
                 segment_label_numpy = segment_label.cpu().numpy()
-                plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, prediction, num_batch, b)
+                plot1_4(
+                    x_feat_numpy,
+                    pred_prob_numpy,
+                    pred_binary_numpy,
+                    segment_label_numpy,
+                    prediction,
+                    num_batch,
+                    b,
+                )
         if vis_feature and feature_maps is not None and feature_dir is not None and b < max_vis_per_batch:
             save_feature_maps(feature_maps, feature_dir, f"{num_batch}_{b}", b)
             x_feat_numpy = x_feat.cpu().numpy()
             segment_label_numpy = segment_label.cpu().numpy()
-            plot1_3(x_feat_numpy, pred_binary_numpy, segment_label_numpy, feature_dir, num_batch, b)
+            plot1_4(
+                x_feat_numpy,
+                pred_prob_numpy,
+                pred_binary_numpy,
+                segment_label_numpy,
+                feature_dir,
+                num_batch,
+                b,
+            )
 
     return segment_pred, segment_label, lla, bad_case_num
 
 def predict(cfg: DictConfig):
+    experiment_mode = str(getattr(cfg, "experiment_mode", "default"))
+    if experiment_mode == "threshold_experiment_summary":
+        summarize_threshold_experiment(cfg)
+        return
+    if experiment_mode == "threshold_experiment":
+        run_threshold_experiment(cfg)
+        return
 
     # 输入要求是固定长度
     testlist = [Path(cfg.testlist)]
@@ -243,6 +781,7 @@ def predict(cfg: DictConfig):
     sample_rate = int(cfg.sample_rate)
     threshold = cfg.th
     test_type = cfg.test_type
+    lla_max_pred_points = None if experiment_mode == "real" else int(getattr(cfg, "lla_max_pred_points", 2048))
     confusion_matrix = ConfusionMatrix(task="binary", num_classes=2, threshold=threshold).cuda(device=device)
     lla_matrix = MeanMetric().cuda(device=device)
 
@@ -401,6 +940,7 @@ def predict(cfg: DictConfig):
                     vis_feature=vis_feature,
                     feature_dir=feature_dir,
                     max_vis_per_batch=max_vis_per_batch,
+                    lla_max_pred_points=lla_max_pred_points,
                 )
 
                 # 计算指标
@@ -439,6 +979,7 @@ def predict(cfg: DictConfig):
                     vis_feature=vis_feature,
                     feature_dir=feature_dir,
                     max_vis_per_batch=max_vis_per_batch,
+                    lla_max_pred_points=lla_max_pred_points,
                 )
 
                 test_preds.append(segment_pred)

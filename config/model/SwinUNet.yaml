@@ -1,0 +1,13 @@
+_target_: src.module.SwinUNet.SwinUNetModuleConfig
+
+swin_unet_input_channel: 1
+swin_unet_out_channels: 1
+swin_unet_img_size: [256, 256]
+swin_unet_patch_size: 2
+swin_unet_embed_dim: 96
+swin_unet_depths: [2, 2, 2]
+swin_unet_decoder_depths: [2, 2, 2]
+swin_unet_num_heads: [3, 6, 12]
+swin_unet_bottleneck_depth: 2
+swin_unet_bottleneck_num_heads: 24
+swin_unet_window_size: 7

@@ -380,7 +380,7 @@ def train(cfg: DictConfig):
         dataset_dir = '/workplace/exp_lite/data/simulate_offline'
         val_dataset_dir = '/workplace/exp_lite/data/simulate_data_test_frame256'
         snr_range = [20, 22, 24, 26, 28]
-        cfg.trainer.max_epochs = 30
+        cfg.trainer.max_epochs = 40
         for snr in snr_range:
 
             print(f"Training with dataset: -{snr}")
@@ -388,13 +388,13 @@ def train(cfg: DictConfig):
             cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"gt_-{snr}.txt")]
             cfg.data.dataset.name_val = [f"snr_-{snr}_val"]
             cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt")]
-            cfg.trainer.max_epochs += 5
+
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
             trainer.fit(task, datamodule=dataset)
 
         print(f"MixTraining") 
-        cfg.trainer.max_epochs += 10
+        cfg.trainer.max_epochs = 50
         cfg.data.dataset.name = [f"mix" for snr in snr_range]
         cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"gt_-{snr}.txt") for snr in snr_range]
         cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]

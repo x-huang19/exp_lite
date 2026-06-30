@@ -13,21 +13,38 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 def LLA_metric(pred, label, threshold_pred, lambd):
-    
-    pred_indices = torch.nonzero(pred > threshold_pred)
-    P = pred_indices.flip(1)  # 转换为 (x, y) 坐标
-    # 获取标签点集：矩阵中等于 1 的点的坐标
-    label_indices = torch.nonzero(label > threshold_pred)
-    F = label_indices.flip(1)  # 转换为 (x, y) 坐标   
+    pred_mask = pred > threshold_pred
+    label_mask = label > threshold_pred
+
+    pred_indices = torch.nonzero(pred_mask, as_tuple=False)
+    label_indices = torch.nonzero(label_mask, as_tuple=False)
+
+    if pred_indices.numel() == 0 and label_indices.numel() == 0:
+        return pred.new_tensor(1.0)
+    if pred_indices.numel() == 0 or label_indices.numel() == 0:
+        return pred.new_tensor(0.0)
+
+    # 首轮验证时预测常常接近全图为正，直接构造 |P|x|F| 距离矩阵会非常慢。
+    max_pred_points = 2048
+    if pred_indices.size(0) > max_pred_points:
+        pred_scores = pred[pred_mask]
+        topk_idx = torch.topk(pred_scores, k=max_pred_points, sorted=False).indices
+        pred_indices = pred_indices[topk_idx]
+
+    P = pred_indices.flip(1).float()
+    F = label_indices.flip(1).float()
     max_points = max(P.size(0), F.size(0))
-    # 计算所有点对之间的欧几里得距离平方
-    distances_squared = torch.sum((P.unsqueeze(1) - F.unsqueeze(0)) ** 2, dim=2)
-    # 找到每个预测点到真实点集的最小距离平方
-    min_distances_squared = torch.min(distances_squared, dim=1).values
-    # 计算每个预测点的分数
+
+    chunk_size = 512
+    min_distances_squared_chunks = []
+    for start in range(0, P.size(0), chunk_size):
+        p_chunk = P[start:start + chunk_size]
+        distances_squared = torch.sum((p_chunk.unsqueeze(1) - F.unsqueeze(0)) ** 2, dim=2)
+        min_distances_squared_chunks.append(torch.min(distances_squared, dim=1).values)
+
+    min_distances_squared = torch.cat(min_distances_squared_chunks, dim=0)
     scores = 1.0 / (1.0 + lambd * min_distances_squared)
-    # 计算 LLA
-    lla = torch.sum(scores) / max_points   
+    lla = torch.sum(scores) / max_points
     return lla
 
 class LineSpecDetecTask(BaseTask):
@@ -204,8 +221,12 @@ class LineSpecDetecTask(BaseTask):
                 self._val_rec_updated = True
         else:
             batch_size_val = audio_input.shape[0]
-            with torch.cuda.amp.autocast(False) and torch.no_grad():
-                loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
+            if getattr(self.model, "requires_input_grad", False):
+                with torch.cuda.amp.autocast(False):
+                    loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
+            else:
+                with torch.cuda.amp.autocast(False) and torch.no_grad():
+                    loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
             
             self.metric_val_loss(loss.item())
             for b in range(batch_size_val):

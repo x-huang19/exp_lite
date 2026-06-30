@@ -2,7 +2,7 @@ _target_: src.model.DeepLofar.DeepLofarModelConfig
 
 backbone: alexnet
 in_channels: 1
-num_classes: 2
+num_classes: 1
 classifier_hidden_dim: 1024
 dropout: 0.5
 
@@ -11,8 +11,9 @@ vgg_channels: [64, 128, 256, 512, 512]
 vgg_layers: [2, 2, 3, 3, 3]
 pool_out_size: [4, 4]
 
-det_loss_weight: 0.0
-rec_loss_weight: 1.0
+frame_num_max: 64
+freq_num: 256
+is_random_length_train: False
 use_ls_loss: True
 ls_loss_weight: 0.1
 saliency_mode: bp

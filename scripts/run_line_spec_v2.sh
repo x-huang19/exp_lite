@@ -23,6 +23,7 @@ function run() {
     cuda_idx=$6
     frame_num=$7
     train_type=$8
+    use_pair_consistency=False
     if [ -z "$train_type" ]; then
         if [ $data == 'line_dataset_consistency' ]; then
             train_type='consistency_ger'
@@ -37,6 +38,7 @@ function run() {
     local_loss=True
     focal_loss=False
     mask_balanced_loss=False
+    augment=False
     save_flag=False
     random_length=False
     dropout=0.5
@@ -51,7 +53,7 @@ function run() {
             trainer.limit_val_batches=1"
     else
         time_tag=$(date +%F)
-        pro="${time_tag}-${model}-lr4e-framelength${frame_num}-${train_type}-localloss${local_loss}"
+        pro="${time_tag}-${model}-lr4e-framelength${frame_num}-${train_type}-localloss${local_loss}-noaugment"
         config_debug=""
     fi
     exp=$model
@@ -63,7 +65,7 @@ function run() {
     if [ $data == 'line_dataset' ]; then
         config_data_common="$config_data_common"
 
-        config_data1="data/dataset=line_dataset
+        config_data_tmp="data/dataset=line_dataset
                      $config_data_common
                      data.dataset.sample_rate=2000
                      data.dataset.has_valid=True
@@ -72,7 +74,15 @@ function run() {
                      data.dataset.RandomLenth=$random_length
                      sample_rate=2000
                      data.dataset.noise_type=white
-                     data.dataloader.batch_size=$batch_size"
+                     data.dataloader.batch_size=$batch_size
+                     "
+
+        if [ $augment == 'False' ]; then
+            config_data1="$config_data_tmp data.dataset.intermittency=False 
+                          data.dataset.freq_shift=False data.dataset.time_masking=False"
+        else
+            config_data1="$config_data_tmp"
+        fi
 
     elif [ $data == 'line_dataset_consistency' ]; then
         config_data_common="$config_data_common"
@@ -150,17 +160,38 @@ function run() {
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"
 
+    elif [ $model == 'BiSeNetV2' ]; then
+        config_model="model=FLDNet model.model_type=BiSeNetV2
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
+                      model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
+                      model.is_add_vit=False"
+
+    elif [ $model == 'TransFuse' ]; then
+        config_model="model=FLDNet model.model_type=TransFuse
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
+                      model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
+                      model.is_add_vit=False"
+
+    elif [ $model == 'SwinUNet' ]; then
+        config_model="model=FLDNet model.model_type=SwinUNet model.swin_unet_img_size=[$frame_num,256]
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
+                      model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
+                      model.is_add_vit=False"
+
     elif [ $model == 'DeepLofar' ]; then
         if [ $train_type == 'consistency_ger' ]; then
             echo "DeepLofar does not support consistency_ger because it requires H0/H1 batches."
             exit 1
         fi
         config_model="model=DeepLofar
-                      model.backbone=alexnet model.in_channels=1 model.num_classes=2
-                      model.det_loss_weight=0.0 model.rec_loss_weight=1.0
+                      model.backbone=alexnet model.in_channels=1 model.num_classes=1
+                      model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.use_ls_loss=True model.ls_loss_weight=0.1
                       model.saliency_mode=bp model.dropout=$dropout
-                      data.dataset.allow_noise_only=True data.dataset.h0_ratio=0.5
+                      data.dataset.allow_noise_only=False data.dataset.h0_ratio=0.0
                       data.dataset.n_frames=$frame_num
                       callback.checkpoint.monitor=val_LLA
                       callback.checkpoint.mode=max
@@ -236,7 +267,7 @@ function run() {
         config_stage1="$config_stage1 resume=True checkpoint=/workplace/exp_lite/output_0802/model/0915_FLDNet/last.ckpt"
     fi                
 
-    export CUDA_VISIBLE_DEVICES=2,3
+    export CUDA_VISIBLE_DEVICES=$cuda_idx
     if [ $option == 'train' -o $option == 'debug' ]; then
         python train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug
@@ -248,5 +279,7 @@ function run() {
 # bash ./scripts/run_line_spec_v2.sh debug 1 line_dataset FLDNet cycv1 0
 # bash ./scripts/run_line_spec_v2.sh train 1 line_dataset FLDNet cycv1 0
 # bash ./scripts/run_line_spec_v2.sh train 2 line_dataset DualFLDNet cycv1 0
+# bash scripts/run_line_spec_v2.sh train 1 line_dataset SwinUNet cycv1 0 256
+# bash ./scripts/run_line_spec_v2.sh train 1 line_dataset DeepLofar cycv1 0 256 online_ger
 # bash scripts/run_line_spec_v2.sh train 1 line_dataset_consistency DualFLDNet cycv1 0 256 consistency_ger
 run $option $gpu_num $data $model $lrconfig $cuda_idx $frame_num $train_type

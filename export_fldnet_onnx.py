@@ -23,7 +23,7 @@ def main():
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--model-type", default="FLDNet")
-    parser.add_argument("--input-shape", type=int, nargs=4, default=[1, 1, 64, 256])
+    parser.add_argument("--input-shape", type=int, nargs=4, default=[1, 1, 96, 256])
     parser.add_argument("--opset", type=int, default=13)
     args = parser.parse_args()
 
