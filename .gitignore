@@ -14,6 +14,8 @@ spec_line_logtis/
 model/*
 /*.txt
 *.wav
+*.bundle
+*.onnx
 # # folder
 # /analysis
 # /data
