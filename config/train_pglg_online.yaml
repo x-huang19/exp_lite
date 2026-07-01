@@ -1,0 +1,68 @@
+defaults:
+  - _self_
+  - data/dataloader: default
+  - data/dataset: mix_line_dataset
+  - data/pipeline: default
+  - model: PGLGNet
+  - optim/algo: adam
+  - optim/schedule: tri_stage
+  - callback: default
+  - trainer: trainer
+
+git_commit: None
+seed: 7777
+gpus: 1
+find_unused_parameters: false
+strategy: ddp
+
+project_name: pglg
+experiment_name: pglgnet_online
+mod: default
+stage: train
+task: LineSpecDetec
+task_mode: null
+checkpoint: null
+load_optim: false
+resume: false
+spk_offset: -1
+trials: no_trials
+threshold: 0.5
+sample_rate: 2000
+logdir: null
+version: version_0
+tag: ${now:%Y-%m-%d_%H-%M-%S}
+label_exist: true
+mix_train: true
+train_type: pglg_online_ger
+pseudo: false
+save_flag: false
+
+train:
+  hard_generation:
+    enable: true
+    mode: schedule
+    update_interval: stage
+    eta: 0.05
+    warmup_stages: 1
+    metric_source: validation
+    p_bounds:
+      intermittency: [0.4, 0.95]
+      freq_shift: [0.02, 0.30]
+      time_masking: [0.1, 0.70]
+      cluster: [0.1, 0.60]
+      low_snr_sampling: [0.2, 0.8]
+    default_probs:
+      intermittency: 0.8
+      freq_shift: 0.1
+      time_masking: 0.3
+      cluster: 0.3
+      low_snr_sampling: 0.4
+
+datasets:
+  - name: ["mix"]
+    ground_truths: ["/workplace/exp_lite/data/ssl_line_spec/ssl_simulate_line_v2.txt"]
+    max_epochs: 50
+
+hydra:
+  run:
+    dir: ${oc.env:PWD}/log/${project_name}/${experiment_name}/${mod}/${stage}

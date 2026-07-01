@@ -781,7 +781,12 @@ def predict(cfg: DictConfig):
     sample_rate = int(cfg.sample_rate)
     threshold = cfg.th
     test_type = cfg.test_type
-    lla_max_pred_points = None if experiment_mode == "real" else int(getattr(cfg, "lla_max_pred_points", 2048))
+    lla_max_pred_points_cfg = getattr(cfg, "lla_max_pred_points", 2048)
+    if experiment_mode == "real" or lla_max_pred_points_cfg in (None, "null", "None"):
+        lla_max_pred_points = None
+    else:
+        lla_max_pred_points_int = int(lla_max_pred_points_cfg)
+        lla_max_pred_points = None if lla_max_pred_points_int <= 0 else lla_max_pred_points_int
     confusion_matrix = ConfusionMatrix(task="binary", num_classes=2, threshold=threshold).cuda(device=device)
     lla_matrix = MeanMetric().cuda(device=device)
 

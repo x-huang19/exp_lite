@@ -24,13 +24,6 @@ def LLA_metric(pred, label, threshold_pred, lambd):
     if pred_indices.numel() == 0 or label_indices.numel() == 0:
         return pred.new_tensor(0.0)
 
-    # 首轮验证时预测常常接近全图为正，直接构造 |P|x|F| 距离矩阵会非常慢。
-    max_pred_points = 2048
-    if pred_indices.size(0) > max_pred_points:
-        pred_scores = pred[pred_mask]
-        topk_idx = torch.topk(pred_scores, k=max_pred_points, sorted=False).indices
-        pred_indices = pred_indices[topk_idx]
-
     P = pred_indices.flip(1).float()
     F = label_indices.flip(1).float()
     max_points = max(P.size(0), F.size(0))
@@ -88,6 +81,8 @@ class LineSpecDetecTask(BaseTask):
         self.metric_val_rec_iou = torchmetrics.MeanMetric()
         self.metric_val_rec_dice = torchmetrics.MeanMetric()
         self.metric_val_rec_pixel_f1 = torchmetrics.MeanMetric()
+        self.metric_val_line_precision = torchmetrics.MeanMetric()
+        self.metric_val_line_recall = torchmetrics.MeanMetric()
         self._val_auc_updated = False
         self._val_rec_updated = False
 
@@ -127,6 +122,22 @@ class LineSpecDetecTask(BaseTask):
 
         return iou.mean(), dice.mean(), pixel_f1.mean()
 
+    @staticmethod
+    def _compute_line_point_metrics(pred: torch.Tensor, target: torch.Tensor, threshold: float = 0.5):
+        pred_bin = (pred > threshold).float()
+        target_bin = (target > 0.5).float()
+
+        pred_flat = pred_bin.reshape(pred_bin.shape[0], -1)
+        target_flat = target_bin.reshape(target_bin.shape[0], -1)
+
+        true_positive = (pred_flat * target_flat).sum(dim=1)
+        pred_positive = pred_flat.sum(dim=1)
+        target_positive = target_flat.sum(dim=1)
+
+        precision = true_positive / pred_positive.clamp_min(1.0)
+        recall = true_positive / target_positive.clamp_min(1.0)
+        return precision.mean(), recall.mean()
+
     def training_step(
         self,
         batch: SLDB,
@@ -165,11 +176,13 @@ class LineSpecDetecTask(BaseTask):
             loss_Consistency, loss = self.model.forward_pair(audio_input, label, neg_input, neg_label)
             self._log_train_loss(loss.item(), batch_idx)
             self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
+            self._log_model_loss_components(batch_idx)
         else:
             loss_Consistency, loss = self.model.forward_train(audio_input, label)
 
             self._log_train_loss(loss.item(), batch_idx)
             self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
+            self._log_model_loss_components(batch_idx)
         self.log('global_step', float(self.global_step))
         
         return {"loss": loss}
@@ -229,6 +242,13 @@ class LineSpecDetecTask(BaseTask):
                     loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
             
             self.metric_val_loss(loss.item())
+            line_precision, line_recall = self._compute_line_point_metrics(
+                pred_sigmoid,
+                label,
+                self.threshold,
+            )
+            self.metric_val_line_precision(line_precision)
+            self.metric_val_line_recall(line_recall)
             for b in range(batch_size_val):
                 self.metric_val_LLA(LLA_metric(pred_sigmoid[b,:,:].squeeze(), label[b,:,:].squeeze(), self.threshold, 1))
 
@@ -268,7 +288,13 @@ class LineSpecDetecTask(BaseTask):
             self._val_auc_updated = False
             self._val_rec_updated = False
         else:
-            self.log("val_LLA", self.metric_val_LLA.compute(), on_epoch=True, prog_bar=True)
+            self.log("val_line_precision", self.metric_val_line_precision.compute(), on_epoch=True, prog_bar=False)
+            self.log("val_line_recall", self.metric_val_line_recall.compute(), on_epoch=True, prog_bar=False)
+            val_lla = self.metric_val_LLA.compute()
+            self.log("val_LLA", val_lla, on_epoch=True, prog_bar=True)
+            self.log("val_line_LLA", val_lla, on_epoch=True, prog_bar=False)
+            self.metric_val_line_precision.reset()
+            self.metric_val_line_recall.reset()
             self.metric_val_LLA.reset()
 
         self.my_epoch += 1
@@ -344,6 +370,23 @@ class LineSpecDetecTask(BaseTask):
                 prog_bar=True,
             )
             self.metric_train_loss_cos.reset()
+
+    def _log_model_loss_components(self, batch_idx: int):
+        if batch_idx % 10 != 0:
+            return
+        loss_logs = getattr(self.model, "last_loss_logs", None)
+        if not loss_logs:
+            return
+        for name, value in loss_logs.items():
+            if name == "loss_total":
+                continue
+            self.log(
+                f"tra_{name}",
+                value.detach(),
+                on_step=True,
+                on_epoch=False,
+                prog_bar=False,
+            )
 
     def optimizer_step(self, *args, **kwargs):
         super().optimizer_step(*args, **kwargs)

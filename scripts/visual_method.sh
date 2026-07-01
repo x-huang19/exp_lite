@@ -14,10 +14,12 @@ SAMPLE_INDICES_PER_SNR=${SAMPLE_INDICES_PER_SNR:-snr_-28_val:516}
 SEGMENT_LENGTH=${SEGMENT_LENGTH:-256}
 FREQ_NUM=${FREQ_NUM:-256}
 THRESHOLD=${THRESHOLD:-0.5}
+METHODS=${METHODS:-"PGLGNet"}
 
-FLDNET_CHECKPOINT=${FLDNET_CHECKPOINT:-"/workplace/exp_lite/model/20260106/FLDNet_offline_last_localloss.ckpt"}
-DUALFLDNET_CHECKPOINT=${DUALFLDNET_CHECKPOINT:-"/workplace/exp_lite/model/20260106/model_256_dual_339_v2.ckpt"}
-TRANSFUSE_CHECKPOINT=${TRANSFUSE_CHECKPOINT:-"/workplace/exp_lite/log/2026-03-25-TransFuse-lr4e-framelength256-online_ger-locallossTrue/TransFuse/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model_transfuse.ckpt"}
+FLDNET_CHECKPOINT=${FLDNET_CHECKPOINT:-}
+DUALFLDNET_CHECKPOINT=${DUALFLDNET_CHECKPOINT:-}
+TRANSFUSE_CHECKPOINT=${TRANSFUSE_CHECKPOINT:-}
+PGLGNET_CHECKPOINT=${PGLGNET_CHECKPOINT:-"/workplace/exp_lite/log/2026-07-01-PGLGNet-lr4e-framelength256-online_ger-locallossTrue-noaugment/PGLGNet/line_dataset_cycv1/train/lightning_logs/version_26/checkpoints/global_step=84.0-tra_loss=0.028-val_LLA=0.874.ckpt"}
 
 TXT_NAMES=(
   # snr_-10_val
@@ -44,9 +46,16 @@ CMD=(
   --freq-num "$FREQ_NUM"
   --threshold "$THRESHOLD"
   --cuda-idx "$CUDA_IDX"
-  --fldnet-checkpoint "$FLDNET_CHECKPOINT"
-  --dualfldnet-checkpoint "$DUALFLDNET_CHECKPOINT"
 )
+# shellcheck disable=SC2206
+METHOD_ARGS=($METHODS)
+CMD+=(--methods "${METHOD_ARGS[@]}")
+if [ -n "$FLDNET_CHECKPOINT" ]; then
+  CMD+=(--fldnet-checkpoint "$FLDNET_CHECKPOINT")
+fi
+if [ -n "$DUALFLDNET_CHECKPOINT" ]; then
+  CMD+=(--dualfldnet-checkpoint "$DUALFLDNET_CHECKPOINT")
+fi
 if [ -n "$SAMPLE_INDICES_PER_SNR" ]; then
   # shellcheck disable=SC2206
   SAMPLE_INDEX_ARGS=($SAMPLE_INDICES_PER_SNR)
@@ -54,6 +63,9 @@ if [ -n "$SAMPLE_INDICES_PER_SNR" ]; then
 fi
 if [ -n "$TRANSFUSE_CHECKPOINT" ]; then
   CMD+=(--transfuse-checkpoint "$TRANSFUSE_CHECKPOINT")
+fi
+if [ -n "$PGLGNET_CHECKPOINT" ]; then
+  CMD+=(--pglgnet-checkpoint "$PGLGNET_CHECKPOINT")
 fi
 
 "${CMD[@]}"

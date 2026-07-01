@@ -38,7 +38,7 @@ function run() {
     local_loss=True
     focal_loss=False
     mask_balanced_loss=False
-    augment=False
+    augment=True
     save_flag=False
     random_length=False
     dropout=0.5
@@ -53,7 +53,7 @@ function run() {
             trainer.limit_val_batches=1"
     else
         time_tag=$(date +%F)
-        pro="${time_tag}-${model}-lr4e-framelength${frame_num}-${train_type}-localloss${local_loss}-noaugment"
+        pro="${time_tag}-${model}-lr4e-framelength${frame_num}-${train_type}-localloss${local_loss}-augment"
         config_debug=""
     fi
     exp=$model
@@ -159,6 +159,15 @@ function run() {
                       model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"
+
+    elif [ $model == 'PGLGNet' ]; then
+        config_model="model=PGLGNet
+                      model.input_size=[$frame_num,256]
+                      model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
+                      model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
+                      model.loss.centerline.enable=$local_loss
+                      model.loss.distance.enable=$local_loss
+                      model.loss.ridge_aux.enable=$local_loss"
 
     elif [ $model == 'BiSeNetV2' ]; then
         config_model="model=FLDNet model.model_type=BiSeNetV2
@@ -282,4 +291,6 @@ function run() {
 # bash scripts/run_line_spec_v2.sh train 1 line_dataset SwinUNet cycv1 0 256
 # bash ./scripts/run_line_spec_v2.sh train 1 line_dataset DeepLofar cycv1 0 256 online_ger
 # bash scripts/run_line_spec_v2.sh train 1 line_dataset_consistency DualFLDNet cycv1 0 256 consistency_ger
+# bash scripts/run_line_spec_v2.sh train 1 line_dataset PGLGNet cycv1 0 256 online_ger
+# bash scripts/run_line_spec_v2.sh train 1 mix_line_dataset PGLGNet cycv1 0 256 online_ger
 run $option $gpu_num $data $model $lrconfig $cuda_idx $frame_num $train_type

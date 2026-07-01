@@ -9,6 +9,7 @@ import os
 import random
 import torch
 from pathlib import Path
+from src.pipeline.hard_sample_controller import PhysicsHardSampleController
 
 def OTA_smooth(p: torch.Tensor):
     # 对数据进行OTA平滑
@@ -140,6 +141,32 @@ def fit_and_save(trainer, task, dataset, cfg: DictConfig) -> None:
         cfg,
         log_dir / "config_final.yaml"
     )
+    return trainer
+
+def _get_hard_generation_cfg(cfg: DictConfig):
+    if "train" in cfg and cfg.train is not None and "hard_generation" in cfg.train:
+        return cfg.train.hard_generation
+    if "hard_generation" in cfg:
+        return cfg.hard_generation
+    return {"enable": False}
+
+def _metrics_from_trainer(trainer):
+    metrics = {}
+    for key, value in getattr(trainer, "callback_metrics", {}).items():
+        try:
+            metrics[key] = float(value.detach().cpu())
+        except Exception:
+            try:
+                metrics[key] = float(value)
+            except Exception:
+                pass
+    return metrics
+
+def _fit_stage_with_hard_controller(trainer, task, dataset, cfg: DictConfig, controller: PhysicsHardSampleController):
+    trainer = fit_and_save(trainer, task, dataset, cfg)
+    controller.update(_metrics_from_trainer(trainer))
+    controller.apply_to_cfg(cfg)
+    return trainer
 
 def train(cfg: DictConfig):
 
@@ -172,13 +199,15 @@ def train(cfg: DictConfig):
         trainer = build_trainer(cfg)  # 构建训练器
         fit_and_save(trainer, task, dateset, cfg)
 
-    elif cfg.train_type == 'online_ger':
+    elif cfg.train_type in ('online_ger', 'pglg_online_ger'):
 
         ##### online_ger training #####
         cfg.data.dataset.Online = True
         cfg.data.dataset.Generate = True
         cfg.data.dataset.has_valid = True
         task = build_task(cfg)
+        hard_controller = PhysicsHardSampleController(_get_hard_generation_cfg(cfg))
+        hard_controller.apply_to_cfg(cfg)
         dataset_dir = '/workplace/exp_lite/data/simulate_data_v2'
         # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_train_only_intermittency'
         # val_dataset_dir = '/workplace/exp_lite/data/simulate_data_add_strongweak'
@@ -220,16 +249,17 @@ def train(cfg: DictConfig):
             
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
-            fit_and_save(trainer, task, dataset, cfg)
+            _fit_stage_with_hard_controller(trainer, task, dataset, cfg, hard_controller)
 
             ### stage2 complex distubance
             cfg.trainer.max_epochs = 35
             cfg.data.dataset.num_lines_type = 'L'
             cfg.data.dataset.intermittency_on_prob = 0.8
             cfg.data.dataset.jitter_prob = 0.1
+            hard_controller.apply_to_cfg(cfg)
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
-            fit_and_save(trainer, task, dataset, cfg)
+            _fit_stage_with_hard_controller(trainer, task, dataset, cfg, hard_controller)
 
         print(f"MixTraining")
         cfg.data.dataset.random_snr = True
@@ -239,9 +269,10 @@ def train(cfg: DictConfig):
         cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
         cfg.data.dataset.intermittency_on_prob = 0.7
         cfg.data.dataset.jitter_prob = 0.2
+        hard_controller.apply_to_cfg(cfg)
         dataset = build_dataset(cfg)
         trainer = build_trainer(cfg)
-        fit_and_save(trainer, task, dataset, cfg)
+        _fit_stage_with_hard_controller(trainer, task, dataset, cfg, hard_controller)
 
     elif cfg.train_type == 'consistency_ger':
 

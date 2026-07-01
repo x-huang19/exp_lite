@@ -1,0 +1,56 @@
+# Use with Hydra overrides, for example:
+# python train.py --config-name train_pglg_online +ablation=pglgnet_ablation model.pglg.lisr.enable=false
+
+local_only:
+  model:
+    pglg:
+      lisr:
+        enable: false
+      lcid:
+        enable: false
+      heads:
+        centerline_head: false
+    loss:
+      centerline:
+        enable: false
+      distance:
+        enable: false
+
+nre_lisr:
+  model:
+    pglg:
+      lisr:
+        enable: true
+      lcid:
+        enable: false
+
+nre_lcid:
+  model:
+    pglg:
+      lisr:
+        enable: false
+      lcid:
+        enable: true
+
+full_without_tokens:
+  model:
+    pglg:
+      lisr:
+        use_line_tokens: false
+        use_token_feedback: false
+      lcid:
+        use_token_to_map: false
+
+full_without_nre_branches:
+  model:
+    pglg:
+      nre:
+        use_frequency_narrow_branch: false
+        use_temporal_ridge_branch: false
+        use_dilated_strip_branch: false
+        use_local_contrast_gate: false
+
+hard_generation_off:
+  train:
+    hard_generation:
+      enable: false

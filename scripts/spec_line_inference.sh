@@ -11,7 +11,7 @@ version_idx=$3
 cuda_idx=$4
 check_point_path=$5
 frame_num=$6 ## train frame num
-experiment_mode=${7:-infer} # infer threshold_experiment outsnr real
+experiment_mode=${7:-outsnr} # infer threshold_experiment outsnr real
 real_list_path=${8:-""}
 
 function run() 
@@ -60,6 +60,11 @@ function run()
         config_model="model=FLDNet model.model_type=SwinUNet model.swin_unet_img_size=[$segment_length,256] model.ls_loss_weight=0.1
                       model.frame_num_max=$segment_length model.freq_num=256 model.is_random_length_train=$random_length
                       model.is_add_vit=False"
+    elif [ $model == 'PGLGNet' ]; then
+        config_model="model=PGLGNet
+                      model.input_size=[$segment_length,256]
+                      model.frame_num_max=$segment_length model.freq_num=256 model.is_random_length_train=False
+                      model.use_pair_consistency=False"
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec 
                       model.frame_num=64 model.freq_num=256
@@ -126,12 +131,12 @@ function run()
     # /workplace/exp_lite/log/1106_FLDNet-onlineger-lr1e-31e-6-outdim512-dropout0.5-framelength256/FLDNet/line_dataset_cycv1/train/lightning_logs/version_10/checkpoints/model_randomlength.ckpt
     config_stage1="$config_base $config_data $config_model
                    batch_size=$batch_size
-                   checkpoint=$check_point_path
-                   testlist=$testlist
+                   checkpoint='$check_point_path'
+                   testlist='$testlist'
                    test_type=$test_type
                    segment_length=$segment_length
-                   prediction=$prediction
-                   logits_save_path=$logits_save_path
+                   prediction='$prediction'
+                   logits_save_path='$logits_save_path'
                    gpu_num=$gpu_num
                    gpu_id=0
                    plot=$plot
@@ -140,12 +145,13 @@ function run()
                    +infer_mode=$infer_mode
                    +sample_count=$sample_count
                    +sample_seed=$sample_seed
-                   +sample_vis_dir=$sample_vis_dir
+                   +sample_vis_dir='$sample_vis_dir'
                    +experiment_mode=$threshold_exp_mode
                    +threshold_exp_snr_name=$threshold_exp_snr_name
-                   +threshold_exp_root=$threshold_exp_root
+                   +threshold_exp_root='$threshold_exp_root'
                    +threshold_sample_seed=123
                    +threshold_max_points_per_class=200000
+                   +lla_max_pred_points=0
                    "
     export CUDA_VISIBLE_DEVICES=$cuda_idx
     python3 specline_inference.py $config_stage1
@@ -171,6 +177,7 @@ modelname=$(basename "$check_point_path" .ckpt)
 # bash ./scripts/spec_line_inference.sh FLDNet 1229_FLDNet-FLDNet-lr1e-4-1e-6-outdim512-dropout0.5-framelength256-online_ger 11 1 /workplace/exp_lite/log/1229_FLDNet-FLDNet-lr1e-4-1e-6-outdim512-dropout0.5-framelength256-online_ger/FLDNet/line_dataset_cycv1/train/lightning_logs/version_11/checkpoints/model_256_FLDNet_02.ckpt 256
 # bash ./scripts/spec_line_inference.sh TransFuse 2026xxxx-TransFuse-online_ger 0 1 /workplace/exp_lite/log/<pro>/FLDNet/line_dataset_cycv1/train/lightning_logs/version_0/checkpoints/<model>.ckpt 256
 # bash ./scripts/spec_line_inference.sh SwinUNet 2026xxxx-SwinUNet-online_ger 0 1 /workplace/exp_lite/log/<pro>/FLDNet/line_dataset_cycv1/train/lightning_logs/version_0/checkpoints/<model>.ckpt 256
+# bash ./scripts/spec_line_inference.sh PGLGNet 2026-07-01-PGLGNet-lr4e-framelength256-online_ger-locallossTrue-noaugment 26 0 /workplace/exp_lite/log/2026-07-01-PGLGNet-lr4e-framelength256-online_ger-locallossTrue-noaugment/PGLGNet/line_dataset_cycv1/train/lightning_logs/version_26/checkpoints/global_step=84.0-tra_loss=0.028-val_LLA=0.874.ckpt 256
 
 ### test total
 filename_list=("snr_-10_val" "snr_-12_val" "snr_-14_val" "snr_-16_val" "snr_-18_val" "snr_-20_val" "snr_-22_val" "snr_-24_val" "snr_-26_val" "snr_-28_val")
@@ -214,8 +221,8 @@ else
     filename="${filename_list[$index]}"
     echo $filename
     run $model $pro $filename $version $th $dataset_dir1 $cuda_idx 512 norandom_length $check_point_path
-    run $model $pro $filename $version $th $dataset_dir2 $cuda_idx 128 norandom_length $check_point_path
-    run $model $pro $filename $version $th $dataset_dir3 $cuda_idx 64 norandom_length $check_point_path
+    # run $model $pro $filename $version $th $dataset_dir2 $cuda_idx 128 norandom_length $check_point_path
+    # run $model $pro $filename $version $th $dataset_dir3 $cuda_idx 64 norandom_length $check_point_path
     run $model $pro $filename $version $th $dataset_dir4 $cuda_idx 256 norandom_length $check_point_path
     index=$((index + 1))
   done

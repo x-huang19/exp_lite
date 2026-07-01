@@ -1,0 +1,133 @@
+_target_: src.module.PGLGNet.PGLGNetConfig
+
+in_channels: 1
+num_classes: 1
+input_size: [256, 256]
+return_dict: true
+is_random_length_train: false
+frame_num_max: 256
+freq_num: 256
+use_pair_consistency: false
+pair_consistency_weight: 0.1
+
+pglg:
+  input:
+    enable_ota_preprocess: true
+    input_mode: equalized
+    equalized_detach: true
+
+  nre:
+    enable: true
+    channels: [32, 64, 128, 256, 512]
+    depths: [1, 1, 2, 2, 2]
+    preserve_frequency_downsample: true
+    downsample_strides: [[1, 1], [2, 1], [2, 2], [2, 2], [2, 2]]
+    use_frequency_narrow_branch: true
+    use_temporal_ridge_branch: true
+    use_dilated_strip_branch: true
+    use_local_contrast_gate: true
+    use_residual: true
+    kernel_frequency: 3
+    kernel_temporal: 5
+    dilations: [1, 2, 3]
+    norm: batch
+    activation: gelu
+    ridge_head: true
+
+  lisr:
+    enable: true
+    stages: [2, 3, 4]
+    type: temporal_transformer
+    bidirectional: true
+    use_drift_frequency_mixing: true
+    drift_kernel_sizes: [5, 7]
+    drift_dilations: [1, 2]
+    use_line_tokens: true
+    num_line_tokens: 16
+    token_dim: 256
+    use_token_self_attn: true
+    use_token_feedback: true
+    token_feedback_mode: cross_attn
+    use_ridge_bias: true
+    dropout: 0.0
+    transformer:
+      num_heads: 4
+      depth_per_stage: 1
+      mlp_ratio: 2.0
+    conv_ssm:
+      kernel_size: 9
+      groups: 4
+    mamba:
+      d_state: 16
+      d_conv: 4
+      expand: 2
+      fallback_to_transformer_if_missing: true
+
+  lcid:
+    enable: true
+    use_global_to_local_gate: true
+    use_local_to_global_gate: true
+    use_difference_feature: true
+    use_token_to_map: true
+    token_to_map_mode: broadcast_attn
+    upsample: bilinear
+    use_carafe_if_available: false
+    decoder_channels: [512, 256, 128, 64, 32]
+    use_residual: true
+    norm: batch
+    activation: gelu
+
+  heads:
+    seg_head: true
+    centerline_head: true
+    affinity_head: false
+    ridge_aux_head: true
+    deep_supervision: false
+    affinity_directions: 2
+    norm: batch
+    activation: gelu
+
+loss:
+  seg:
+    enable: true
+    type: bce_dice
+    bce_weight: 1.0
+    dice_weight: 0.2
+    pos_weight: auto
+    pos_weight_min: 1.0
+    pos_weight_max: 10.0
+  structure:
+    enable: false
+    weight: 0.1
+    type: none
+  centerline:
+    enable: true
+    weight: 0.1
+    target_mode: from_mask
+    type: bce_dice
+    bce_weight: 1.0
+    dice_weight: 0.1
+    pos_weight: auto
+    pos_weight_min: 1.0
+    pos_weight_max: 10.0
+  distance:
+    enable: true
+    weight: 0.25
+    target_mode: distance_transform
+    detach_distance: true
+  false_positive:
+    enable: true
+    weight: 0.1
+  affinity:
+    enable: false
+    weight: 0.1
+    max_delta_t: 3
+  ridge_aux:
+    enable: true
+    weight: 0.02
+    pos_weight: auto
+    pos_weight_min: 1.0
+    pos_weight_max: 10.0
+  deep_supervision:
+    enable: false
+    weights: [0.1, 0.2, 0.3, 0.4]

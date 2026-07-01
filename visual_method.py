@@ -17,11 +17,13 @@ import numpy as np
 import torch
 
 from src.model.FLDNet import FLDNetModel, FLDNetModelConfig
+from src.module.PGLGNet import PGLGNet, PGLGNetConfig
 from src.specline_inference import LLA_metric
 
 
 CACFAR_PATH = Path("/workplace/CACFAR/CA-CFAR.py")
 HMM_EXTRACTOR_PATH = Path("/workplace/hmm_line_spec/hmm_line_extractor.py")
+METHOD_ORDER = ("FLDNet", "DualFLDNet", "TransFuse", "PGLGNet", "CACFAR", "HMM")
 
 
 def load_module(module_name: str, module_path: Path):
@@ -207,8 +209,26 @@ def build_dl_model(
     return model
 
 
+def build_pglgnet_model(
+    checkpoint: Path,
+    segment_length: int,
+    freq_num: int,
+    device: torch.device,
+) -> PGLGNet:
+    cfg = PGLGNetConfig(
+        input_size=(segment_length, freq_num),
+        frame_num_max=segment_length,
+        freq_num=freq_num,
+        is_random_length_train=False,
+        use_pair_consistency=False,
+    )
+    model = PGLGNet.build(cfg, str(checkpoint))
+    model = model.to(device).eval()
+    return model
+
+
 def run_dl_method(
-    model: FLDNetModel,
+    model,
     spec_tf: np.ndarray,
     label_tf: np.ndarray,
     threshold: float,
@@ -363,7 +383,9 @@ def rank_pairs_by_dualfldnet(
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Visualize FLDNet, DualFLDNet, CA-CFAR and HMM on shared npy inputs.")
+    parser = argparse.ArgumentParser(
+        description="Visualize FLDNet, DualFLDNet, PG-LGNet, CA-CFAR and HMM on shared npy inputs."
+    )
     parser.add_argument("--txt-dir", type=Path, required=True, help="Directory containing snr txt lists.")
     parser.add_argument("--txt-names", nargs="+", required=True, help="Txt file stems or names, e.g. snr_-10_val.")
     parser.add_argument("--output-dir", type=Path, default=Path("png/visual_method"), help="Output root directory.")
@@ -371,7 +393,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--selection-mode",
         choices=("head", "random", "dual_lla_topk", "index_list"),
-        default="dual_lla_topk",
+        default="head",
     )
     parser.add_argument("--sample-seed", type=int, default=123)
     parser.add_argument("--dual-topk", type=int, default=20, help="Top-K samples ranked by DualFLDNet LLA.")
@@ -383,12 +405,19 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--segment-length", type=int, default=256)
     parser.add_argument("--freq-num", type=int, default=256)
-    parser.add_argument("--threshold", type=float, default=0.9, help="Binary threshold for FLDNet and DualFLDNet.")
+    parser.add_argument("--threshold", type=float, default=0.9, help="Binary threshold for deep learning methods.")
     parser.add_argument("--label-threshold", type=float, default=0.1)
     parser.add_argument("--cuda-idx", type=int, default=0, help="Use -1 for cpu.")
-    parser.add_argument("--fldnet-checkpoint", type=Path, required=True)
-    parser.add_argument("--dualfldnet-checkpoint", type=Path, required=True)
+    parser.add_argument(
+        "--methods",
+        nargs="+",
+        choices=METHOD_ORDER,
+        help="Methods to visualize. If omitted, runs every method with available checkpoint plus CACFAR/HMM.",
+    )
+    parser.add_argument("--fldnet-checkpoint", type=Path)
+    parser.add_argument("--dualfldnet-checkpoint", type=Path)
     parser.add_argument("--transfuse-checkpoint", type=Path, help="Optional TransFuse checkpoint.")
+    parser.add_argument("--pglgnet-checkpoint", type=Path, help="Optional PG-LGNet checkpoint.")
     parser.add_argument("--dual-upsampletype", choices=("bilinear", "carafe"), default="carafe")
 
     parser.add_argument("--cacfar-threshold-db", type=float, default=6.0)
@@ -409,9 +438,34 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def resolve_methods(args: argparse.Namespace) -> List[str]:
+    if args.methods:
+        return list(dict.fromkeys(args.methods))
+
+    methods: List[str] = []
+    if args.fldnet_checkpoint is not None:
+        methods.append("FLDNet")
+    if args.dualfldnet_checkpoint is not None:
+        methods.append("DualFLDNet")
+    if args.transfuse_checkpoint is not None:
+        methods.append("TransFuse")
+    if args.pglgnet_checkpoint is not None:
+        methods.append("PGLGNet")
+    methods.extend(["CACFAR", "HMM"])
+    return methods
+
+
+def require_checkpoint(method_name: str, checkpoint: Path | None) -> Path:
+    if checkpoint is None:
+        raise ValueError(f"{method_name} was selected but its checkpoint argument was not provided.")
+    return checkpoint
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(argv)
-    if (args.segment_length, args.freq_num) != (256, 256):
+    selected_methods = resolve_methods(args)
+    selected_set = set(selected_methods)
+    if "HMM" in selected_set and (args.segment_length, args.freq_num) != (256, 256):
         raise ValueError(
             "This unified visualizer currently requires --segment-length 256 and --freq-num 256 "
             "because the imported HMM implementation only supports 256x256 inputs."
@@ -423,69 +477,81 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"cuda:{args.cuda_idx}" if args.cuda_idx >= 0 and torch.cuda.is_available() else "cpu"
     )
 
-    cacfar_module = load_module("visual_cacfar_module", CACFAR_PATH)
-    hmm_module = load_module("visual_hmm_module", HMM_EXTRACTOR_PATH)
-    hmm_cfg = create_hmm_config(hmm_module, args)
+    cacfar_module = load_module("visual_cacfar_module", CACFAR_PATH) if "CACFAR" in selected_set else None
+    hmm_module = load_module("visual_hmm_module", HMM_EXTRACTOR_PATH) if "HMM" in selected_set else None
+    hmm_cfg = create_hmm_config(hmm_module, args) if hmm_module is not None else None
 
-    fldnet_model = build_dl_model(
-        model_type="FLDNet",
-        checkpoint=args.fldnet_checkpoint,
-        segment_length=args.segment_length,
-        freq_num=args.freq_num,
-        upsampletype="bilinear",
-        device=device,
-    )
-    dualfldnet_model = build_dl_model(
-        model_type="DualBranchFLDNet",
-        checkpoint=args.dualfldnet_checkpoint,
-        segment_length=args.segment_length,
-        freq_num=args.freq_num,
-        upsampletype=args.dual_upsampletype,
-        device=device,
-    )
-    transfuse_model = None
-    if args.transfuse_checkpoint is not None:
-        transfuse_model = build_dl_model(
-            model_type="TransFuse",
-            checkpoint=args.transfuse_checkpoint,
+    ranking_needs_dual = args.selection_mode == "dual_lla_topk"
+    fldnet_model = None
+    if "FLDNet" in selected_set:
+        fldnet_model = build_dl_model(
+            model_type="FLDNet",
+            checkpoint=require_checkpoint("FLDNet", args.fldnet_checkpoint),
             segment_length=args.segment_length,
             freq_num=args.freq_num,
             upsampletype="bilinear",
             device=device,
         )
+    dualfldnet_model = None
+    if "DualFLDNet" in selected_set or ranking_needs_dual:
+        dualfldnet_model = build_dl_model(
+            model_type="DualBranchFLDNet",
+            checkpoint=require_checkpoint("DualFLDNet", args.dualfldnet_checkpoint),
+            segment_length=args.segment_length,
+            freq_num=args.freq_num,
+            upsampletype=args.dual_upsampletype,
+            device=device,
+        )
+    transfuse_model = None
+    if "TransFuse" in selected_set:
+        transfuse_model = build_dl_model(
+            model_type="TransFuse",
+            checkpoint=require_checkpoint("TransFuse", args.transfuse_checkpoint),
+            segment_length=args.segment_length,
+            freq_num=args.freq_num,
+            upsampletype="bilinear",
+            device=device,
+        )
+    pglgnet_model = None
+    if "PGLGNet" in selected_set:
+        pglgnet_model = build_pglgnet_model(
+            checkpoint=require_checkpoint("PGLGNet", args.pglgnet_checkpoint),
+            segment_length=args.segment_length,
+            freq_num=args.freq_num,
+            device=device,
+        )
 
-    method_runners: List[Tuple[str, Callable[[np.ndarray, np.ndarray], Dict[str, np.ndarray]]]] = [
-        (
+    method_runners: List[Tuple[str, Callable[[np.ndarray, np.ndarray], Dict[str, np.ndarray]]]] = []
+    if "FLDNet" in selected_set:
+        method_runners.append((
             "FLDNet",
-            lambda spec_tf, label_tf: run_dl_method(
-                fldnet_model, spec_tf, label_tf, args.threshold, args.label_threshold, device
-            ),
-        ),
-        (
+            lambda spec_tf, label_tf: run_dl_method(fldnet_model, spec_tf, label_tf, args.threshold, args.label_threshold, device),
+        ))
+    if "DualFLDNet" in selected_set:
+        method_runners.append((
             "DualFLDNet",
-            lambda spec_tf, label_tf: run_dl_method(
-                dualfldnet_model, spec_tf, label_tf, args.threshold, args.label_threshold, device
-            ),
-        ),
-        (
-            "CACFAR",
-            lambda spec_tf, label_tf: run_cacfar_method(cacfar_module, spec_tf, label_tf, args),
-        ),
-        (
+            lambda spec_tf, label_tf: run_dl_method(dualfldnet_model, spec_tf, label_tf, args.threshold, args.label_threshold, device),
+        ))
+    if "TransFuse" in selected_set:
+        method_runners.append((
+            "TransFuse",
+            lambda spec_tf, label_tf: run_dl_method(transfuse_model, spec_tf, label_tf, args.threshold, args.label_threshold, device),
+        ))
+    if "PGLGNet" in selected_set:
+        method_runners.append((
+            "PGLGNet",
+            lambda spec_tf, label_tf: run_dl_method(pglgnet_model, spec_tf, label_tf, args.threshold, args.label_threshold, device),
+        ))
+    if "CACFAR" in selected_set:
+        method_runners.append(("CACFAR", lambda spec_tf, label_tf: run_cacfar_method(cacfar_module, spec_tf, label_tf, args)))
+    if "HMM" in selected_set:
+        method_runners.append((
             "HMM",
             lambda spec_tf, label_tf: run_hmm_method(hmm_module, hmm_cfg, spec_tf, label_tf, args.label_threshold),
-        ),
-    ]
-    if transfuse_model is not None:
-        method_runners.insert(
-            2,
-            (
-                "TransFuse",
-                lambda spec_tf, label_tf: run_dl_method(
-                    transfuse_model, spec_tf, label_tf, args.threshold, args.label_threshold, device
-                ),
-            ),
-        )
+        ))
+
+    if not method_runners:
+        raise ValueError("No visualization method selected.")
 
     for txt_name in args.txt_names:
         txt_filename = txt_name if txt_name.endswith(".txt") else f"{txt_name}.txt"
