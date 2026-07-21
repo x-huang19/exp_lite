@@ -1,0 +1,93 @@
+defaults:
+  - data/dataloader: default
+  - data/dataset: line_dataset
+  - data/pipeline: default_serial_spec
+  - model: FreqLineNetV3
+  - optim/algo: adamw
+  - optim/schedule: constant
+  - callback: default
+  - trainer: trainer
+  - _self_
+
+git_commit: null
+seed: 6
+gpus: 1
+find_unused_parameters: false
+strategy: ddp
+
+project_name: freq_line_v3
+experiment_name: FreqLineNetV3
+mod: line_dataset
+stage: train
+task: LineSpecDetec
+task_mode: null
+checkpoint: null
+load_optim: false
+resume: false
+spk_offset: -1
+trials: no_trials
+threshold: 0.5
+sample_rate: 2000
+logdir: null
+version: version_0
+tag: ${now:%Y-%m-%d_%H-%M-%S}
+label_exist: true
+mix_train: false
+train_type: freq_line_v3
+pseudo: false
+save_flag: false
+
+save_best_manifest: true
+best_manifest_path: null
+
+data:
+  dataloader:
+    batch_size: 4
+    num_workers: 8
+  dataset:
+    Online: true
+    Generate: true
+    has_valid: true
+    random_snr: true
+    snr_range: [-28, -18]
+    frame_num: 256
+    n_frames: 256
+    n_freq: 256
+    len_each_epoch: 5400
+    name_val: [mix_val, mix_val, mix_val, mix_val, mix_val]
+    ground_truths_val:
+      - ${oc.env:PWD}/data/simulate_data_test_frame256/snr_-20_val.txt
+      - ${oc.env:PWD}/data/simulate_data_test_frame256/snr_-22_val.txt
+      - ${oc.env:PWD}/data/simulate_data_test_frame256/snr_-24_val.txt
+      - ${oc.env:PWD}/data/simulate_data_test_frame256/snr_-26_val.txt
+      - ${oc.env:PWD}/data/simulate_data_test_frame256/snr_-28_val.txt
+
+optim:
+  algo:
+    lr: 0.0001
+    weight_decay: 0.0001
+
+callback:
+  checkpoint:
+    monitor: val_LLA
+    mode: max
+    filename: '{global_step}-{tra_loss:.3f}-{val_LLA:.3f}'
+    save_top_k: 3
+    save_last: true
+    every_n_epochs: 1
+    every_n_train_steps: null
+
+trainer:
+  max_epochs: 50
+  limit_train_batches: 1.0
+  limit_val_batches: 1.0
+  check_val_every_n_epoch: 1
+  num_sanity_val_steps: 0
+  precision: 16
+  sync_batchnorm: false
+  detect_anomaly: false
+  log_every_n_steps: 4
+
+hydra:
+  run:
+    dir: ${oc.env:PWD}/runs/freq_line_v3/${tag}

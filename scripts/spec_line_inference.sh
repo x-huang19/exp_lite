@@ -65,6 +65,11 @@ function run()
                       model.input_size=[$segment_length,256]
                       model.frame_num_max=$segment_length model.freq_num=256 model.is_random_length_train=False
                       model.use_pair_consistency=False"
+    elif [ $model == 'FreqLineNetV3' ]; then
+        config_model="model=FreqLineNetV3
+                      model.input_size=[$segment_length,256]
+                      model.frame_num_max=$segment_length model.freq_num=256 model.is_random_length_train=False
+                      model.use_pair_consistency=False"
     elif [ $model == 'LineSpecDetec' ]; then
         config_model="model=LineSpecDetec 
                       model.frame_num=64 model.freq_num=256

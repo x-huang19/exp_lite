@@ -1,6 +1,7 @@
 *.png
 *.pyc
 /log/*
+/runs/*
 /png/*
 result/*
 hmm2d_result/

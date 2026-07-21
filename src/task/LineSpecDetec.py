@@ -238,8 +238,9 @@ class LineSpecDetecTask(BaseTask):
                 with torch.cuda.amp.autocast(False):
                     loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
             else:
-                with torch.cuda.amp.autocast(False) and torch.no_grad():
-                    loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
+                with torch.no_grad():
+                    with torch.cuda.amp.autocast(False):
+                        loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
             
             self.metric_val_loss(loss.item())
             line_precision, line_recall = self._compute_line_point_metrics(
@@ -253,7 +254,7 @@ class LineSpecDetecTask(BaseTask):
                 self.metric_val_LLA(LLA_metric(pred_sigmoid[b,:,:].squeeze(), label[b,:,:].squeeze(), self.threshold, 1))
 
     def on_validation_epoch_end(self):
-        self.log("val_loss", self.metric_val_loss.compute(), on_epoch=True, prog_bar=True)
+        self.log("val_loss", self.metric_val_loss.compute(), on_epoch=True, prog_bar=True, sync_dist=True)
         self.metric_val_loss.reset()
 
         if self.is_deeplofar:
@@ -288,11 +289,17 @@ class LineSpecDetecTask(BaseTask):
             self._val_auc_updated = False
             self._val_rec_updated = False
         else:
-            self.log("val_line_precision", self.metric_val_line_precision.compute(), on_epoch=True, prog_bar=False)
-            self.log("val_line_recall", self.metric_val_line_recall.compute(), on_epoch=True, prog_bar=False)
+            self.log(
+                "val_line_precision", self.metric_val_line_precision.compute(),
+                on_epoch=True, prog_bar=False, sync_dist=True,
+            )
+            self.log(
+                "val_line_recall", self.metric_val_line_recall.compute(),
+                on_epoch=True, prog_bar=False, sync_dist=True,
+            )
             val_lla = self.metric_val_LLA.compute()
-            self.log("val_LLA", val_lla, on_epoch=True, prog_bar=True)
-            self.log("val_line_LLA", val_lla, on_epoch=True, prog_bar=False)
+            self.log("val_LLA", val_lla, on_epoch=True, prog_bar=True, sync_dist=True)
+            self.log("val_line_LLA", val_lla, on_epoch=True, prog_bar=False, sync_dist=True)
             self.metric_val_line_precision.reset()
             self.metric_val_line_recall.reset()
             self.metric_val_LLA.reset()

@@ -1,0 +1,56 @@
+_target_: src.model.FreqLineNetV3.FreqLineNetV3ModelConfig
+
+model_name: FreqLineNetV3
+in_channels: 1
+input_mode: equalized
+input_size: [256, 256]
+
+channels: [32, 64, 128, 256]
+depths: [2, 2, 3, 3]
+downsample_strides:
+  - [1, 1]
+  - [2, 1]
+  - [2, 2]
+  - [2, 2]
+
+local:
+  kernel_frequency: 5
+  kernel_temporal: 7
+  dilations: [1, 2, 3]
+  norm: group
+  activation: gelu
+  use_local_contrast: true
+
+global_config:
+  type: temporal_transformer
+  num_heads: [2, 4, 4, 8]
+  depths: [1, 1, 1, 2]
+  mlp_ratio: 2.0
+  frequency_kernel: 5
+  dropout: 0.0
+  sequence_chunk_size: 256
+
+interaction:
+  enable: true
+  use_ridge_guidance: true
+  use_difference_feature: true
+  identity_init: true
+
+decoder:
+  channels: [256, 128, 64, 32]
+  upsample: bilinear
+  use_difference_feature: true
+
+frame_num_max: 256
+freq_num: 256
+is_random_length_train: false
+
+use_ls_loss: true
+ls_loss_weight: 0.1
+use_focal_loss: false
+use_mask_balance_loss: false
+focal_alpha: 0.25
+focal_gamma: 2.0
+
+use_pair_consistency: false
+pair_consistency_weight: 0.1

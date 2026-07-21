@@ -9,6 +9,7 @@ import os
 import random
 import torch
 from pathlib import Path
+import json
 from src.pipeline.hard_sample_controller import PhysicsHardSampleController
 
 def OTA_smooth(p: torch.Tensor):
@@ -134,6 +135,52 @@ def _is_main_process() -> bool:
         return torch.distributed.get_rank() == 0
     return True
 
+def save_best_checkpoint_manifest(trainer, cfg: DictConfig, run_dir=None):
+    """Persist Lightning's selected best checkpoint without guessing by filename."""
+    if not bool(cfg.get("save_best_manifest", False)):
+        return None
+    if not _is_main_process():
+        return None
+    checkpoint_callback = getattr(trainer, "checkpoint_callback", None)
+    if checkpoint_callback is None:
+        raise RuntimeError("save_best_manifest=true but the trainer has no checkpoint callback")
+    best_model_path = getattr(checkpoint_callback, "best_model_path", "")
+    if not best_model_path:
+        raise RuntimeError("Lightning did not report a best_model_path")
+    best_model_path = str(Path(best_model_path).expanduser().resolve())
+    if not Path(best_model_path).is_file():
+        raise FileNotFoundError(f"Best checkpoint does not exist: {best_model_path}")
+    last_model_path = getattr(checkpoint_callback, "last_model_path", "")
+    last_model_path = str(Path(last_model_path).expanduser().resolve()) if last_model_path else ""
+    log_dir = Path(trainer.logger.log_dir).resolve()
+    config_path = log_dir / "config_final.yaml"
+    manifest_path_cfg = cfg.get("best_manifest_path", None)
+    if manifest_path_cfg:
+        manifest_path = Path(str(manifest_path_cfg)).expanduser().resolve()
+    else:
+        manifest_path = log_dir / "best_checkpoint.json"
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    score = getattr(checkpoint_callback, "best_model_score", None)
+    if hasattr(score, "detach"):
+        score = float(score.detach().cpu())
+    elif score is not None:
+        score = float(score)
+    payload = {
+        "best_model_path": best_model_path,
+        "best_model_score": score,
+        "monitor": checkpoint_callback.monitor,
+        "mode": checkpoint_callback.mode,
+        "last_model_path": last_model_path,
+        "config_path": str(config_path),
+        "run_dir": str(Path(run_dir).resolve() if run_dir else manifest_path.parent),
+    }
+    with manifest_path.open("w", encoding="utf-8") as stream:
+        json.dump(payload, stream, indent=2, ensure_ascii=False)
+        stream.write("\n")
+    print(f"Saved best checkpoint manifest: {manifest_path}")
+    return manifest_path
+
+
 def fit_and_save(trainer, task, dataset, cfg: DictConfig) -> None:
     trainer.fit(task, datamodule=dataset)
     log_dir = Path(trainer.logger.log_dir)
@@ -141,6 +188,7 @@ def fit_and_save(trainer, task, dataset, cfg: DictConfig) -> None:
         cfg,
         log_dir / "config_final.yaml"
     )
+    save_best_checkpoint_manifest(trainer, cfg)
     return trainer
 
 def _get_hard_generation_cfg(cfg: DictConfig):
@@ -192,7 +240,17 @@ def train(cfg: DictConfig):
     #         if m > 10:
     #             break
 
-    if cfg.train_type == 'mix':
+    if cfg.train_type == 'freq_line_v3':
+
+        cfg.data.dataset.Online = True
+        cfg.data.dataset.Generate = True
+        cfg.data.dataset.has_valid = True
+        dataset = build_dataset(cfg)
+        task = build_task(cfg)
+        trainer = build_trainer(cfg)
+        fit_and_save(trainer, task, dataset, cfg)
+
+    elif cfg.train_type == 'mix':
         
         dateset = build_dataset(cfg)  # 构建数据集
         task = build_task(cfg)
