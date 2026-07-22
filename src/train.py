@@ -183,11 +183,15 @@ def save_best_checkpoint_manifest(trainer, cfg: DictConfig, run_dir=None):
 
 def fit_and_save(trainer, task, dataset, cfg: DictConfig) -> None:
     trainer.fit(task, datamodule=dataset)
-    log_dir = Path(trainer.logger.log_dir)
-    OmegaConf.save(
-        cfg,
-        log_dir / "config_final.yaml"
-    )
+    if bool(getattr(trainer, "is_global_zero", _is_main_process())):
+        log_dir = Path(trainer.logger.log_dir)
+        # TensorBoardLogger creates version directories lazily.  Materialize the
+        # global-zero directory before persisting stage metadata.
+        log_dir.mkdir(parents=True, exist_ok=True)
+        OmegaConf.save(
+            cfg,
+            log_dir / "config_final.yaml"
+        )
     save_best_checkpoint_manifest(trainer, cfg)
     return trainer
 

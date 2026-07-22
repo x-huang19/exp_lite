@@ -16,3 +16,4 @@ class SpeakerDataLoaderConfig:
     num_workers: int
     batch_size: int
     pin_memory: bool
+    val_batch_size: int = 1

@@ -43,6 +43,7 @@ best_manifest_path: null
 data:
   dataloader:
     batch_size: 4
+    val_batch_size: 4
     num_workers: 8
   dataset:
     Online: true

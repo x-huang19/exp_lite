@@ -469,7 +469,7 @@ class WavDataModule(LightningDataModule):
         if self.valid_set is not None:
             return DataLoader(
                 self.valid_set,
-                batch_size=1,
+                batch_size=self.dl_cfg.val_batch_size,
                 shuffle=False,
                 num_workers=1,
                 collate_fn=SLDB.default_collate_fn

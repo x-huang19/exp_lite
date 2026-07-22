@@ -204,7 +204,8 @@ function run() {
                       model.input_size=[$frame_num,256]
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
-                      model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a"
+                      model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
+                      data.dataloader.val_batch_size=$batch_size"
 
     elif [ $model == 'BiSeNetV2' ]; then
         config_model="model=FLDNet model.model_type=BiSeNetV2
@@ -308,7 +309,7 @@ function run() {
     config_stage1="$config_base $config_data1 $config_model $config_optim1 $config_train_common
                     mix_train=False
                     pseudo=$pseudo
-                    trainer.limit_val_batches=1
+                    trainer.limit_val_batches=1.0
                     trainer.check_val_every_n_epoch=1
                     resume=False
                     callback.checkpoint.every_n_train_steps=$one_epoch
