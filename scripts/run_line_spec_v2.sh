@@ -1,18 +1,39 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 # set -euxo pipefail
 # set +x
 
 # source scripts/path_data.sh
 # source scripts/ga24/func_base.sh
 
-option=$1
-gpu_num=$2
-data=$3
-model=$4
-lrconfig=$5
-cuda_idx=$6
+option=${1:?missing option}
+gpu_num=${2:?missing gpu_num}
+data=${3:?missing data}
+model=${4:?missing model}
+lrconfig=${5:?missing lrconfig}
+cuda_idx=${6:?missing cuda_idx}
 frame_num=${7:-256}
-train_type=$8
+train_type=${8:-}
+augment=${9:-True}
+project_name_override=${10:-}
+best_manifest_path=${11:-}
+pseudo=${PSEUDO:-False}
+commit=${GIT_COMMIT:-}
+if [ -z "$commit" ]; then
+    commit=$(git rev-parse HEAD 2>/dev/null || true)
+fi
+commit=${commit:-unknown}
+python_bin=${PYTHON_BIN:-python}
+if ! command -v "$python_bin" >/dev/null 2>&1; then
+    if [ -x /workplace/conda/bin/python ]; then
+        python_bin=/workplace/conda/bin/python
+    elif command -v python3 >/dev/null 2>&1; then
+        python_bin=python3
+    else
+        echo "Python interpreter not found; set PYTHON_BIN" >&2
+        exit 1
+    fi
+fi
 
 function run() {
     option=$1
@@ -23,6 +44,9 @@ function run() {
     cuda_idx=$6
     frame_num=$7
     train_type=$8
+    augment=$9
+    project_name_override=${10}
+    best_manifest_path=${11}
     use_pair_consistency=False
     if [ -z "$train_type" ]; then
         if [ $data == 'line_dataset_consistency' ]; then
@@ -38,11 +62,14 @@ function run() {
     local_loss=True
     focal_loss=False
     mask_balanced_loss=False
-    augment=True
     save_flag=False
     random_length=False
     dropout=0.5
     batch_size=32
+    if [ "$model" == 'FreqLineNetV3' ]; then
+        # The temporal global stream is substantially heavier than legacy models.
+        batch_size=4
+    fi
     consistency_a=0.2
     echo $option
     if [ $option == 'debug' ]; then
@@ -53,8 +80,11 @@ function run() {
             trainer.limit_val_batches=1"
     else
         time_tag=$(date +%F)
-        pro="${time_tag}-${model}-lr4e-framelength${frame_num}-${train_type}-localloss${local_loss}-augment"
+        pro="${time_tag}-${model}-lr4e-framelength${frame_num}-${train_type}-localloss${local_loss}-augment${augment}"
         config_debug=""
+    fi
+    if [ -n "$project_name_override" ]; then
+        pro=$project_name_override
     fi
     exp=$model
     config_base="project_name=$pro experiment_name=$exp task=LineSpecDetec"
@@ -169,6 +199,13 @@ function run() {
                       model.loss.distance.enable=$local_loss
                       model.loss.ridge_aux.enable=$local_loss"
 
+    elif [ $model == 'FreqLineNetV3' ]; then
+        config_model="model=FreqLineNetV3
+                      model.input_size=[$frame_num,256]
+                      model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
+                      model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
+                      model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a"
+
     elif [ $model == 'BiSeNetV2' ]; then
         config_model="model=FLDNet model.model_type=BiSeNetV2
                       model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
@@ -227,6 +264,10 @@ function run() {
     fi
 
     one_epoch=85
+    if [ "$model" == 'FreqLineNetV3' ]; then
+        effective_batch=$((batch_size * gpu_num))
+        one_epoch=$(((5400 + effective_batch - 1) / effective_batch))
+    fi
     if [ $lrconfig == 'cycv1' ]; then
         half_cycle=$((one_epoch))
         cycle_num=25
@@ -256,6 +297,10 @@ function run() {
         callback.checkpoint.save_top_k=3
         trainer.detect_anomaly=false trainer.sync_batchnorm=false
         mod=$mod gpus=$gpu_num trainer.precision=16 git_commit=$commit"
+    if [ -n "$best_manifest_path" ]; then
+        config_train_common="$config_train_common
+            +save_best_manifest=True +best_manifest_path='$best_manifest_path'"
+    fi
     work_dir=$PWD/log/$pro/$exp/$mod
     path=$work_dir/train/lightning_logs
     
@@ -272,13 +317,20 @@ function run() {
                     save_flag=$save_flag
                     train_type=$train_type" # simulate
 
+    if [ "$model" == 'FreqLineNetV3' ]; then
+        # Save after validation so best_model_path and val_LLA refer to the same epoch.
+        config_stage1="$config_stage1
+            callback.checkpoint.every_n_train_steps=null
+            callback.checkpoint.every_n_epochs=1"
+    fi
+
     if [ $train_type == 'jtc_fine_tune' ]; then
         config_stage1="$config_stage1 resume=True checkpoint=/workplace/exp_lite/output_0802/model/0915_FLDNet/last.ckpt"
     fi                
 
     export CUDA_VISIBLE_DEVICES=$cuda_idx
     if [ $option == 'train' -o $option == 'debug' ]; then
-        python train.py $config_stage1 $config_debug
+        "$python_bin" train.py $config_stage1 $config_debug
         # python train.py $config_stage2 $config_debug
     fi
 }
@@ -293,4 +345,4 @@ function run() {
 # bash scripts/run_line_spec_v2.sh train 1 line_dataset_consistency DualFLDNet cycv1 0 256 consistency_ger
 # bash scripts/run_line_spec_v2.sh train 1 line_dataset PGLGNet cycv1 0 256 online_ger
 # bash scripts/run_line_spec_v2.sh train 1 mix_line_dataset PGLGNet cycv1 0 256 online_ger
-run $option $gpu_num $data $model $lrconfig $cuda_idx $frame_num $train_type
+run "$option" "$gpu_num" "$data" "$model" "$lrconfig" "$cuda_idx" "$frame_num" "$train_type" "$augment" "$project_name_override" "$best_manifest_path"

@@ -46,6 +46,8 @@ python_bin=${PYTHON_BIN:-python}
 if ! command -v "$python_bin" >/dev/null 2>&1; then
     if [[ -x /workplace/conda/bin/python ]]; then
         python_bin=/workplace/conda/bin/python
+    elif command -v python3 >/dev/null 2>&1; then
+        python_bin=python3
     else
         echo "Python interpreter not found; set PYTHON_BIN" >&2
         exit 1

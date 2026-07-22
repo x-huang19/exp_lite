@@ -439,7 +439,7 @@ def train(cfg: DictConfig):
 
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
-            trainer.fit(task, datamodule=dataset)
+            fit_and_save(trainer, task, dataset, cfg)
 
             ### stage2 complex distubance
             cfg.data.pipeline.augment_add_Intermittency.on_prob = 0.8
@@ -459,7 +459,7 @@ def train(cfg: DictConfig):
         cfg.data.pipeline.augment_add_FrequencyShift.shift_prob = 0.1    
         dataset = build_dataset(cfg)
         trainer = build_trainer(cfg)
-        trainer.fit(task, datamodule=dataset)       
+        fit_and_save(trainer, task, dataset, cfg)
         
     elif cfg.train_type == 'offline':
 
@@ -480,7 +480,7 @@ def train(cfg: DictConfig):
 
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
-            trainer.fit(task, datamodule=dataset)
+            fit_and_save(trainer, task, dataset, cfg)
 
         print(f"MixTraining") 
         cfg.trainer.max_epochs = 50
@@ -490,7 +490,7 @@ def train(cfg: DictConfig):
         cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
         dataset = build_dataset(cfg)
         trainer = build_trainer(cfg)
-        trainer.fit(task, datamodule=dataset)       
+        fit_and_save(trainer, task, dataset, cfg)
 
     elif cfg.train_type == 'jtc_fine_tune':
         

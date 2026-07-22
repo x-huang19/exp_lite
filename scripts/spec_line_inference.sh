@@ -1,4 +1,5 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 # set -euxo pipefail
 # set +x
 
@@ -13,6 +14,22 @@ check_point_path=$5
 frame_num=$6 ## train frame num
 experiment_mode=${7:-outsnr} # infer threshold_experiment outsnr real
 real_list_path=${8:-""}
+gpu_num=1
+random_length=False
+local_loss=True
+dropout=0.5
+config_data=""
+python_bin=${PYTHON_BIN:-python}
+if ! command -v "$python_bin" >/dev/null 2>&1; then
+    if [ -x /workplace/conda/bin/python ]; then
+        python_bin=/workplace/conda/bin/python
+    elif command -v python3 >/dev/null 2>&1; then
+        python_bin=python3
+    else
+        echo "Python interpreter not found; set PYTHON_BIN" >&2
+        exit 1
+    fi
+fi
 
 function run() 
 {
@@ -159,7 +176,7 @@ function run()
                    +lla_max_pred_points=0
                    "
     export CUDA_VISIBLE_DEVICES=$cuda_idx
-    python3 specline_inference.py $config_stage1
+    "$python_bin" specline_inference.py $config_stage1
 }
 
 ### top define
