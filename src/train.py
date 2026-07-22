@@ -12,6 +12,20 @@ from pathlib import Path
 import json
 from src.pipeline.hard_sample_controller import PhysicsHardSampleController
 
+
+def _is_freq_line_v3(cfg: DictConfig) -> bool:
+    model_cfg = cfg.get("model", {})
+    return str(model_cfg.get("model_name", "")) == "FreqLineNetV3"
+
+
+def _set_fixed_freq_validation(cfg: DictConfig, val_dataset_dir: str, snr_range):
+    """Keep one comparable validation population across curriculum stages."""
+    cfg.data.dataset.name_val = [f"snr_-{snr}_val" for snr in snr_range]
+    cfg.data.dataset.ground_truths_val = [
+        os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt")
+        for snr in snr_range
+    ]
+
 def OTA_smooth(p: torch.Tensor):
     # 对数据进行OTA平滑
     """
@@ -146,7 +160,13 @@ def save_best_checkpoint_manifest(trainer, cfg: DictConfig, run_dir=None):
         raise RuntimeError("save_best_manifest=true but the trainer has no checkpoint callback")
     best_model_path = getattr(checkpoint_callback, "best_model_path", "")
     if not best_model_path:
-        raise RuntimeError("Lightning did not report a best_model_path")
+        monitor = getattr(checkpoint_callback, "monitor", None)
+        available = sorted(str(key) for key in getattr(trainer, "callback_metrics", {}).keys())
+        raise RuntimeError(
+            f"Lightning did not report a best_model_path for monitor {monitor!r}; "
+            f"available metrics: {available}"
+        )
+    monitor = getattr(checkpoint_callback, "monitor", None)
     best_model_path = str(Path(best_model_path).expanduser().resolve())
     if not Path(best_model_path).is_file():
         raise FileNotFoundError(f"Best checkpoint does not exist: {best_model_path}")
@@ -168,12 +188,24 @@ def save_best_checkpoint_manifest(trainer, cfg: DictConfig, run_dir=None):
     payload = {
         "best_model_path": best_model_path,
         "best_model_score": score,
-        "monitor": checkpoint_callback.monitor,
+        "monitor": monitor,
         "mode": checkpoint_callback.mode,
         "last_model_path": last_model_path,
         "config_path": str(config_path),
         "run_dir": str(Path(run_dir).resolve() if run_dir else manifest_path.parent),
     }
+    for callback in getattr(trainer, "checkpoint_callbacks", []) or []:
+        role = getattr(callback, "freq_line_role", None)
+        if role:
+            role_path = getattr(callback, "best_model_path", "")
+            if role_path:
+                payload[f"best_{role}_path"] = str(Path(role_path).expanduser().resolve())
+                score_value = getattr(callback, "best_model_score", None)
+                if hasattr(score_value, "detach"):
+                    score_value = float(score_value.detach().cpu())
+                elif score_value is not None:
+                    score_value = float(score_value)
+                payload[f"best_{role}_score"] = score_value
     with manifest_path.open("w", encoding="utf-8") as stream:
         json.dump(payload, stream, indent=2, ensure_ascii=False)
         stream.write("\n")
@@ -181,8 +213,8 @@ def save_best_checkpoint_manifest(trainer, cfg: DictConfig, run_dir=None):
     return manifest_path
 
 
-def fit_and_save(trainer, task, dataset, cfg: DictConfig) -> None:
-    trainer.fit(task, datamodule=dataset)
+def fit_and_save(trainer, task, dataset, cfg: DictConfig, ckpt_path: str = None) -> None:
+    trainer.fit(task, datamodule=dataset, ckpt_path=ckpt_path)
     if bool(getattr(trainer, "is_global_zero", _is_main_process())):
         log_dir = Path(trainer.logger.log_dir)
         # TensorBoardLogger creates version directories lazily.  Materialize the
@@ -194,6 +226,29 @@ def fit_and_save(trainer, task, dataset, cfg: DictConfig) -> None:
         )
     save_best_checkpoint_manifest(trainer, cfg)
     return trainer
+
+
+def _freq_line_v3_curriculum(cfg: DictConfig, task, dataset, trainer):
+    """Fit one continuous trainer over the configured six-stage curriculum."""
+    from src.callbacks.freq_line_curriculum import FreqLineCurriculumCallback
+
+    total_epochs = FreqLineCurriculumCallback.total_epochs(cfg)
+    start_epoch = int(cfg.get("curriculum", {}).get("start_global_epoch", 0))
+    requested_epochs = int(cfg.get("freq_line_v3_max_epochs", total_epochs))
+    # start_global_epoch is a schedule offset for partial/debug runs; a normal
+    # run remains exactly 60 epochs.
+    cfg.trainer.max_epochs = requested_epochs
+    resume_checkpoint = cfg.get("resume_checkpoint", None)
+    if resume_checkpoint is None and bool(cfg.get("resume", False)):
+        resume_checkpoint = cfg.get("checkpoint", None)
+    if resume_checkpoint:
+        print(
+            "FreqLine resume: "
+            f"checkpoint={resume_checkpoint} restored_model_state=True "
+            "restored_optimizer_state=True restored_scheduler_state=True "
+            "restored_global_step=True restored_global_epoch=True"
+        )
+    fit_and_save(trainer, task, dataset, cfg, ckpt_path=resume_checkpoint)
 
 def _get_hard_generation_cfg(cfg: DictConfig):
     if "train" in cfg and cfg.train is not None and "hard_generation" in cfg.train:
@@ -295,6 +350,23 @@ def train(cfg: DictConfig):
         print("data.dataset.intermittency: ", cfg.data.dataset.intermittency)
         print("data.dataset.freq_shift: ", cfg.data.dataset.freq_shift)
         print("data.dataset.time_masking: ", cfg.data.dataset.time_masking)
+
+        if _is_freq_line_v3(cfg):
+            # V3 uses one continuous trainer.  The curriculum callback changes
+            # only data/loss state at epoch boundaries; it never resets the
+            # optimizer, scheduler, global epoch, or global step.
+            _set_fixed_freq_validation(cfg, val_dataset_dir, snr_range)
+            cfg.data.dataset.snr = -snr_range[0]
+            cfg.data.dataset.random_snr = False
+            cfg.data.dataset.num_lines_type = "L"
+            cfg.data.dataset.intermittency_on_prob = 0.8
+            cfg.data.dataset.jitter_prob = 0.1
+            cfg.data.dataset.snr_range = [-28, -18]
+            cfg.trainer.max_epochs = int(cfg.get("freq_line_v3_max_epochs", 60))
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            _freq_line_v3_curriculum(cfg, task, dataset, trainer)
+            return
 
         for snr in snr_range:
             
@@ -473,14 +545,30 @@ def train(cfg: DictConfig):
         dataset_dir = '/workplace/exp_lite/data/simulate_offline'
         val_dataset_dir = '/workplace/exp_lite/data/simulate_data_test_frame256'
         snr_range = [20, 22, 24, 26, 28]
+        if _is_freq_line_v3(cfg):
+            _set_fixed_freq_validation(cfg, val_dataset_dir, snr_range)
+            cfg.curriculum_train_dir = dataset_dir
+            cfg.data.dataset.name = [f"snr_-{snr_range[0]}"]
+            cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"gt_-{snr_range[0]}.txt")]
+            cfg.data.dataset.Online = False
+            cfg.data.dataset.Generate = False
+            cfg.data.dataset.random_snr = False
+            cfg.data.dataset.num_lines_type = "L"
+            cfg.data.dataset.snr = -snr_range[0]
+            cfg.trainer.max_epochs = int(cfg.get("freq_line_v3_max_epochs", 60))
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            _freq_line_v3_curriculum(cfg, task, dataset, trainer)
+            return
         cfg.trainer.max_epochs = 40
         for snr in snr_range:
 
             print(f"Training with dataset: -{snr}")
             cfg.data.dataset.name = [f"snr_-{snr}"]
             cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"gt_-{snr}.txt")]
-            cfg.data.dataset.name_val = [f"snr_-{snr}_val"]
-            cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt")]
+            if not _is_freq_line_v3(cfg):
+                cfg.data.dataset.name_val = [f"snr_-{snr}_val"]
+                cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt")]
 
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
@@ -490,8 +578,14 @@ def train(cfg: DictConfig):
         cfg.trainer.max_epochs = 50
         cfg.data.dataset.name = [f"mix" for snr in snr_range]
         cfg.data.dataset.ground_truths = [os.path.join(dataset_dir, f"gt_-{snr}.txt") for snr in snr_range]
-        cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
-        cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
+        if _is_freq_line_v3(cfg):
+            # Keep the same named SNR populations for the mixed-data stage so
+            # per-SNR diagnostics and the global checkpoint monitor remain
+            # comparable with the preceding offline stages.
+            _set_fixed_freq_validation(cfg, val_dataset_dir, snr_range)
+        else:
+            cfg.data.dataset.name_val = [f"mix_val" for snr in snr_range]
+            cfg.data.dataset.ground_truths_val = [os.path.join(val_dataset_dir, f"snr_-{snr}_val.txt") for snr in snr_range]
         dataset = build_dataset(cfg)
         trainer = build_trainer(cfg)
         fit_and_save(trainer, task, dataset, cfg)

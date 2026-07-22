@@ -249,7 +249,11 @@ def infer_segment(
         else:
             x_feat, segment_pred, segment_label = model.forward_inference(segment_spec, segment_label)
 
-    segment_label = (segment_label > 0.1).to(torch.float32)
+    if getattr(model, "is_freq_line_v3", False):
+        # FreqLineNetV3 already applies its configured shared target preparation.
+        segment_label = segment_label.to(torch.float32)
+    else:
+        segment_label = (segment_label > 0.1).to(torch.float32)
     segment_pred = segment_pred.squeeze(dim=1)
     segment_pred = ensure_probability_tensor(segment_pred)
     return x_feat, segment_pred, segment_label, feature_maps

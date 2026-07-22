@@ -1,13 +1,17 @@
 import logging
+import re
 from typing import Optional
 from pytorch_lightning import LightningModule
 import torch
 import torch.nn
+import torch.nn.functional as F
 import torchmetrics
 import os
+import torch.distributed as dist
 from omegaconf import DictConfig
 from src.task.base import BaseTask
 from src.data.training_batch import SpecLineDataBatch as SLDB
+from src.metrics.freq_line_diagnostics import compute_segmentation_diagnostics
 import numpy as np
 
 log = logging.getLogger(__name__)
@@ -60,6 +64,7 @@ class LineSpecDetecTask(BaseTask):
         self.save_flag = hyperparameter_config.save_flag # 决定是否保存训练数据
         self.save_dir = '/data/gpfs/liuzhengkun/cds/huangxian/train_online_0613'
         self.is_deeplofar = hasattr(model, "training_step_core")
+        self.is_freq_line_v3 = bool(getattr(model, "is_freq_line_v3", False))
 
         # used to keep track of training/val metrics
         self.metric_train_acc = torchmetrics.Accuracy(task='binary')
@@ -83,10 +88,19 @@ class LineSpecDetecTask(BaseTask):
         self.metric_val_rec_pixel_f1 = torchmetrics.MeanMetric()
         self.metric_val_line_precision = torchmetrics.MeanMetric()
         self.metric_val_line_recall = torchmetrics.MeanMetric()
+        self.metric_robust_LLA = torchmetrics.MeanMetric()
         self._val_auc_updated = False
         self._val_rec_updated = False
 
         self.my_epoch = 0
+        self._freq_train_stats = {}
+        self._freq_val_stats = {}
+        self._freq_robust_stats = {}
+        self._freq_snr_stats = {}
+        self._freq_val_sample_rows = []
+        self._freq_robust_sample_rows = []
+        self._freq_input_logged = False
+        self._freq_config_logged = False
     
     def prepare(self, batch: SLDB):
         if hasattr(batch, "pos_input"):
@@ -97,9 +111,237 @@ class LineSpecDetecTask(BaseTask):
         return audio_input, label, None, None, False
     
     def on_train_epoch_start(self):
-        
+        if self.is_freq_line_v3:
+            self._freq_train_stats = {}
+            self._freq_input_logged = False
         if self.save_flag:
             os.makedirs(os.path.join(self.save_dir, f'train_online_{self.my_epoch}'), exist_ok=True)
+
+    def on_fit_start(self):
+        if self.is_freq_line_v3 and getattr(self.trainer, "is_global_zero", True):
+            model = self.model
+            primary = "focal_bce" if model.use_focal_loss else (
+                "mask_balance_bce" if model.use_mask_balance_loss else "bce"
+            )
+            print(
+                "FreqLine loss config: "
+                f"primary_loss_type={primary} "
+                f"focal_alpha={model.focal_alpha} focal_gamma={model.focal_gamma} "
+                f"target_threshold={model.target_threshold}"
+            )
+            scheduler = self.scheduler.get("scheduler") if isinstance(self.scheduler, dict) else self.scheduler
+            if scheduler is not None:
+                step_size_up = getattr(scheduler, "step_size_up", None)
+                step_size_down = getattr(scheduler, "step_size_down", None)
+                total_size = getattr(scheduler, "total_size", None)
+                if total_size is not None:
+                    # Recent PyTorch versions expose CyclicLR's cycle as
+                    # total_size/step_ratio instead of the original fields.
+                    ratio = getattr(scheduler, "step_ratio", 0.5)
+                    step_size_up = step_size_up if step_size_up is not None else total_size * ratio
+                    step_size_down = step_size_down if step_size_down is not None else total_size - step_size_up
+                print(
+                    "FreqLine scheduler config: "
+                    f"name={scheduler.__class__.__name__} "
+                    f"base_lr={getattr(scheduler, 'base_lrs', None)} "
+                    f"max_lr={getattr(scheduler, 'max_lrs', None)} "
+                    f"step_size_up={step_size_up} "
+                    f"step_size_down={step_size_down} "
+                    f"period={total_size}"
+                )
+
+    def on_validation_epoch_start(self):
+        if self.is_freq_line_v3:
+            self._freq_val_stats = {}
+            self._freq_robust_stats = {}
+            self._freq_snr_stats = {}
+            self._freq_val_sample_rows = []
+            self._freq_robust_sample_rows = []
+            if not self._freq_config_logged and getattr(self, "trainer", None) is not None:
+                datamodule = getattr(self.trainer, "datamodule", None)
+                cfg = getattr(datamodule, "cfg", None)
+                if cfg is not None and getattr(self.trainer, "is_global_zero", True):
+                    print(
+                        "FreqLine validation config: "
+                        f"limit_val_batches={self.trainer.limit_val_batches} "
+                        f"val_batch_size={datamodule.dl_cfg.val_batch_size} "
+                        f"validation_samples={datamodule.valid_set.sample_num if datamodule.valid_set is not None else 0} "
+                        f"robust_validation_samples={datamodule.robust_set.sample_num if getattr(datamodule, 'robust_set', None) is not None else 0} "
+                        f"ground_truths_val={list(cfg.ground_truths_val)}"
+                    )
+                self._freq_config_logged = True
+
+    @staticmethod
+    def _add_freq_stat(stats, key, value):
+        value = value.detach() if isinstance(value, torch.Tensor) else torch.as_tensor(value)
+        stats[key] = stats.get(key, value.new_zeros(())) + value
+
+    def _update_freq_stats(self, prefix: str, batch_size: int):
+        batch_stats = getattr(self.model, "last_batch_diagnostics", {})
+        loss_logs = getattr(self.model, "last_loss_logs", {})
+        if prefix == "tra":
+            stats = self._freq_train_stats
+        elif prefix == "robust":
+            stats = self._freq_robust_stats
+        else:
+            stats = self._freq_val_stats
+        input_stats = getattr(self.model, "last_input_stats", {})
+        input_logged = self._freq_input_logged if prefix == "tra" else bool(stats.get("_input_logged", False))
+        if input_stats and not input_logged:
+            group = "train" if prefix == "tra" else prefix
+            for name, value in input_stats.items():
+                self.log(f"{group}/input_{name}", value, on_step=True, on_epoch=False, sync_dist=True)
+            if prefix == "tra":
+                self._freq_input_logged = True
+            else:
+                stats["_input_logged"] = torch.tensor(1.0, device=self.device)
+        for key, value in batch_stats.items():
+            self._add_freq_stat(stats, key, value)
+        for name in ("loss_total", "loss_primary", "loss_focal", "loss_ls", "loss_gate_reg"):
+            value = loss_logs.get(name)
+            if isinstance(value, torch.Tensor):
+                self._add_freq_stat(stats, f"{name}_sum", value * batch_size)
+        self._add_freq_stat(stats, "sample_count", torch.tensor(float(batch_size), device=self.device))
+        self._add_freq_stat(stats, "batch_count", torch.tensor(1.0, device=self.device))
+        for name, value in getattr(self.model, "last_interaction_stats", {}).items():
+            self._add_freq_stat(stats, f"interaction_{name}_sum", value)
+        self._add_freq_stat(stats, "interaction_count", torch.tensor(1.0, device=self.device))
+
+    def _update_freq_snr_stats(self, logits: torch.Tensor, target: torch.Tensor, keys):
+        for index, key in enumerate(keys):
+            match = re.search(r"snr_-?(\d+)", str(key))
+            if match is None:
+                continue
+            snr_key = f"snr{match.group(1)}"
+            stats = self._freq_snr_stats.setdefault(snr_key, {})
+            sample_stats = compute_segmentation_diagnostics(
+                logits[index:index + 1], target[index:index + 1], self.threshold
+            )
+            for name, value in sample_stats.items():
+                self._add_freq_stat(stats, name, value)
+
+    def _collect_freq_sample_rows(
+        self,
+        prefix: str,
+        logits: torch.Tensor,
+        prediction: torch.Tensor,
+        target: torch.Tensor,
+        keys,
+        loss: torch.Tensor,
+    ) -> None:
+        """Keep lightweight per-sample validation rows for stage evaluation."""
+        destination = self._freq_robust_sample_rows if prefix == "robust" else self._freq_val_sample_rows
+        target_binary = target > 0.5
+        prediction_binary = prediction > self.threshold
+        for index in range(prediction.shape[0]):
+            pred = prediction_binary[index]
+            truth = target_binary[index]
+            tp = (pred & truth).sum().float()
+            fp = (pred & ~truth).sum().float()
+            fn = (~pred & truth).sum().float()
+            precision = tp / (tp + fp).clamp_min(1.0)
+            recall = tp / (tp + fn).clamp_min(1.0)
+            f1 = 2.0 * precision * recall / (precision + recall).clamp_min(1e-9)
+            lla = LLA_metric(prediction[index], target[index], self.threshold, 1.0)
+            destination.append({
+                "population": "robust" if prefix == "robust" else "anchor",
+                "key": str(keys[index]),
+                "loss_total": float(loss.detach().float().cpu()),
+                "precision": float(precision.cpu()),
+                "recall": float(recall.cpu()),
+                "f1": float(f1.cpu()),
+                "val_LLA": float(lla.detach().cpu()),
+            })
+
+    @staticmethod
+    def _global_sum(value: torch.Tensor) -> torch.Tensor:
+        value = value.detach().clone()
+        if dist.is_available() and dist.is_initialized():
+            dist.all_reduce(value, op=dist.ReduceOp.SUM)
+        return value
+
+    def _freq_values(self, stats):
+        if not stats:
+            return {}
+        reduced = {key: self._global_sum(value) for key, value in stats.items()}
+        pixels = reduced.get("loss_numel", reduced.get("negative_count", torch.tensor(1.0, device=self.device))).clamp_min(1.0)
+        positive = reduced.get("positive_count", torch.tensor(0.0, device=self.device)).clamp_min(1.0)
+        negative = reduced.get("negative_count", torch.tensor(0.0, device=self.device)).clamp_min(1.0)
+        pred_positive = reduced.get("pred_positive_count", torch.tensor(0.0, device=self.device))
+        tp = reduced.get("true_positive", torch.tensor(0.0, device=self.device))
+        fp = reduced.get("false_positive", torch.tensor(0.0, device=self.device))
+        fn = reduced.get("false_negative", torch.tensor(0.0, device=self.device))
+        precision = tp / (tp + fp).clamp_min(1.0)
+        recall = tp / (tp + fn).clamp_min(1.0)
+        f1 = 2.0 * precision * recall / (precision + recall).clamp_min(1e-9)
+        values = {
+            "loss_total": reduced.get("loss_total_sum", torch.tensor(0.0, device=self.device)) / reduced.get("sample_count", pixels).clamp_min(1.0),
+            "loss_primary": reduced.get("loss_primary_sum", torch.tensor(0.0, device=self.device)) / reduced.get("sample_count", pixels).clamp_min(1.0),
+            "loss_focal": reduced.get("loss_focal_sum", torch.tensor(0.0, device=self.device)) / reduced.get("sample_count", pixels).clamp_min(1.0),
+            "loss_ls": reduced.get("loss_ls_sum", torch.tensor(0.0, device=self.device)) / reduced.get("sample_count", pixels).clamp_min(1.0),
+            "loss_gate_reg": reduced.get("loss_gate_reg_sum", torch.tensor(0.0, device=self.device)) / reduced.get("sample_count", pixels).clamp_min(1.0),
+            "bce_positive": reduced.get("bce_positive_sum", torch.tensor(0.0, device=self.device)) / positive,
+            "bce_negative": reduced.get("bce_negative_sum", torch.tensor(0.0, device=self.device)) / negative,
+            "label_positive_ratio": reduced.get("positive_count", torch.tensor(0.0, device=self.device)) / pixels,
+            "pred_positive_ratio": pred_positive / pixels,
+            "prob_on_positive": reduced.get("prob_positive_sum", torch.tensor(0.0, device=self.device)) / positive,
+            "prob_on_negative": reduced.get("prob_negative_sum", torch.tensor(0.0, device=self.device)) / negative,
+            "logit_abs_mean": reduced.get("logit_abs_sum", torch.tensor(0.0, device=self.device)) / pixels,
+            "logit_abs_max": reduced.get("logit_abs_max", torch.tensor(0.0, device=self.device)),
+            "line_precision": precision,
+            "line_recall": recall,
+            "line_f1": f1,
+            "num_samples": reduced.get("sample_count", torch.tensor(0.0, device=self.device)),
+            "num_batches": reduced.get("batch_count", torch.tensor(0.0, device=self.device)),
+        }
+        interaction_count = reduced.get("interaction_count", torch.tensor(0.0, device=self.device)).clamp_min(1.0)
+        for key, value in reduced.items():
+            if key.startswith("interaction_") and key.endswith("_sum"):
+                values[key[:-4]] = value / interaction_count
+        # Stable public names for CLGI diagnostics (stage numbers are 1-based).
+        for stage in range(1, 5):
+            prefix = f"interaction_stage{stage - 1}_"
+            for suffix in ("gate_mean", "gate_min", "gate_max", "gamma_l2g", "gamma_g2l", "gate_reg"):
+                source = f"{prefix}{suffix}"
+                if source in values:
+                    public_suffix = suffix[5:] if suffix.startswith("gate_") else suffix
+                    values[f"gate_stage{stage}_{public_suffix}"] = values[source]
+        return values
+
+    def _log_freq_values(self, prefix: str, values):
+        group = "train" if prefix == "tra" else "val"
+        for name, value in values.items():
+            if name in ("num_samples", "num_batches"):
+                self.log(f"{prefix}_{name}", value, on_epoch=True, sync_dist=True)
+                continue
+            self.log(f"{prefix}_{name}", value, on_epoch=True, sync_dist=True)
+            self.log(f"{group}/{name}", value, on_epoch=True, sync_dist=True)
+        if prefix == "val":
+            for stage in range(1, 5):
+                l2g = values.get(f"gate_stage{stage}_gamma_l2g")
+                g2l = values.get(f"gate_stage{stage}_gamma_g2l")
+                if l2g is not None and g2l is not None:
+                    self.log(
+                        f"val/gamma_stage{stage}",
+                        0.5 * (l2g.abs() + g2l.abs()),
+                        on_epoch=True,
+                        sync_dist=True,
+                    )
+        if prefix == "tra":
+            self.log("tra_loss_total_epoch", values["loss_total"], on_epoch=True, sync_dist=True)
+            self.log("tra_loss_primary_epoch", values["loss_primary"], on_epoch=True, sync_dist=True)
+            self.log("tra_loss_focal_epoch", values["loss_focal"], on_epoch=True, sync_dist=True)
+            self.log("tra_loss_ls_epoch", values["loss_ls"], on_epoch=True, sync_dist=True)
+            self.log("tra_gate_reg_loss", values["loss_gate_reg"], on_epoch=True, sync_dist=True)
+            self.log("train/gate_reg_loss", values["loss_gate_reg"], on_epoch=True, sync_dist=True)
+        else:
+            self.log("val_loss", values["loss_total"], on_epoch=True, prog_bar=True, sync_dist=True)
+
+    def on_train_epoch_end(self):
+        if self.is_freq_line_v3:
+            values = self._freq_values(self._freq_train_stats)
+            if values:
+                self._log_freq_values("tra", values)
 
     @staticmethod
     def _compute_segmentation_metrics(pred: torch.Tensor, target: torch.Tensor, threshold: float = 0.5):
@@ -183,17 +425,37 @@ class LineSpecDetecTask(BaseTask):
             self._log_train_loss(loss.item(), batch_idx)
             self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
             self._log_model_loss_components(batch_idx)
+        if self.is_freq_line_v3:
+            self._update_freq_stats("tra", audio_input.shape[0])
+            if self.trainer.optimizers:
+                learning_rate = self.trainer.optimizers[0].param_groups[0]["lr"]
+                self.log(
+                    "lr",
+                    learning_rate,
+                    on_step=True,
+                    on_epoch=False,
+                    prog_bar=False,
+                )
+                self.log(
+                    "learning_rate",
+                    learning_rate,
+                    on_step=True,
+                    on_epoch=False,
+                    prog_bar=False,
+                )
         self.log('global_step', float(self.global_step))
         
         return {"loss": loss}
 
     def validation_step(
-        self, 
+        self,
         batch: SLDB,
-        batch_idx: int
-    ):  
+        batch_idx: int,
+        dataloader_idx: int = 0,
+    ):
         audio_input, label, _, _, _ = self.prepare(batch)
-        label = (label > 0.2).float()
+        if not self.is_freq_line_v3:
+            label = (label > 0.2).float()
 
         if self.is_deeplofar:
             with torch.cuda.amp.autocast(False):
@@ -236,24 +498,86 @@ class LineSpecDetecTask(BaseTask):
             batch_size_val = audio_input.shape[0]
             if getattr(self.model, "requires_input_grad", False):
                 with torch.cuda.amp.autocast(False):
-                    loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
+                    output = self.model.forward_val(audio_input, label)
             else:
                 with torch.no_grad():
                     with torch.cuda.amp.autocast(False):
-                        loss_Consistency, loss, pred_sigmoid, label = self.model.forward_val(audio_input, label)
+                        output = self.model.forward_val(audio_input, label)
+
+            if self.is_freq_line_v3:
+                loss_Consistency, loss, pred_sigmoid, label, logits = output
+            else:
+                loss_Consistency, loss, pred_sigmoid, label = output
             
-            self.metric_val_loss(loss.item())
+            validation_prefix = "robust" if dataloader_idx > 0 else "val"
+            if validation_prefix == "val":
+                self.metric_val_loss(loss.item())
             line_precision, line_recall = self._compute_line_point_metrics(
                 pred_sigmoid,
                 label,
                 self.threshold,
             )
-            self.metric_val_line_precision(line_precision)
-            self.metric_val_line_recall(line_recall)
+            if validation_prefix == "val":
+                self.metric_val_line_precision(line_precision)
+                self.metric_val_line_recall(line_recall)
             for b in range(batch_size_val):
-                self.metric_val_LLA(LLA_metric(pred_sigmoid[b,:,:].squeeze(), label[b,:,:].squeeze(), self.threshold, 1))
+                lla_value = LLA_metric(pred_sigmoid[b,:,:].squeeze(), label[b,:,:].squeeze(), self.threshold, 1)
+                if validation_prefix == "val":
+                    self.metric_val_LLA(lla_value)
+                else:
+                    self.metric_robust_LLA(lla_value)
+            if self.is_freq_line_v3:
+                self._update_freq_stats(validation_prefix, batch_size_val)
+                self._collect_freq_sample_rows(
+                    validation_prefix,
+                    logits,
+                    pred_sigmoid,
+                    label,
+                    batch.keys,
+                    loss,
+                )
+                if validation_prefix == "val":
+                    self._update_freq_snr_stats(logits, label, batch.keys)
 
     def on_validation_epoch_end(self):
+        if self.is_freq_line_v3:
+            values = self._freq_values(self._freq_val_stats)
+            if not values:
+                return
+            self._log_freq_values("val", values)
+            val_lla = self.metric_val_LLA.compute()
+            self.log("val_LLA", val_lla, on_epoch=True, prog_bar=True, sync_dist=True)
+            self.log("val_line_LLA", val_lla, on_epoch=True, prog_bar=False, sync_dist=True)
+            # Explicit anchor aliases distinguish the fixed-SNR validation
+            # population from legacy ``val_*`` names in TensorBoard.
+            for name, value in (
+                ("loss", values["loss_total"]),
+                ("f1", values["line_f1"]),
+                ("precision", values["line_precision"]),
+                ("recall", values["line_recall"]),
+                ("LLA", val_lla),
+            ):
+                self.log(f"val_anchor_{name}", value, on_epoch=True, sync_dist=True)
+            robust_values = self._freq_values(self._freq_robust_stats)
+            if robust_values:
+                robust_lla = self.metric_robust_LLA.compute()
+                self.log("val_robust_loss", robust_values["loss_total"], on_epoch=True, sync_dist=True)
+                self.log("val_robust_f1", robust_values["line_f1"], on_epoch=True, sync_dist=True)
+                self.log("val_robust_precision", robust_values["line_precision"], on_epoch=True, sync_dist=True)
+                self.log("val_robust_recall", robust_values["line_recall"], on_epoch=True, sync_dist=True)
+                self.log("val_robust_LLA", robust_lla, on_epoch=True, sync_dist=True)
+                combined = 0.6 * values["line_f1"] + 0.4 * robust_values["line_f1"]
+                self.log("val_combined_score", combined, on_epoch=True, prog_bar=False, sync_dist=True)
+            for snr_key, snr_stats in sorted(self._freq_snr_stats.items()):
+                snr_values = self._freq_values(snr_stats)
+                self.log(f"val_{snr_key}_f1", snr_values["line_f1"], on_epoch=True, sync_dist=True)
+            self.metric_val_line_precision.reset()
+            self.metric_val_line_recall.reset()
+            self.metric_val_LLA.reset()
+            self.metric_robust_LLA.reset()
+            self.my_epoch += 1
+            return
+
         self.log("val_loss", self.metric_val_loss.compute(), on_epoch=True, prog_bar=True, sync_dist=True)
         self.metric_val_loss.reset()
 
@@ -386,6 +710,8 @@ class LineSpecDetecTask(BaseTask):
             return
         for name, value in loss_logs.items():
             if name == "loss_total":
+                continue
+            if not isinstance(value, torch.Tensor):
                 continue
             self.log(
                 f"tra_{name}",

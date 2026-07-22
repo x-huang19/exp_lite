@@ -35,6 +35,11 @@ interaction:
   use_ridge_guidance: true
   use_difference_feature: true
   identity_init: true
+  gate_mode: bounded_tanh
+  gate_beta: 0.25
+  use_layerscale: true
+  layer_scale_mode: bounded_tanh
+  layer_scale_max: 0.1
 
 decoder:
   channels: [256, 128, 64, 32]
@@ -47,10 +52,12 @@ is_random_length_train: false
 
 use_ls_loss: true
 ls_loss_weight: 0.1
-use_focal_loss: false
+use_focal_loss: true
 use_mask_balance_loss: false
-focal_alpha: 0.25
+focal_alpha: 0.5
 focal_gamma: 2.0
+target_threshold: 0.2
+gate_regularization_weight: 1.0e-4
 
 use_pair_consistency: false
 pair_consistency_weight: 0.1

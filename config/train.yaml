@@ -40,6 +40,28 @@ train_type: offline
 pseudo: False
 save_flag: False
 
+# FreqLineNetV3 curriculum.  Other models ignore this block.
+curriculum:
+  enabled: true
+  use_s_warmup: false
+  snrs: [20, 22, 24, 26, 28]
+  epochs_per_snr: 10
+  mixed_epochs: 10
+  fixed_num_lines_type: L
+  mixed_num_lines_type: L
+  mixed_random_snr: true
+  fixed_intermittency_on_prob: 0.8
+  fixed_jitter_prob: 0.1
+  mixed_intermittency_on_prob: 0.7
+  mixed_jitter_prob: 0.2
+  mixed_lr: 1.0e-5
+  mixed_ls_loss_weight: 0.03
+  freeze_stage1: true
+  freeze_clgi_gamma: true
+curriculum_state_path: null
+curriculum_train_dir: /workplace/exp_lite/data/simulate_offline
+resume_checkpoint: null
+
 datasets:
   - name: ["-20dB"]
     ground_truths: ["/workplace/exp_lite/data/ssl_line_spec/simulate_line_snr-20.txt"]

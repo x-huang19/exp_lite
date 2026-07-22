@@ -5,6 +5,7 @@ import torch.nn as nn
 from omegaconf import DictConfig
 from hydra.utils import instantiate
 from pytorch_lightning import Trainer
+from pytorch_lightning.callbacks import ModelCheckpoint
 
 from src.utils import dino_get_params_groups
 from src.utils import rich_print as print
@@ -14,6 +15,8 @@ from src.task.classification import ClassificationTask
 from src.task.Rebuild import RebuildTask
 from src.task.LineSpecDetec import LineSpecDetecTask
 from src.task.ssl_line_detection import SslSpTask
+from src.callbacks.freq_line_curriculum import FreqLineCurriculumCallback
+from src.callbacks.freq_line_checkpoint import FreqLineModelCheckpoint
 # from pytorch_lightning.strategies import DDPStrategy, DataParallelStrategy
 from pytorch_lightning.strategies import DDPStrategy
 
@@ -120,6 +123,30 @@ def build_task(cfg: DictConfig) -> BaseTask:
 
 def build_trainer(cfg:DictConfig) -> Trainer:
     callbacks = build_callback(cfg)
+
+    if (
+        cfg.model.get("model_name", "") == "FreqLineNetV3"
+        and cfg.get("train_type", "") in ("online_ger", "offline")
+    ):
+        callbacks.append(FreqLineCurriculumCallback())
+
+    if cfg.model.get("model_name", "") == "FreqLineNetV3":
+        # Keep the legacy monitor for compatibility and additionally retain
+        # anchor/robust/combined best checkpoints for curriculum analysis.
+        for role, monitor in (
+            ("anchor", "val_line_f1"),
+            ("robust", "val_robust_f1"),
+            ("combined", "val_combined_score"),
+        ):
+            checkpoint = FreqLineModelCheckpoint(
+                monitor=monitor,
+                mode="max",
+                save_top_k=1,
+                save_last=False,
+                filename=f"best_{role}",
+                freq_line_role=role,
+            )
+            callbacks.append(checkpoint)
 
     # 单机单卡使用auto
     # if cfg.strategy == 'dp':

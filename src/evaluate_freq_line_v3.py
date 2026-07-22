@@ -5,6 +5,7 @@ import csv
 import json
 from pathlib import Path
 from typing import Dict, Iterable, List
+import re
 
 import matplotlib
 matplotlib.use("Agg")
@@ -14,9 +15,10 @@ from omegaconf import OmegaConf, open_dict
 
 from src.build import build_dataset, build_model
 from src.task.LineSpecDetec import LLA_metric
+from src.metrics.freq_line_diagnostics import compute_segmentation_diagnostics
 
 
-def _sample_metrics(prediction: torch.Tensor, target: torch.Tensor, threshold: float) -> Dict[str, float]:
+def _sample_metrics(prediction: torch.Tensor, target: torch.Tensor, logits: torch.Tensor, model, threshold: float) -> Dict[str, float]:
     prediction_binary = prediction > threshold
     target_binary = target > 0.5
     true_positive = (prediction_binary & target_binary).sum().float()
@@ -30,7 +32,24 @@ def _sample_metrics(prediction: torch.Tensor, target: torch.Tensor, threshold: f
     iou = true_positive / (true_positive + false_positive + false_negative).clamp_min(1.0)
     false_alarm = false_positive / (false_positive + true_negative).clamp_min(1.0)
     lla = LLA_metric(prediction, target, threshold, 1.0)
+    diagnostics = compute_segmentation_diagnostics(logits, target, threshold)
+    model._segmentation_loss(logits.unsqueeze(0).unsqueeze(1), target.unsqueeze(0).unsqueeze(1))
+    loss_logs = model.last_loss_logs
+    scalar = lambda value: float(value.detach().cpu())
     return {
+        "loss_total": scalar(loss_logs["loss_total"]),
+        "loss_primary": scalar(loss_logs["loss_primary"]),
+        "loss_focal": scalar(loss_logs["loss_focal"]),
+        "loss_ls": scalar(loss_logs["loss_ls"]),
+        "loss_gate_reg": scalar(loss_logs["loss_gate_reg"]),
+        "bce_positive": scalar(diagnostics["bce_positive_sum"] / diagnostics["positive_count"].clamp_min(1.0)),
+        "bce_negative": scalar(diagnostics["bce_negative_sum"] / diagnostics["negative_count"].clamp_min(1.0)),
+        "pred_positive_ratio": scalar(diagnostics["pred_positive_count"] / diagnostics["loss_numel"].clamp_min(1.0)),
+        "label_positive_ratio": scalar(diagnostics["positive_count"] / diagnostics["loss_numel"].clamp_min(1.0)),
+        "prob_on_positive": scalar(diagnostics["prob_positive_sum"] / diagnostics["positive_count"].clamp_min(1.0)),
+        "prob_on_negative": scalar(diagnostics["prob_negative_sum"] / diagnostics["negative_count"].clamp_min(1.0)),
+        "logit_abs_mean": scalar(diagnostics["logit_abs_sum"] / diagnostics["loss_numel"].clamp_min(1.0)),
+        "logit_abs_max": scalar(diagnostics["logit_abs_max"]),
         "val_LLA": float(lla.detach().cpu()),
         "precision": float(precision.cpu()),
         "recall": float(recall.cpu()),
@@ -64,6 +83,39 @@ def _write_csv(path: Path, rows: Iterable[Dict[str, object]], fieldnames: List[s
         writer.writerows(rows)
 
 
+def _collect_loader(loader, model, device, threshold, args, visualization_dir, rows, visualization_count):
+    """Collect per-sample metrics from one validation population."""
+    visualization_dir.mkdir(parents=True, exist_ok=True)
+    with torch.no_grad():
+        for batch_index, batch in enumerate(loader):
+            network_input = batch.network_input.to(device)
+            target = batch.ground_truth.to(device)
+            input_spec, prediction, prepared_target, logits = model.forward_inference(
+                network_input, target, return_logits=True
+            )
+            keys = list(batch.keys)
+            for sample_index in range(prediction.shape[0]):
+                key = str(keys[sample_index])
+                metrics = _sample_metrics(
+                    prediction[sample_index], prepared_target[sample_index],
+                    logits[sample_index], model, threshold
+                )
+                rows.append({"key": key, **metrics})
+                if visualization_count < args.num_visualizations:
+                    safe_key = "".join(character if character.isalnum() or character in "-_" else "_" for character in key)
+                    _save_visualization(
+                        visualization_dir / f"{visualization_count:03d}_{safe_key}.png",
+                        input_spec[sample_index].detach().cpu().numpy(),
+                        prepared_target[sample_index].detach().cpu().numpy(),
+                        prediction[sample_index].detach().cpu().numpy(),
+                        threshold,
+                    )
+                    visualization_count += 1
+            if args.max_batches is not None and batch_index + 1 >= args.max_batches:
+                break
+    return visualization_count
+
+
 def evaluate(args: argparse.Namespace) -> Dict[str, float]:
     config_path = Path(args.config).expanduser().resolve()
     checkpoint_path = Path(args.checkpoint).expanduser().resolve()
@@ -84,43 +136,68 @@ def evaluate(args: argparse.Namespace) -> Dict[str, float]:
     print(f"Loading best checkpoint explicitly: {checkpoint_path}")
     model = build_model(cfg)
     data_module = build_dataset(cfg)
-    loader = data_module.val_dataloader()
-    if loader is None:
+    loaders = data_module.val_dataloader()
+    if loaders is None:
         raise RuntimeError("Configured data module has no validation dataloader")
+    if isinstance(loaders, (list, tuple)):
+        anchor_loader = loaders[0]
+        robust_loader = loaders[1] if len(loaders) > 1 else None
+    else:
+        anchor_loader = loaders
+        robust_loader = None
     device = torch.device(args.device if args.device else ("cuda" if torch.cuda.is_available() else "cpu"))
     model.to(device)
     model.eval()
     threshold = float(cfg.get("threshold", 0.5))
     rows: List[Dict[str, object]] = []
     visualization_count = 0
-    with torch.no_grad():
-        for batch_index, batch in enumerate(loader):
-            network_input = batch.network_input.to(device)
-            target = batch.ground_truth.to(device)
-            input_spec, prediction, prepared_target = model.forward_inference(network_input, target)
-            keys = list(batch.keys)
-            for sample_index in range(prediction.shape[0]):
-                key = str(keys[sample_index])
-                metrics = _sample_metrics(prediction[sample_index], prepared_target[sample_index], threshold)
-                rows.append({"key": key, **metrics})
-                if visualization_count < args.num_visualizations:
-                    safe_key = "".join(character if character.isalnum() or character in "-_" else "_" for character in key)
-                    _save_visualization(
-                        visualization_dir / f"{visualization_count:03d}_{safe_key}.png",
-                        input_spec[sample_index].detach().cpu().numpy(),
-                        prepared_target[sample_index].detach().cpu().numpy(),
-                        prediction[sample_index].detach().cpu().numpy(),
-                        threshold,
-                    )
-                    visualization_count += 1
-            if args.max_batches is not None and batch_index + 1 >= args.max_batches:
-                break
+    visualization_count = _collect_loader(
+        anchor_loader, model, device, threshold, args, visualization_dir, rows, visualization_count
+    )
     if not rows:
         raise RuntimeError("Validation dataloader produced no samples")
-    metric_names = ["val_LLA", "precision", "recall", "f1", "dice", "iou", "false_alarm_rate"]
+    metric_names = [
+        "loss_total", "loss_primary", "loss_focal", "loss_ls", "loss_gate_reg",
+        "bce_positive", "bce_negative",
+        "pred_positive_ratio", "label_positive_ratio", "prob_on_positive",
+        "prob_on_negative", "logit_abs_mean", "logit_abs_max", "val_LLA",
+        "precision", "recall", "f1", "dice",
+        "iou", "false_alarm_rate",
+    ]
     summary = {name: sum(float(row[name]) for row in rows) / len(rows) for name in metric_names}
     summary["num_samples"] = len(rows)
     summary["checkpoint"] = str(checkpoint_path)
+    summary["threshold"] = threshold
+    callback_cfg = cfg.get("callback", {}).get("checkpoint", {})
+    summary["monitor"] = callback_cfg.get("monitor", "val_line_f1")
+    summary["best_score"] = summary.get("f1", 0.0) if summary["monitor"] == "val_line_f1" else summary.get("val_LLA", 0.0)
+    snr_groups = {}
+    for row in rows:
+        match = re.search(r"snr_-?(\d+)", str(row["key"]))
+        if match:
+            snr_groups.setdefault(f"snr{match.group(1)}", []).append(row)
+    summary["per_snr"] = {
+        name: {
+            metric: sum(float(row[metric]) for row in group) / len(group)
+            for metric in metric_names
+        }
+        for name, group in snr_groups.items()
+    }
+    if robust_loader is not None:
+        robust_rows: List[Dict[str, object]] = []
+        _collect_loader(
+            robust_loader, model, device, threshold, args,
+            visualization_dir / "robust", robust_rows, 0,
+        )
+        if robust_rows:
+            robust_summary = {
+                name: sum(float(row[name]) for row in robust_rows) / len(robust_rows)
+                for name in metric_names
+            }
+            robust_summary["num_samples"] = len(robust_rows)
+            summary["anchor"] = {name: summary[name] for name in metric_names}
+            summary["robust"] = robust_summary
+            summary["combined_score"] = 0.6 * summary["f1"] + 0.4 * robust_summary["f1"]
     with (output_dir / "metrics.json").open("w", encoding="utf-8") as stream:
         json.dump(summary, stream, indent=2, ensure_ascii=False)
         stream.write("\n")

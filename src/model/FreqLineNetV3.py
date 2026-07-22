@@ -10,6 +10,10 @@ import torch.nn.functional as F
 from pytorch_lightning import LightningModule
 from torch import Tensor
 
+from src.metrics.freq_line_diagnostics import (
+    compute_segmentation_diagnostics,
+    prepare_segmentation_target,
+)
 from src.module.FreqLineNetV3 import FreqLineNetV3
 
 
@@ -35,8 +39,10 @@ class FreqLineNetV3ModelConfig:
     ls_loss_weight: float = 0.1
     use_focal_loss: bool = False
     use_mask_balance_loss: bool = False
-    focal_alpha: float = 0.25
+    focal_alpha: float = 0.5
     focal_gamma: float = 2.0
+    target_threshold: Optional[float] = 0.2
+    gate_regularization_weight: float = 1.0e-4
     use_pair_consistency: bool = False
     pair_consistency_weight: float = 0.1
 
@@ -73,6 +79,7 @@ class SafeLocalStructureLoss(nn.Module):
 class FreqLineNetV3Model(LightningModule):
     def __init__(self, cfg: FreqLineNetV3ModelConfig):
         super().__init__()
+        self.is_freq_line_v3 = True
         self.cfg = cfg
         if cfg.input_mode not in ("raw", "equalized", "raw_plus_equalized"):
             raise ValueError(f"Unsupported input_mode: {cfg.input_mode}")
@@ -98,10 +105,21 @@ class FreqLineNetV3Model(LightningModule):
         self.use_mask_balance_loss = bool(cfg.use_mask_balance_loss)
         self.focal_alpha = float(cfg.focal_alpha)
         self.focal_gamma = float(cfg.focal_gamma)
+        self.target_threshold = cfg.target_threshold
+        self.gate_regularization_weight = float(cfg.gate_regularization_weight)
+        if self.use_focal_loss and self.use_mask_balance_loss:
+            raise ValueError("FreqLineNetV3 enables at most one primary loss: focal or mask-balanced BCE")
+        if not 0.0 <= self.focal_alpha <= 1.0:
+            raise ValueError(f"focal_alpha must be in [0, 1], got {self.focal_alpha}")
+        if self.focal_gamma < 0.0:
+            raise ValueError(f"focal_gamma must be non-negative, got {self.focal_gamma}")
         self.use_pair_consistency = bool(cfg.use_pair_consistency)
         self.pair_consistency_weight = float(cfg.pair_consistency_weight)
         self.structure_loss = SafeLocalStructureLoss()
         self.last_loss_logs: Dict[str, Tensor] = {}
+        self.last_batch_diagnostics: Dict[str, Tensor] = {}
+        self.last_input_stats: Dict[str, Tensor] = {}
+        self.last_interaction_stats: Dict[str, Tensor] = {}
 
     @staticmethod
     def _as_4d(x: Tensor, name: str) -> Tensor:
@@ -133,13 +151,24 @@ class FreqLineNetV3Model(LightningModule):
         return normalized.reshape(batch, channels, frequencies, frames).permute(0, 1, 3, 2)
 
     def _adapt_input(self, x: Tensor) -> Tensor:
-        x = torch.nan_to_num(x)
+        x_fp32 = torch.nan_to_num(
+            x.float(), nan=0.0, posinf=0.0, neginf=0.0
+        )
         if self.input_mode == "raw":
-            return x
-        equalized = self._equalize(x)
-        if self.input_mode == "raw_plus_equalized":
-            return torch.cat((x, equalized), dim=1)
-        return equalized
+            adapted = x_fp32
+        else:
+            with torch.autocast(device_type=x_fp32.device.type, enabled=False):
+                equalized = self._equalize(x_fp32)
+            adapted = torch.cat((x_fp32, equalized), dim=1) if self.input_mode == "raw_plus_equalized" else equalized
+        self.last_input_stats = {
+            "mean": adapted.detach().mean(),
+            "std": adapted.detach().std(unbiased=False),
+            "min": adapted.detach().amin(),
+            "max": adapted.detach().amax(),
+        }
+        if not torch.isfinite(adapted).all():
+            raise FloatingPointError("FreqLineNetV3 input adaptation produced non-finite values")
+        return adapted
 
     def _prepare(
         self,
@@ -170,10 +199,11 @@ class FreqLineNetV3Model(LightningModule):
         x = self._adapt_input(raw)
         if label is not None:
             label = label[:, :1, frame_start:frame_end, :frequencies]
+            label = prepare_segmentation_target(label, self.target_threshold)
         return x, label, frame_start, raw
 
     def _segmentation_loss(self, logits: Tensor, target: Tensor) -> Tuple[Tensor, Tensor]:
-        target = target.to(logits.dtype).clamp(0.0, 1.0)
+        target = prepare_segmentation_target(target, None).to(logits.dtype)
         if self.use_focal_loss:
             bce = F.binary_cross_entropy_with_logits(logits, target, reduction="none")
             probability = torch.sigmoid(logits)
@@ -188,22 +218,51 @@ class FreqLineNetV3Model(LightningModule):
         else:
             primary = F.binary_cross_entropy_with_logits(logits, target)
         structure = self.structure_loss(logits[:, 0], target[:, 0]) if self.use_ls_loss else logits.sum() * 0.0
-        total = primary + self.ls_loss_weight * structure
+        gate_values = [
+            block.last_gate_reg
+            for block in getattr(self.network, "interactions", [])
+            if getattr(block, "last_gate_reg", None) is not None
+        ]
+        if gate_values:
+            gate_reg = torch.stack([item.float() for item in gate_values]).mean().to(logits.dtype)
+        else:
+            gate_reg = logits.sum() * 0.0
+        total = primary + self.ls_loss_weight * structure + self.gate_regularization_weight * gate_reg
+        primary_name = "loss_focal" if self.use_focal_loss else "loss_bce"
         self.last_loss_logs = {
-            "loss_bce": primary.detach(),
+            "loss_primary": primary.detach(),
+            "loss_focal": primary.detach() if self.use_focal_loss else logits.sum() * 0.0,
+            "loss_bce": primary.detach() if not self.use_focal_loss and not self.use_mask_balance_loss else logits.sum() * 0.0,
             "loss_ls": structure.detach(),
+            "loss_gate_reg": gate_reg.detach(),
             "loss_total": total.detach(),
         }
+        self.last_loss_logs["primary_loss_type"] = primary_name
+        self.last_batch_diagnostics = compute_segmentation_diagnostics(logits, target)
         return total, structure
 
     def _forward_loss(
-        self, x: Tensor, label: Tensor, frame_start: Optional[int] = None
+        self,
+        x: Tensor,
+        label: Tensor,
+        frame_start: Optional[int] = None,
+        crop: bool = True,
     ) -> Tuple[Tensor, Tensor, Tensor, int]:
-        prepared, target, frame_start, _ = self._prepare(x, label, frame_start, crop=True)
+        prepared, target, frame_start, _ = self._prepare(
+            x,
+            label,
+            frame_start,
+            crop=crop,
+        )
         logits = self.network(prepared)
         if target is None or logits.shape != target.shape:
             raise ValueError(f"Prediction/target shape mismatch: {logits.shape} vs {None if target is None else target.shape}")
         total, structure = self._segmentation_loss(logits, target)
+        self.last_interaction_stats = {
+            f"stage{index}_{name}": value
+            for index, block in enumerate(self.network.interactions)
+            for name, value in getattr(block, "last_stats", {}).items()
+        }
         return logits, target, total, frame_start
 
     def forward(self, x: Tensor) -> Tensor:
@@ -215,15 +274,29 @@ class FreqLineNetV3Model(LightningModule):
         return self.last_loss_logs["loss_ls"], total
 
     def forward_val(self, x: Tensor, label: Tensor):
-        logits, target, total, _ = self._forward_loss(x, label)
-        return self.last_loss_logs["loss_ls"], total, torch.sigmoid(logits[:, 0]), target[:, 0]
+        # Validation and inference never use the training random crop.
+        logits, target, total, _ = self._forward_loss(
+            x,
+            label,
+            frame_start=0,
+            crop=False,
+        )
+        return self.last_loss_logs["loss_ls"], total, torch.sigmoid(logits[:, 0]), target[:, 0], logits[:, 0]
 
-    def forward_inference(self, x: Tensor, label: Tensor, return_features: bool = False):
+    def forward_inference(
+        self,
+        x: Tensor,
+        label: Tensor,
+        return_features: bool = False,
+        return_logits: bool = False,
+    ):
         prepared, target, _, raw = self._prepare(x, label, crop=False)
         if return_features:
             logits, features = self.network.forward_with_features(prepared)
             return raw[:, 0], torch.sigmoid(logits[:, 0]), target[:, 0], features
         logits = self.network(prepared)
+        if return_logits:
+            return raw[:, 0], torch.sigmoid(logits[:, 0]), target[:, 0], logits[:, 0]
         return raw[:, 0], torch.sigmoid(logits[:, 0]), target[:, 0]
 
     def forward_inference_x(self, x: Tensor):
@@ -241,8 +314,12 @@ class FreqLineNetV3Model(LightningModule):
         consistency = F.mse_loss(torch.sigmoid(pos_logits), torch.sigmoid(neg_logits))
         total = pos_loss + neg_loss + self.pair_consistency_weight * consistency
         self.last_loss_logs = {
+            "loss_primary": pos_logs["loss_primary"] + neg_logs["loss_primary"],
+            "loss_focal": pos_logs["loss_focal"] + neg_logs["loss_focal"],
             "loss_bce": pos_logs["loss_bce"] + neg_logs["loss_bce"],
             "loss_ls": pos_logs["loss_ls"] + neg_logs["loss_ls"],
+            "loss_gate_reg": pos_logs.get("loss_gate_reg", consistency.detach() * 0.0)
+            + neg_logs.get("loss_gate_reg", consistency.detach() * 0.0),
             "loss_consistency": consistency.detach(),
             "loss_total": total.detach(),
         }
@@ -274,6 +351,11 @@ class FreqLineNetV3Model(LightningModule):
             loaded = len(model.state_dict()) - len(incompatible.missing_keys)
             if loaded <= 0:
                 raise RuntimeError(f"No FreqLineNetV3 parameters were loaded from {checkpoint}")
+            if incompatible.missing_keys:
+                print(
+                    "FreqLineNetV3 checkpoint compatibility warning: "
+                    f"missing={incompatible.missing_keys[:8]}"
+                )
             print(
                 f"FreqLineNetV3 loaded {checkpoint}: {loaded} tensors, "
                 f"missing={len(incompatible.missing_keys)}, unexpected={len(incompatible.unexpected_keys)}"

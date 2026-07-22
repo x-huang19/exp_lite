@@ -198,19 +198,52 @@ class CLGIBlock(nn.Module):
         use_ridge_guidance: bool = True,
         use_difference_feature: bool = True,
         identity_init: bool = True,
+        gate_mode: str = "amplify_only",
+        use_layerscale: bool = False,
+        gate_beta: float = 0.25,
+        layer_scale_mode: str = "direct",
+        layer_scale_max: float = 0.1,
     ):
         super().__init__()
         self.use_ridge_guidance = use_ridge_guidance
         self.use_difference_feature = use_difference_feature
+        if gate_mode not in ("amplify_only", "centered_sigmoid", "bounded_tanh"):
+            raise ValueError(f"Unsupported CLGI gate_mode: {gate_mode}")
+        self.gate_mode = gate_mode
+        self.use_layerscale = bool(use_layerscale)
+        if gate_beta <= 0.0 or gate_beta > 1.0:
+            raise ValueError(f"gate_beta must be in (0, 1], got {gate_beta}")
+        if layer_scale_mode not in ("direct", "bounded_tanh"):
+            raise ValueError(f"Unsupported layer_scale_mode: {layer_scale_mode}")
+        if layer_scale_max <= 0.0:
+            raise ValueError(f"layer_scale_max must be positive, got {layer_scale_max}")
+        self.gate_beta = float(gate_beta)
+        self.layer_scale_mode = layer_scale_mode
+        self.layer_scale_max = float(layer_scale_max)
+        self.last_gate_reg = None
         self.ridge_gate = nn.Conv2d(channels, channels, 1)
         projection_channels = channels * (2 if use_difference_feature else 1)
         self.local_to_global = nn.Conv2d(projection_channels, channels, 1)
         self.global_to_local = nn.Conv2d(projection_channels, channels, 1)
+        initial_gamma = 1e-3
+        if self.layer_scale_mode == "bounded_tanh":
+            initial_theta = torch.full(
+                (1, channels, 1, 1),
+                float(torch.atanh(torch.tensor(initial_gamma / self.layer_scale_max))),
+            )
+            self.gamma_l2g = nn.Parameter(initial_theta)
+            self.gamma_g2l = nn.Parameter(initial_theta.clone())
+        else:
+            self.gamma_l2g = nn.Parameter(torch.full((1, channels, 1, 1), initial_gamma))
+            self.gamma_g2l = nn.Parameter(torch.full((1, channels, 1, 1), initial_gamma))
         if identity_init:
             nn.init.zeros_(self.local_to_global.weight)
             nn.init.zeros_(self.local_to_global.bias)
             nn.init.zeros_(self.global_to_local.weight)
-            nn.init.constant_(self.global_to_local.bias, -6.0)
+            nn.init.constant_(
+                self.global_to_local.bias,
+                0.0 if self.gate_mode in ("centered_sigmoid", "bounded_tanh") else -6.0,
+            )
             nn.init.zeros_(self.ridge_gate.weight)
             nn.init.zeros_(self.ridge_gate.bias)
 
@@ -219,16 +252,40 @@ class CLGIBlock(nn.Module):
             return primary
         return torch.cat((primary, torch.abs(primary - other)), dim=1)
 
+    def _layer_scale(self, parameter: Tensor) -> Tensor:
+        if self.layer_scale_mode == "bounded_tanh":
+            return self.layer_scale_max * torch.tanh(parameter)
+        return parameter
+
     def forward(self, local: Tensor, global_: Tensor) -> Tuple[Tensor, Tensor]:
         if local.shape != global_.shape:
             raise ValueError(f"CLGI stream shape mismatch: {local.shape} != {global_.shape}")
         ridge = torch.sigmoid(self.ridge_gate(local)) if self.use_ridge_guidance else 1.0
         global_update = self.local_to_global(self._with_difference(local * ridge, global_))
+        gamma_l2g = self._layer_scale(self.gamma_l2g)
+        gamma_g2l = self._layer_scale(self.gamma_g2l)
+        if self.use_layerscale:
+            global_update = gamma_l2g * global_update
         updated_global = global_ + global_update
-        local_gate = torch.sigmoid(
-            self.global_to_local(self._with_difference(updated_global, local))
-        )
-        updated_local = local * (1.0 + local_gate)
+        gate_logits = self.global_to_local(self._with_difference(updated_global, local))
+        gate_probability = torch.sigmoid(gate_logits)
+        if self.gate_mode == "centered_sigmoid":
+            scale = 2.0 * gate_probability
+        elif self.gate_mode == "bounded_tanh":
+            scale = 1.0 + self.gate_beta * torch.tanh(gate_logits)
+        else:
+            scale = 1.0 + gate_probability
+        local_update = local * (scale - 1.0)
+        updated_local = local + gamma_g2l * local_update if self.use_layerscale else local * scale
+        self.last_gate_reg = ((scale - 1.0) ** 2).mean()
+        self.last_stats = {
+            "gate_mean": scale.detach().mean(),
+            "gate_min": scale.detach().amin(),
+            "gate_max": scale.detach().amax(),
+            "gate_reg": self.last_gate_reg.detach(),
+            "gamma_l2g": gamma_l2g.detach().mean(),
+            "gamma_g2l": gamma_g2l.detach().mean(),
+        }
         return updated_local, updated_global
 
 
@@ -376,6 +433,11 @@ class FreqLineNetV3(nn.Module):
                 _value(interaction_cfg, "use_ridge_guidance", True),
                 _value(interaction_cfg, "use_difference_feature", True),
                 _value(interaction_cfg, "identity_init", True),
+                _value(interaction_cfg, "gate_mode", "amplify_only"),
+                _value(interaction_cfg, "use_layerscale", False),
+                _value(interaction_cfg, "gate_beta", 0.25),
+                _value(interaction_cfg, "layer_scale_mode", "direct"),
+                _value(interaction_cfg, "layer_scale_max", 0.1),
             ))
         # A stage's interaction happens before the transition described by the next stage's stride.
         self.local_transitions = nn.ModuleList()

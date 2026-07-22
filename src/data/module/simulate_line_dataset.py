@@ -1,4 +1,6 @@
+import copy
 import random
+import math
 from typing import List, Tuple, Optional
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -238,7 +240,7 @@ class TestDataset:
             for line in lines:
                 data = line.split() 
                 wav, label = data[0], data[1]
-                self.datalist.append([wav, label])
+                self.datalist.append([name, wav, label])
 
     @staticmethod
     def load_one_dataset(spk2wav):
@@ -250,7 +252,7 @@ class TestDataset:
 
     def __getitem__(self, idx):
 
-        spec_path, label_path = self.datalist[idx]
+        name, spec_path, label_path = self.datalist[idx]
         
         # 加载wav和label的npy文件
         spec = np.load(spec_path) # [150, 300]
@@ -259,7 +261,7 @@ class TestDataset:
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
         
         sample = SLDS(
-            key=f'{Path(spec_path).stem}_{idx}',  # 使用文件名+索引作为唯一标识
+            key=f'{name}_{Path(spec_path).stem}_{idx}',  # preserve validation source/SNR metadata
             ground_truth=label_tensor,  # 使用label作为ground_truth
             network_input=spec_tensor,    # 使用wav作为network_input
         )
@@ -297,6 +299,10 @@ class SimulateConfig:
     frame_num: int = 64 ## train frame
     allow_noise_only: bool = False
     h0_ratio: float = 0.5
+    robust_validation: bool = False
+    robust_val_samples: int = 600
+    robust_snr_range: list = field(default_factory=lambda: [-28, -18])
+    robust_val_seed: int = 1729
 
 class RandomLengthCollate:
     '''
@@ -402,6 +408,8 @@ class WavDataModule(LightningDataModule):
         self.pipeline = pipeline
         self.dataset = None
         self.valid_set = None
+        self.robust_set = None
+        self.robust_cfg = None
     
     def setup(self, *args, **kwargs):
 
@@ -431,12 +439,37 @@ class WavDataModule(LightningDataModule):
             self.cfg.name_val,
             self.cfg.ground_truths_val
         ) if self.cfg.has_valid else None
+        if bool(getattr(self.cfg, "robust_validation", False)):
+            self.robust_cfg = copy.deepcopy(self.cfg)
+            self.robust_cfg.Online = True
+            self.robust_cfg.Generate = True
+            self.robust_cfg.RandomLenth = False
+            self.robust_cfg.has_valid = False
+            self.robust_cfg.random_snr = True
+            self.robust_cfg.num_lines_type = "L"
+            # Robust validation is deliberately independent of the selected
+            # training branch (including online-noaugment): retain the full
+            # intermittency/frequency-shift nuisance population while using
+            # its own random-SNR worker seed.
+            self.robust_cfg.intermittency = True
+            self.robust_cfg.freq_shift = True
+            self.robust_cfg.intermittency_on_prob = 0.7
+            self.robust_cfg.jitter_prob = 0.2
+            self.robust_cfg.snr_range = list(getattr(self.cfg, "robust_snr_range", [-28, -18]))
+            self.robust_cfg.len_each_epoch = int(getattr(self.cfg, "robust_val_samples", 600))
+            self.robust_set = DatasetOnlineGenerate(self.robust_cfg, self.pipeline)
     
     def summary(self):
         print(f"### {'-'.join(self.cfg.name)} statistics ###")
         print(f"training samples: {self.dataset.sample_num}")
         if self.cfg.has_valid:
             print(f"valid samples: {self.valid_set.sample_num}")
+            val_batch_size = max(1, int(self.dl_cfg.val_batch_size))
+            print(f"validation batch_size: {val_batch_size}")
+            print(f"validation batch count (single process): {math.ceil(self.valid_set.sample_num / val_batch_size)}")
+            print(f"ground_truths_val: {list(self.cfg.ground_truths_val)}")
+        if self.robust_set is not None:
+            print(f"robust validation samples: {self.robust_set.sample_num}")
 
     def train_dataloader(self):
 
@@ -467,12 +500,25 @@ class WavDataModule(LightningDataModule):
         
     def val_dataloader(self):
         if self.valid_set is not None:
-            return DataLoader(
+            anchor_loader = DataLoader(
                 self.valid_set,
                 batch_size=self.dl_cfg.val_batch_size,
                 shuffle=False,
                 num_workers=1,
                 collate_fn=SLDB.default_collate_fn
             )
+            if self.robust_set is not None:
+                robust_loader = DataLoader(
+                    self.robust_set,
+                    batch_size=self.dl_cfg.val_batch_size,
+                    shuffle=False,
+                    num_workers=1,
+                    collate_fn=SLDB.default_collate_fn,
+                    # Keep robust validation's random-SNR stream independent
+                    # from the training/anchor workers and reproducible.
+                    generator=torch.Generator().manual_seed(int(getattr(self.cfg, "robust_val_seed", 1729))),
+                )
+                return [anchor_loader, robust_loader]
+            return anchor_loader
         else:
             return None

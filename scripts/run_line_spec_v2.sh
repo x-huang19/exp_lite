@@ -73,11 +73,14 @@ function run() {
     consistency_a=0.2
     echo $option
     if [ $option == 'debug' ]; then
+        debug_max_epochs=${FREQ_LINE_DEBUG_MAX_EPOCHS:-2}
+        debug_train_batches=${FREQ_LINE_DEBUG_TRAIN_BATCHES:-2}
         pro=debug
-        config_debug="gpus=1 trainer.max_epochs=2
-            trainer.limit_train_batches=2
+        config_debug="gpus=1 trainer.max_epochs=$debug_max_epochs
+            trainer.limit_train_batches=$debug_train_batches
             trainer.val_check_interval=1.0 
-            trainer.limit_val_batches=1"
+            trainer.limit_val_batches=1
+            +freq_line_v3_max_epochs=$debug_max_epochs"
     else
         time_tag=$(date +%F)
         pro="${time_tag}-${model}-lr4e-framelength${frame_num}-${train_type}-localloss${local_loss}-augment${augment}"
@@ -205,7 +208,12 @@ function run() {
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
                       model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
-                      data.dataloader.val_batch_size=$batch_size"
+                      model.use_focal_loss=True model.use_mask_balance_loss=False
+                      model.focal_alpha=0.5 model.focal_gamma=2.0 model.target_threshold=0.2
+                      data.dataset.robust_validation=True data.dataset.robust_val_samples=600
+                      data.dataloader.val_batch_size=$batch_size
+                      callback.checkpoint.monitor=val_line_f1 callback.checkpoint.mode=max
+                      callback.checkpoint.filename='{epoch:03d}-{step}-{val_line_f1:.4f}-{val_LLA:.4f}'"
 
     elif [ $model == 'BiSeNetV2' ]; then
         config_model="model=FLDNet model.model_type=BiSeNetV2
@@ -279,7 +287,8 @@ function run() {
         one_cycle=$((half_cycle*2))
 
     elif [ $lrconfig == 'constant' ]; then
-        config_optim1="optim/algo=adam optim.algo.weight_decay=1e-4 optim.algo.lr=1e-4
+        constant_lr=${FREQ_LINE_BASE_LR:-3e-5}
+        config_optim1="optim/algo=adamw optim.algo.weight_decay=1e-4 optim.algo.lr=$constant_lr
                        optim/schedule=constant"
         one_cycle=$one_epoch
     
@@ -306,12 +315,39 @@ function run() {
     path=$work_dir/train/lightning_logs
     
     # trainer.max_steps=$((one_cycle*cycle_num))
-    config_stage1="$config_base $config_data1 $config_model $config_optim1 $config_train_common
+    curriculum_overrides=""
+    resume_flag=False
+    if [ -n "${FREQ_LINE_CURRICULUM_STATE_PATH:-}" ]; then
+        curriculum_overrides="$curriculum_overrides curriculum_state_path='${FREQ_LINE_CURRICULUM_STATE_PATH}'"
+    fi
+    if [ -n "${FREQ_LINE_RESUME_CHECKPOINT:-}" ]; then
+        resume_flag=True
+        curriculum_overrides="$curriculum_overrides resume_checkpoint='${FREQ_LINE_RESUME_CHECKPOINT}' checkpoint='${FREQ_LINE_RESUME_CHECKPOINT}'"
+    fi
+    if [ -n "${FREQ_LINE_START_GLOBAL_EPOCH:-}" ]; then
+        curriculum_overrides="$curriculum_overrides curriculum.start_global_epoch=${FREQ_LINE_START_GLOBAL_EPOCH}"
+    fi
+    if [ -n "${FREQ_LINE_SNRS:-}" ]; then
+        curriculum_overrides="$curriculum_overrides curriculum.snrs=[${FREQ_LINE_SNRS}]"
+    fi
+    if [ -n "${FREQ_LINE_EPOCHS_PER_SNR:-}" ]; then
+        curriculum_overrides="$curriculum_overrides curriculum.epochs_per_snr=${FREQ_LINE_EPOCHS_PER_SNR}"
+    fi
+    if [ -n "${FREQ_LINE_MIXED_EPOCHS:-}" ]; then
+        curriculum_overrides="$curriculum_overrides curriculum.mixed_epochs=${FREQ_LINE_MIXED_EPOCHS}"
+    fi
+    if [ -n "${FREQ_LINE_MIXED_LR:-}" ]; then
+        curriculum_overrides="$curriculum_overrides curriculum.mixed_lr=${FREQ_LINE_MIXED_LR}"
+    fi
+    if [ -n "${FREQ_LINE_MAX_EPOCHS:-}" ]; then
+        curriculum_overrides="$curriculum_overrides +freq_line_v3_max_epochs=${FREQ_LINE_MAX_EPOCHS}"
+    fi
+    config_stage1="$config_base $config_data1 $config_model $config_optim1 $config_train_common $curriculum_overrides
                     mix_train=False
                     pseudo=$pseudo
                     trainer.limit_val_batches=1.0
                     trainer.check_val_every_n_epoch=1
-                    resume=False
+                    resume=$resume_flag
                     callback.checkpoint.every_n_train_steps=$one_epoch
                     callback.checkpoint.save_last=True
                     label_exist=True
