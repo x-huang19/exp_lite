@@ -167,7 +167,13 @@ class FreqLineCurriculumCallback(Callback):
             return
         curriculum = self._curriculum_cfg(cfg)
         mixed_lr = float(curriculum.get("mixed_lr", 1.0e-5))
-        self._set_optimizer_lr(trainer, mixed_lr)
+        mixed_lr_mode = str(curriculum.get("mixed_lr_mode", "override"))
+        if mixed_lr_mode != "legacy":
+            self._set_optimizer_lr(trainer, mixed_lr)
+        else:
+            optimizers = getattr(trainer, "optimizers", []) or []
+            if optimizers and optimizers[0].param_groups:
+                mixed_lr = float(optimizers[0].param_groups[0]["lr"])
         model = getattr(getattr(trainer, "lightning_module", None), "model", None)
         if model is not None and hasattr(model, "ls_loss_weight"):
             model.ls_loss_weight = float(curriculum.get("mixed_ls_loss_weight", 0.03))
@@ -189,7 +195,8 @@ class FreqLineCurriculumCallback(Callback):
         if getattr(trainer, "is_global_zero", True):
             print(
                 "FreqLine mixed controls: "
-                f"lr={mixed_lr} ls_loss_weight={getattr(model, 'ls_loss_weight', None)} "
+                f"lr={mixed_lr} lr_mode={mixed_lr_mode} "
+                f"ls_loss_weight={getattr(model, 'ls_loss_weight', None)} "
                 f"freeze_stage1={bool(curriculum.get('freeze_stage1', True))} "
                 f"freeze_clgi_gamma={bool(curriculum.get('freeze_clgi_gamma', True))}"
             )

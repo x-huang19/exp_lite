@@ -21,6 +21,7 @@ def compute_segmentation_diagnostics(
     logits: Tensor,
     target: Tensor,
     threshold: float = 0.5,
+    include_false_alarm_geometry: bool = False,
 ) -> Dict[str, Tensor]:
     """Return sums/counts so epoch metrics are globally weighted, not batch means."""
     # Diagnostics are epoch accumulators.  Keeping counts in the model's AMP
@@ -45,6 +46,45 @@ def compute_segmentation_diagnostics(
     true_positive = (prediction_mask & positive).sum().to(torch.float32)
     false_positive = (prediction_mask & negative).sum().to(torch.float32)
     false_negative = ((~prediction_mask) & positive).sum().to(torch.float32)
+    expanded_1 = F.max_pool2d(target.float(), kernel_size=(1, 3), stride=1, padding=(0, 1)) > 0.5
+    expanded_2 = F.max_pool2d(target.float(), kernel_size=(1, 5), stride=1, padding=(0, 2)) > 0.5
+    tolerance_tp_1 = (prediction_mask & expanded_1).sum().to(torch.float32)
+    tolerance_tp_2 = (prediction_mask & expanded_2).sum().to(torch.float32)
+    ring = expanded_2 & ~target_mask
+    ring_count = ring.sum().to(torch.float32)
+    probability_on_ring = (probability * ring.float()).sum()
+
+    # Nearest-frequency and predicted-run-width statistics are useful for
+    # validation diagnostics, but the per-frame Python loops are too costly
+    # to execute on every training batch.  Callers opt in explicitly.
+    if include_false_alarm_geometry:
+        fp_distances = []
+        widths = []
+        for sample_index in range(prediction_mask.shape[0]):
+            for frame_index in range(prediction_mask.shape[-2]):
+                predicted = prediction_mask[sample_index, 0, frame_index]
+                truth = target_mask[sample_index, 0, frame_index]
+                fp = torch.nonzero(predicted & ~truth, as_tuple=False).flatten()
+                true_frequency = torch.nonzero(truth, as_tuple=False).flatten()
+                if fp.numel() and true_frequency.numel():
+                    fp_distances.append((fp[:, None] - true_frequency[None, :]).abs().amin(dim=1).float())
+                elif fp.numel():
+                    fp_distances.append(torch.full_like(fp.float(), float(predicted.shape[-1])))
+                padded = F.pad(predicted.float().view(1, 1, -1), (1, 1))
+                transitions = torch.diff((padded > 0.5).to(torch.int8), dim=-1).flatten()
+                starts = torch.nonzero(transitions == 1, as_tuple=False).flatten()
+                ends = torch.nonzero(transitions == -1, as_tuple=False).flatten()
+                if starts.numel() and ends.numel():
+                    widths.append((ends[: starts.numel()] - starts[: ends.numel()]).float())
+        all_fp_distances = torch.cat(fp_distances) if fp_distances else logits.new_zeros((0,), dtype=torch.float32)
+        all_widths = torch.cat(widths) if widths else logits.new_zeros((0,), dtype=torch.float32)
+        fp_distance_p95 = torch.quantile(all_fp_distances, 0.95) if all_fp_distances.numel() else logits.new_tensor(0.0)
+        predicted_line_width_p95 = torch.quantile(all_widths, 0.95) if all_widths.numel() else logits.new_tensor(0.0)
+    else:
+        all_fp_distances = logits.new_zeros((0,), dtype=torch.float32)
+        all_widths = logits.new_zeros((0,), dtype=torch.float32)
+        fp_distance_p95 = logits.new_tensor(0.0)
+        predicted_line_width_p95 = logits.new_tensor(0.0)
     return {
         "loss_numel": torch.tensor(float(target.numel()), device=logits.device, dtype=torch.float32),
         "bce_positive_sum": bce_positive_sum,
@@ -59,4 +99,17 @@ def compute_segmentation_diagnostics(
         "false_negative": false_negative,
         "logit_abs_sum": logits.detach().abs().sum(),
         "logit_abs_max": logits.detach().abs().amax(),
+        "tolerance_true_positive_1bin": tolerance_tp_1,
+        "tolerance_true_positive_2bin": tolerance_tp_2,
+        "fp_within_1bin_count": ((prediction_mask & ~positive) & expanded_1).sum().to(torch.float32),
+        "fp_within_2bin_count": ((prediction_mask & ~positive) & expanded_2).sum().to(torch.float32),
+        "fp_far_count": ((prediction_mask & ~positive) & ~expanded_2).sum().to(torch.float32),
+        "fp_distance_sum": all_fp_distances.sum(),
+        "fp_distance_count": all_fp_distances.new_tensor(float(all_fp_distances.numel())),
+        "fp_distance_p95": fp_distance_p95,
+        "predicted_line_width_sum": all_widths.sum(),
+        "predicted_line_width_count": all_widths.new_tensor(float(all_widths.numel())),
+        "predicted_line_width_p95": predicted_line_width_p95,
+        "ring_pixel_count": ring_count,
+        "probability_on_ring_sum": probability_on_ring,
     }

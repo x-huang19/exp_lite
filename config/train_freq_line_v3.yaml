@@ -51,6 +51,7 @@ curriculum:
   mixed_intermittency_on_prob: 0.7
   mixed_jitter_prob: 0.2
   mixed_lr: 1.0e-5
+  mixed_lr_mode: override
   mixed_ls_loss_weight: 0.03
   freeze_stage1: true
   freeze_clgi_gamma: true
@@ -76,6 +77,8 @@ data:
     robust_val_samples: 600
     robust_snr_range: [-28, -18]
     robust_val_seed: 1729
+    allow_noise_only: true
+    h0_ratio: 0.10
     frame_num: 256
     n_frames: 256
     n_freq: 256
@@ -113,6 +116,8 @@ trainer:
   sync_batchnorm: false
   detect_anomaly: false
   log_every_n_steps: 4
+  gradient_clip_val: 1.0
+  gradient_clip_algorithm: norm
 
 hydra:
   run:

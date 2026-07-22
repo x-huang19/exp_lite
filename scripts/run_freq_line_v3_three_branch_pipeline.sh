@@ -5,7 +5,7 @@ stage="initialization"
 trap 'status=$?; if (( status != 0 )); then echo "Three-branch pipeline failed during ${stage} (exit ${status})" >&2; fi' EXIT
 
 usage() {
-    echo "Usage: $0 [--gpu 0,1] [--frame-num 256] [--lr-config constant|--schedule constant] [--lr 3e-5] [--mixed-lr 1e-5]"
+    echo "Usage: $0 [--gpu 0,1] [--frame-num 256] [--lr-config cycv1|constant] [--lr 3e-5] [--mixed-lr 1e-5]"
     echo "       [--snrs 20,22,24,26,28] [--epochs-per-snr 10] [--mixed-epochs 10]"
     echo "       [--run-name NAME|--run-root PATH] [--start-branch NAME] [--start-stage NAME]"
     echo "       [--start-global-epoch N] [--resume-checkpoint PATH] [--skip-mixed] [--only-mixed]"
@@ -13,7 +13,9 @@ usage() {
 
 gpu="0,1"
 frame_num=256
-lr_config=constant
+# Match the historical online_ger invocation by default.  Use
+# ``--schedule constant --lr 3e-5`` for the stabilized fixed-LR ablation.
+lr_config=cycv1
 base_lr=3e-5
 mixed_lr=1e-5
 snrs="20,22,24,26,28"
@@ -163,6 +165,12 @@ for index in "${!branch_names[@]}"; do
     export FREQ_LINE_MIXED_EPOCHS="$mixed_epochs"
     export FREQ_LINE_BASE_LR="$base_lr"
     export FREQ_LINE_MIXED_LR="$mixed_lr"
+    export FREQ_LINE_MIXED_LR_MODE="override"
+    if [ "$lr_config" = "cycv1" ]; then
+        # The legacy cyclic policy has no separate mixed-stage LR.  Keep its
+        # base/max/phase unchanged so old and new models are comparable.
+        export FREQ_LINE_MIXED_LR_MODE="legacy"
+    fi
     export FREQ_LINE_START_GLOBAL_EPOCH="$start_global_epoch"
     export FREQ_LINE_MAX_EPOCHS=""
     if [ "$only_mixed" = true ]; then

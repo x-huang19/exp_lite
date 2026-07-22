@@ -211,6 +211,7 @@ function run() {
                       model.use_focal_loss=True model.use_mask_balance_loss=False
                       model.focal_alpha=0.5 model.focal_gamma=2.0 model.target_threshold=0.2
                       data.dataset.robust_validation=True data.dataset.robust_val_samples=600
+                      data.dataset.allow_noise_only=True data.dataset.h0_ratio=0.10
                       data.dataloader.val_batch_size=$batch_size
                       callback.checkpoint.monitor=val_line_f1 callback.checkpoint.mode=max
                       callback.checkpoint.filename='{epoch:03d}-{step}-{val_line_f1:.4f}-{val_LLA:.4f}'"
@@ -316,6 +317,14 @@ function run() {
     
     # trainer.max_steps=$((one_cycle*cycle_num))
     curriculum_overrides=""
+    mixed_lr_mode=${FREQ_LINE_MIXED_LR_MODE:-}
+    if [ -z "$mixed_lr_mode" ]; then
+        if [ "$lrconfig" == 'cycv1' ]; then
+            mixed_lr_mode=legacy
+        else
+            mixed_lr_mode=override
+        fi
+    fi
     resume_flag=False
     if [ -n "${FREQ_LINE_CURRICULUM_STATE_PATH:-}" ]; then
         curriculum_overrides="$curriculum_overrides curriculum_state_path='${FREQ_LINE_CURRICULUM_STATE_PATH}'"
@@ -339,6 +348,7 @@ function run() {
     if [ -n "${FREQ_LINE_MIXED_LR:-}" ]; then
         curriculum_overrides="$curriculum_overrides curriculum.mixed_lr=${FREQ_LINE_MIXED_LR}"
     fi
+    curriculum_overrides="$curriculum_overrides curriculum.mixed_lr_mode=${mixed_lr_mode}"
     if [ -n "${FREQ_LINE_MAX_EPOCHS:-}" ]; then
         curriculum_overrides="$curriculum_overrides +freq_line_v3_max_epochs=${FREQ_LINE_MAX_EPOCHS}"
     fi

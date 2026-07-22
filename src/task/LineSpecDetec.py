@@ -120,8 +120,10 @@ class LineSpecDetecTask(BaseTask):
     def on_fit_start(self):
         if self.is_freq_line_v3 and getattr(self.trainer, "is_global_zero", True):
             model = self.model
-            primary = "focal_bce" if model.use_focal_loss else (
-                "mask_balance_bce" if model.use_mask_balance_loss else "bce"
+            primary = str(getattr(model, "loss_primary_type", "")) or (
+                "focal_bce" if model.use_focal_loss else (
+                    "mask_balance_bce" if model.use_mask_balance_loss else "bce"
+                )
             )
             print(
                 "FreqLine loss config: "
@@ -174,9 +176,13 @@ class LineSpecDetecTask(BaseTask):
     @staticmethod
     def _add_freq_stat(stats, key, value):
         value = value.detach() if isinstance(value, torch.Tensor) else torch.as_tensor(value)
+        if key == "logit_abs_max":
+            current = stats.get(key)
+            stats[key] = value.float() if current is None else torch.maximum(current.float(), value.float())
+            return
         stats[key] = stats.get(key, value.new_zeros(())) + value
 
-    def _update_freq_stats(self, prefix: str, batch_size: int):
+    def _update_freq_stats(self, prefix: str, batch_size: int, extra_diagnostics=None):
         batch_stats = getattr(self.model, "last_batch_diagnostics", {})
         loss_logs = getattr(self.model, "last_loss_logs", {})
         if prefix == "tra":
@@ -197,15 +203,47 @@ class LineSpecDetecTask(BaseTask):
                 stats["_input_logged"] = torch.tensor(1.0, device=self.device)
         for key, value in batch_stats.items():
             self._add_freq_stat(stats, key, value)
-        for name in ("loss_total", "loss_primary", "loss_focal", "loss_ls", "loss_gate_reg"):
+        if extra_diagnostics:
+            for key, value in extra_diagnostics.items():
+                self._add_freq_stat(stats, key, value)
+        for name in (
+            "loss_total", "loss_primary", "loss_asymmetric_focal", "loss_focal_positive",
+            "loss_focal_negative", "loss_focal", "loss_ls", "loss_ls_continuity",
+            "loss_ls_edge", "loss_ring", "loss_hard_negative", "loss_gate_reg", "loss_h0",
+        ):
             value = loss_logs.get(name)
             if isinstance(value, torch.Tensor):
                 self._add_freq_stat(stats, f"{name}_sum", value * batch_size)
+        if isinstance(loss_logs.get("ring_pixel_count"), torch.Tensor):
+            ring_count = loss_logs["ring_pixel_count"].float()
+            self._add_freq_stat(stats, "ring_pixel_count_sum", ring_count)
+            self._add_freq_stat(
+                stats,
+                "probability_on_ring_weighted_sum",
+                loss_logs.get("probability_on_ring", ring_count * 0.0).float() * ring_count,
+            )
+        for name in ("hard_negative_k_mean", "hard_negative_prob_mean", "h0_fraction", "h0_topk_probability"):
+            value = loss_logs.get(name)
+            if isinstance(value, torch.Tensor):
+                self._add_freq_stat(stats, f"{name}_sum", value.float() * batch_size)
+        for name in ("hard_negative_prob_max", "h0_max_probability"):
+            value = loss_logs.get(name)
+            if isinstance(value, torch.Tensor):
+                current = stats.get(name)
+                stats[name] = value.float() if current is None else torch.maximum(current.float(), value.float())
+        for name in ("h0_false_alarm_count", "h0_pixel_count"):
+            value = loss_logs.get(name)
+            if isinstance(value, torch.Tensor):
+                self._add_freq_stat(stats, name, value.float())
         self._add_freq_stat(stats, "sample_count", torch.tensor(float(batch_size), device=self.device))
         self._add_freq_stat(stats, "batch_count", torch.tensor(1.0, device=self.device))
         for name, value in getattr(self.model, "last_interaction_stats", {}).items():
             self._add_freq_stat(stats, f"interaction_{name}_sum", value)
         self._add_freq_stat(stats, "interaction_count", torch.tensor(1.0, device=self.device))
+        for name, value in getattr(self.model, "last_decoder_stats", {}).items():
+            self._add_freq_stat(stats, f"decoder_{name}_sum", value * batch_size)
+        if getattr(self.model, "last_decoder_stats", None):
+            self._add_freq_stat(stats, "decoder_count", torch.tensor(float(batch_size), device=self.device))
 
     def _update_freq_snr_stats(self, logits: torch.Tensor, target: torch.Tensor, keys):
         for index, key in enumerate(keys):
@@ -215,7 +253,7 @@ class LineSpecDetecTask(BaseTask):
             snr_key = f"snr{match.group(1)}"
             stats = self._freq_snr_stats.setdefault(snr_key, {})
             sample_stats = compute_segmentation_diagnostics(
-                logits[index:index + 1], target[index:index + 1], self.threshold
+                logits[index:index + 1], target[index:index + 1], self.threshold,
             )
             for name, value in sample_stats.items():
                 self._add_freq_stat(stats, name, value)
@@ -254,16 +292,17 @@ class LineSpecDetecTask(BaseTask):
             })
 
     @staticmethod
-    def _global_sum(value: torch.Tensor) -> torch.Tensor:
+    def _global_reduce(key: str, value: torch.Tensor) -> torch.Tensor:
         value = value.detach().clone()
         if dist.is_available() and dist.is_initialized():
-            dist.all_reduce(value, op=dist.ReduceOp.SUM)
+            op = dist.ReduceOp.MAX if key in ("logit_abs_max", "hard_negative_prob_max", "h0_max_probability") else dist.ReduceOp.SUM
+            dist.all_reduce(value, op=op)
         return value
 
     def _freq_values(self, stats):
         if not stats:
             return {}
-        reduced = {key: self._global_sum(value) for key, value in stats.items()}
+        reduced = {key: self._global_reduce(key, value) for key, value in stats.items()}
         pixels = reduced.get("loss_numel", reduced.get("negative_count", torch.tensor(1.0, device=self.device))).clamp_min(1.0)
         positive = reduced.get("positive_count", torch.tensor(0.0, device=self.device)).clamp_min(1.0)
         negative = reduced.get("negative_count", torch.tensor(0.0, device=self.device)).clamp_min(1.0)
@@ -274,6 +313,15 @@ class LineSpecDetecTask(BaseTask):
         precision = tp / (tp + fp).clamp_min(1.0)
         recall = tp / (tp + fn).clamp_min(1.0)
         f1 = 2.0 * precision * recall / (precision + recall).clamp_min(1e-9)
+        predicted_count = pred_positive.clamp_min(1.0)
+        tolerance_tp_1 = reduced.get("tolerance_true_positive_1bin", torch.tensor(0.0, device=self.device))
+        tolerance_tp_2 = reduced.get("tolerance_true_positive_2bin", torch.tensor(0.0, device=self.device))
+        fp_count = fp.clamp_min(1.0)
+        fp_within_1 = reduced.get("fp_within_1bin_count", torch.tensor(0.0, device=self.device))
+        fp_within_2 = reduced.get("fp_within_2bin_count", torch.tensor(0.0, device=self.device))
+        fp_far = reduced.get("fp_far_count", torch.tensor(0.0, device=self.device))
+        fp_distance_count = reduced.get("fp_distance_count", torch.tensor(0.0, device=self.device)).clamp_min(1.0)
+        width_count = reduced.get("predicted_line_width_count", torch.tensor(0.0, device=self.device)).clamp_min(1.0)
         values = {
             "loss_total": reduced.get("loss_total_sum", torch.tensor(0.0, device=self.device)) / reduced.get("sample_count", pixels).clamp_min(1.0),
             "loss_primary": reduced.get("loss_primary_sum", torch.tensor(0.0, device=self.device)) / reduced.get("sample_count", pixels).clamp_min(1.0),
@@ -291,13 +339,56 @@ class LineSpecDetecTask(BaseTask):
             "line_precision": precision,
             "line_recall": recall,
             "line_f1": f1,
+            "precision_exact": precision,
+            "precision_tol_1bin": tolerance_tp_1 / predicted_count,
+            "precision_tol_2bin": tolerance_tp_2 / predicted_count,
+            "recall_exact": recall,
+            "recall_tol_1bin": tolerance_tp_1 / positive,
+            "recall_tol_2bin": tolerance_tp_2 / positive,
+            "fp_within_1bin_ratio": fp_within_1 / fp_count,
+            "fp_within_2bin_ratio": fp_within_2 / fp_count,
+            "fp_far_ratio": fp_far / fp_count,
+            "fp_distance_mean": reduced.get("fp_distance_sum", torch.tensor(0.0, device=self.device)) / fp_distance_count,
+            "fp_distance_p95": reduced.get("fp_distance_p95", torch.tensor(0.0, device=self.device))
+            / reduced.get("batch_count", torch.tensor(1.0, device=self.device)).clamp_min(1.0),
+            "predicted_line_width_mean": reduced.get("predicted_line_width_sum", torch.tensor(0.0, device=self.device)) / width_count,
+            "predicted_line_width_p95": reduced.get("predicted_line_width_p95", torch.tensor(0.0, device=self.device))
+            / reduced.get("batch_count", torch.tensor(1.0, device=self.device)).clamp_min(1.0),
             "num_samples": reduced.get("sample_count", torch.tensor(0.0, device=self.device)),
             "num_batches": reduced.get("batch_count", torch.tensor(0.0, device=self.device)),
+            "ring_pixel_count": reduced.get("ring_pixel_count_sum", torch.tensor(0.0, device=self.device)),
+            "probability_on_ring": reduced.get("probability_on_ring_weighted_sum", torch.tensor(0.0, device=self.device))
+            / reduced.get("ring_pixel_count_sum", torch.tensor(1.0, device=self.device)).clamp_min(1.0),
+            "hard_negative_k_mean": reduced.get("hard_negative_k_mean_sum", torch.tensor(0.0, device=self.device))
+            / reduced.get("sample_count", pixels).clamp_min(1.0),
+            "hard_negative_prob_mean": reduced.get("hard_negative_prob_mean_sum", torch.tensor(0.0, device=self.device))
+            / reduced.get("sample_count", pixels).clamp_min(1.0),
+            "hard_negative_prob_max": reduced.get("hard_negative_prob_max", torch.tensor(0.0, device=self.device)),
+            "h0_fraction": reduced.get("h0_fraction_sum", torch.tensor(0.0, device=self.device))
+            / reduced.get("sample_count", pixels).clamp_min(1.0),
+            "h0_max_probability": reduced.get("h0_max_probability", torch.tensor(0.0, device=self.device)),
+            "h0_topk_probability": reduced.get("h0_topk_probability_sum", torch.tensor(0.0, device=self.device))
+            / reduced.get("sample_count", pixels).clamp_min(1.0),
+            "h0_false_alarm": reduced.get("h0_false_alarm_count", torch.tensor(0.0, device=self.device))
+            / reduced.get("h0_pixel_count", torch.tensor(1.0, device=self.device)).clamp_min(1.0),
         }
+        for name in (
+            "loss_asymmetric_focal", "loss_focal_positive", "loss_focal_negative",
+            "loss_ls_continuity", "loss_ls_edge", "loss_ring", "loss_hard_negative", "loss_h0",
+        ):
+            values[name] = reduced.get(f"{name}_sum", torch.tensor(0.0, device=self.device)) / reduced.get(
+                "sample_count", pixels
+            ).clamp_min(1.0)
+        values["loss_gate_regularization"] = values["loss_gate_reg"]
         interaction_count = reduced.get("interaction_count", torch.tensor(0.0, device=self.device)).clamp_min(1.0)
         for key, value in reduced.items():
             if key.startswith("interaction_") and key.endswith("_sum"):
                 values[key[:-4]] = value / interaction_count
+            if key.startswith("decoder_") and key.endswith("_sum"):
+                decoder_count = reduced.get(
+                    "decoder_count", reduced.get("sample_count", torch.tensor(1.0, device=self.device))
+                ).clamp_min(1.0)
+                values[key[:-4]] = value / decoder_count
         # Stable public names for CLGI diagnostics (stage numbers are 1-based).
         for stage in range(1, 5):
             prefix = f"interaction_stage{stage - 1}_"
@@ -527,7 +618,28 @@ class LineSpecDetecTask(BaseTask):
                 else:
                     self.metric_robust_LLA(lla_value)
             if self.is_freq_line_v3:
-                self._update_freq_stats(validation_prefix, batch_size_val)
+                validation_diagnostics = compute_segmentation_diagnostics(
+                    logits,
+                    label,
+                    self.threshold,
+                    include_false_alarm_geometry=True,
+                )
+                validation_diagnostics = {
+                    key: value for key, value in validation_diagnostics.items()
+                    if key in {
+                        "tolerance_true_positive_1bin", "tolerance_true_positive_2bin",
+                        "fp_within_1bin_count", "fp_within_2bin_count", "fp_far_count",
+                        "fp_distance_sum", "fp_distance_count", "fp_distance_p95",
+                        "predicted_line_width_sum", "predicted_line_width_count",
+                        "predicted_line_width_p95", "ring_pixel_count",
+                        "probability_on_ring_sum",
+                    }
+                }
+                self._update_freq_stats(
+                    validation_prefix,
+                    batch_size_val,
+                    extra_diagnostics=validation_diagnostics,
+                )
                 self._collect_freq_sample_rows(
                     validation_prefix,
                     logits,

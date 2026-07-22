@@ -45,6 +45,11 @@ decoder:
   channels: [256, 128, 64, 32]
   upsample: bilinear
   use_difference_feature: true
+  difference_mode: gated
+  difference_gate_identity_init: true
+  use_global_supported_local_gate: true
+  local_gate_beta: 0.25
+  local_gate_identity_init: true
 
 frame_num_max: 256
 freq_num: 256
@@ -58,6 +63,40 @@ focal_alpha: 0.5
 focal_gamma: 2.0
 target_threshold: 0.2
 gate_regularization_weight: 1.0e-4
+
+loss:
+  primary_type: asymmetric_focal
+  asymmetric_focal:
+    alpha_pos: 0.35
+    alpha_neg: 0.65
+    gamma_pos: 1.0
+    gamma_neg: 2.0
+  local_structure:
+    enable: true
+    weight: 0.10
+    continuity_weight: 0.25
+    edge_weight: 0.75
+    kernel_size: 5
+  frequency_ring:
+    enable: true
+    weight: 0.10
+    radius: 2
+    mode: bce
+  hard_negative:
+    enable: true
+    weight: 0.05
+    negative_positive_ratio: 4.0
+    min_k: 32
+    max_k: 8192
+  gate_regularization:
+    enable: true
+    weight: 1.0e-4
+  h0:
+    enable: true
+    weight: 0.05
+    topk_ratio: 0.02
+    min_k: 32
+    max_k: 8192
 
 use_pair_consistency: false
 pair_consistency_weight: 0.1

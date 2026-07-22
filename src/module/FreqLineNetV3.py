@@ -310,13 +310,32 @@ class DecoderFusionBlock(nn.Module):
         use_difference_feature: bool,
         norm: str,
         activation: str,
+        difference_mode: str = "raw",
+        difference_gate_identity_init: bool = True,
+        use_global_supported_local_gate: bool = False,
+        local_gate_beta: float = 0.25,
+        local_gate_identity_init: bool = True,
     ):
         super().__init__()
         self.use_difference_feature = use_difference_feature
+        if difference_mode not in ("raw", "gated", "none"):
+            raise ValueError(f"Unsupported decoder difference_mode: {difference_mode}")
+        self.difference_mode = difference_mode if use_difference_feature else "none"
+        self.use_global_supported_local_gate = bool(use_global_supported_local_gate)
+        self.local_gate_beta = float(local_gate_beta)
         self.align = nn.Conv2d(decoder_in, out_channels, 1, bias=False)
         concat_channels = out_channels + 2 * skip_channels
-        if use_difference_feature:
+        if self.difference_mode != "none":
             concat_channels += skip_channels
+        self.local_skip_gate = nn.Conv2d(2 * skip_channels, skip_channels, 1)
+        self.difference_gate = nn.Conv2d(2 * skip_channels, skip_channels, 1)
+        if local_gate_identity_init:
+            nn.init.zeros_(self.local_skip_gate.weight)
+            nn.init.zeros_(self.local_skip_gate.bias)
+        if difference_gate_identity_init:
+            nn.init.zeros_(self.difference_gate.weight)
+            nn.init.constant_(self.difference_gate.bias, 2.1972246)
+        self.last_stats: Dict[str, Tensor] = {}
         self.fusion = nn.Sequential(
             ConvNormAct(concat_channels, out_channels, norm=norm, activation=activation),
             ConvNormAct(out_channels, out_channels, norm=norm, activation=activation),
@@ -325,9 +344,29 @@ class DecoderFusionBlock(nn.Module):
     def forward(self, decoder: Tensor, local: Tensor, global_: Tensor) -> Tensor:
         decoder = F.interpolate(decoder, size=local.shape[-2:], mode="bilinear", align_corners=False)
         residual = self.align(decoder)
-        parts = [residual, local, global_]
-        if self.use_difference_feature:
-            parts.append(torch.abs(local - global_))
+        difference = torch.abs(local - global_)
+        if self.use_global_supported_local_gate:
+            support_logits = self.local_skip_gate(torch.cat((global_, difference), dim=1))
+            local_scale = 1.0 + self.local_gate_beta * torch.tanh(support_logits)
+            filtered_local = local * local_scale
+        else:
+            local_scale = local.new_ones((1, 1, 1, 1))
+            filtered_local = local
+        if self.difference_mode == "gated":
+            difference_weight = torch.sigmoid(self.difference_gate(torch.cat((local, global_), dim=1)))
+            filtered_difference = difference * difference_weight
+        else:
+            difference_weight = local.new_ones((1, 1, 1, 1))
+            filtered_difference = difference
+        parts = [residual, filtered_local, global_]
+        if self.difference_mode != "none":
+            parts.append(filtered_difference)
+        self.last_stats = {
+            "local_gate_mean": local_scale.detach().mean(),
+            "local_gate_min": local_scale.detach().amin(),
+            "local_gate_max": local_scale.detach().amax(),
+            "difference_gate_mean": difference_weight.detach().mean(),
+        }
         return residual + self.fusion(torch.cat(parts, dim=1))
 
 
@@ -339,33 +378,75 @@ class LocalGlobalDecoder(nn.Module):
         use_difference_feature: bool = True,
         norm: str = "group",
         activation: str = "gelu",
+        difference_mode: str = "raw",
+        difference_gate_identity_init: bool = True,
+        use_global_supported_local_gate: bool = False,
+        local_gate_beta: float = 0.25,
+        local_gate_identity_init: bool = True,
     ):
         super().__init__()
         if len(encoder_channels) != 4 or len(decoder_channels) != 4:
             raise ValueError("FreqLineNetV3 decoder expects four stages.")
         deepest = encoder_channels[-1]
-        initial_inputs = deepest * (3 if use_difference_feature else 2)
+        self.difference_mode = difference_mode if use_difference_feature else "none"
+        self.use_global_supported_local_gate = bool(use_global_supported_local_gate)
+        self.local_gate_beta = float(local_gate_beta)
+        initial_inputs = deepest * (3 if self.difference_mode != "none" else 2)
         self.initial = ConvNormAct(
             initial_inputs, decoder_channels[0], norm=norm, activation=activation
         )
+        self.deepest_local_skip_gate = nn.Conv2d(2 * deepest, deepest, 1)
+        self.deepest_difference_gate = nn.Conv2d(2 * deepest, deepest, 1)
+        if local_gate_identity_init:
+            nn.init.zeros_(self.deepest_local_skip_gate.weight)
+            nn.init.zeros_(self.deepest_local_skip_gate.bias)
+        if difference_gate_identity_init:
+            nn.init.zeros_(self.deepest_difference_gate.weight)
+            nn.init.constant_(self.deepest_difference_gate.bias, 2.1972246)
+        self.last_stats: Dict[str, Tensor] = {}
         self.blocks = nn.ModuleList(
             DecoderFusionBlock(
                 decoder_channels[index], encoder_channels[2 - index], decoder_channels[index + 1],
-                use_difference_feature, norm, activation,
+                use_difference_feature, norm, activation, difference_mode,
+                difference_gate_identity_init, use_global_supported_local_gate,
+                local_gate_beta, local_gate_identity_init,
             )
             for index in range(3)
         )
 
     def forward(self, local_skips: Sequence[Tensor], global_skips: Sequence[Tensor]) -> Tuple[Tensor, List[Tensor]]:
-        deepest_parts = [local_skips[-1], global_skips[-1]]
-        if self.initial[0].in_channels == 3 * local_skips[-1].shape[1]:
-            deepest_parts.append(torch.abs(local_skips[-1] - global_skips[-1]))
+        deepest_local = local_skips[-1]
+        deepest_global = global_skips[-1]
+        deepest_difference = torch.abs(deepest_local - deepest_global)
+        if self.use_global_supported_local_gate:
+            deepest_support = self.deepest_local_skip_gate(torch.cat((deepest_global, deepest_difference), dim=1))
+            deepest_scale = 1.0 + self.local_gate_beta * torch.tanh(deepest_support)
+            deepest_local = deepest_local * deepest_scale
+        else:
+            deepest_scale = deepest_local.new_ones((1, 1, 1, 1))
+        if self.difference_mode == "gated":
+            deepest_weight = torch.sigmoid(self.deepest_difference_gate(torch.cat((local_skips[-1], global_skips[-1]), dim=1)))
+            deepest_difference = deepest_difference * deepest_weight
+        else:
+            deepest_weight = deepest_local.new_ones((1, 1, 1, 1))
+        deepest_parts = [deepest_local, deepest_global]
+        if self.difference_mode != "none":
+            deepest_parts.append(deepest_difference)
         decoder = self.initial(torch.cat(deepest_parts, dim=1))
         features = [decoder]
         for index, block in enumerate(self.blocks):
             skip_index = 2 - index
             decoder = block(decoder, local_skips[skip_index], global_skips[skip_index])
             features.append(decoder)
+        self.last_stats = {
+            "local_gate_mean": deepest_scale.detach().mean(),
+            "local_gate_min": deepest_scale.detach().amin(),
+            "local_gate_max": deepest_scale.detach().amax(),
+            "difference_gate_mean": deepest_weight.detach().mean(),
+        }
+        for index, block in enumerate(self.blocks):
+            for name, value in block.last_stats.items():
+                self.last_stats[f"block{index + 1}_{name}"] = value
         return decoder, features
 
 
@@ -453,6 +534,11 @@ class FreqLineNetV3(nn.Module):
             _value(decoder_cfg, "use_difference_feature", True),
             norm,
             activation,
+            _value(decoder_cfg, "difference_mode", "raw"),
+            _value(decoder_cfg, "difference_gate_identity_init", True),
+            _value(decoder_cfg, "use_global_supported_local_gate", False),
+            _value(decoder_cfg, "local_gate_beta", 0.25),
+            _value(decoder_cfg, "local_gate_identity_init", True),
         )
         self.segmentation_head = nn.Conv2d(decoder_channels[-1], 1, 1)
 
@@ -479,6 +565,7 @@ class FreqLineNetV3(nn.Module):
             "local": local_skips,
             "global": global_skips,
             "decoder": decoder_features,
+            "decoder_stats": dict(self.decoder.last_stats),
         }
 
     def forward(self, x: Tensor) -> Tensor:

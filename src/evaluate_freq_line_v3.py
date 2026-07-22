@@ -16,6 +16,7 @@ from omegaconf import OmegaConf, open_dict
 from src.build import build_dataset, build_model
 from src.task.LineSpecDetec import LLA_metric
 from src.metrics.freq_line_diagnostics import compute_segmentation_diagnostics
+from src.postprocess.freq_line_postprocess import compute_threshold_metrics, frequency_nms, threshold_sweep
 
 
 def _sample_metrics(prediction: torch.Tensor, target: torch.Tensor, logits: torch.Tensor, model, threshold: float) -> Dict[str, float]:
@@ -32,16 +33,30 @@ def _sample_metrics(prediction: torch.Tensor, target: torch.Tensor, logits: torc
     iou = true_positive / (true_positive + false_positive + false_negative).clamp_min(1.0)
     false_alarm = false_positive / (false_positive + true_negative).clamp_min(1.0)
     lla = LLA_metric(prediction, target, threshold, 1.0)
-    diagnostics = compute_segmentation_diagnostics(logits, target, threshold)
+    diagnostics = compute_segmentation_diagnostics(
+        logits.unsqueeze(0).unsqueeze(0),
+        target.unsqueeze(0).unsqueeze(0),
+        threshold,
+        include_false_alarm_geometry=True,
+    )
     model._segmentation_loss(logits.unsqueeze(0).unsqueeze(1), target.unsqueeze(0).unsqueeze(1))
     loss_logs = model.last_loss_logs
     scalar = lambda value: float(value.detach().cpu())
     return {
         "loss_total": scalar(loss_logs["loss_total"]),
         "loss_primary": scalar(loss_logs["loss_primary"]),
+        "loss_asymmetric_focal": scalar(loss_logs.get("loss_asymmetric_focal", logits.sum() * 0.0)),
+        "loss_focal_positive": scalar(loss_logs.get("loss_focal_positive", logits.sum() * 0.0)),
+        "loss_focal_negative": scalar(loss_logs.get("loss_focal_negative", logits.sum() * 0.0)),
         "loss_focal": scalar(loss_logs["loss_focal"]),
         "loss_ls": scalar(loss_logs["loss_ls"]),
+        "loss_ls_continuity": scalar(loss_logs.get("loss_ls_continuity", logits.sum() * 0.0)),
+        "loss_ls_edge": scalar(loss_logs.get("loss_ls_edge", logits.sum() * 0.0)),
+        "loss_ring": scalar(loss_logs.get("loss_ring", logits.sum() * 0.0)),
+        "loss_hard_negative": scalar(loss_logs.get("loss_hard_negative", logits.sum() * 0.0)),
         "loss_gate_reg": scalar(loss_logs["loss_gate_reg"]),
+        "loss_gate_regularization": scalar(loss_logs["loss_gate_reg"]),
+        "loss_h0": scalar(loss_logs.get("loss_h0", logits.sum() * 0.0)),
         "bce_positive": scalar(diagnostics["bce_positive_sum"] / diagnostics["positive_count"].clamp_min(1.0)),
         "bce_negative": scalar(diagnostics["bce_negative_sum"] / diagnostics["negative_count"].clamp_min(1.0)),
         "pred_positive_ratio": scalar(diagnostics["pred_positive_count"] / diagnostics["loss_numel"].clamp_min(1.0)),
@@ -83,7 +98,10 @@ def _write_csv(path: Path, rows: Iterable[Dict[str, object]], fieldnames: List[s
         writer.writerows(rows)
 
 
-def _collect_loader(loader, model, device, threshold, args, visualization_dir, rows, visualization_count):
+def _collect_loader(
+    loader, model, device, threshold, args, visualization_dir, rows,
+    visualization_count, probability_maps=None, target_maps=None,
+):
     """Collect per-sample metrics from one validation population."""
     visualization_dir.mkdir(parents=True, exist_ok=True)
     with torch.no_grad():
@@ -93,6 +111,9 @@ def _collect_loader(loader, model, device, threshold, args, visualization_dir, r
             input_spec, prediction, prepared_target, logits = model.forward_inference(
                 network_input, target, return_logits=True
             )
+            if probability_maps is not None:
+                probability_maps.append(prediction.detach().float().cpu())
+                target_maps.append(prepared_target.detach().float().cpu())
             keys = list(batch.keys)
             for sample_index in range(prediction.shape[0]):
                 key = str(keys[sample_index])
@@ -101,6 +122,16 @@ def _collect_loader(loader, model, device, threshold, args, visualization_dir, r
                     logits[sample_index], model, threshold
                 )
                 rows.append({"key": key, **metrics})
+                if args.frequency_nms:
+                    nms_prediction = frequency_nms(
+                        prediction[sample_index].unsqueeze(0), radius=args.nms_radius
+                    )[0]
+                    nms_metrics = _sample_metrics(
+                        nms_prediction, prepared_target[sample_index], logits[sample_index], model, threshold
+                    )
+                    rows[-1].update({f"nms_{name}": value for name, value in nms_metrics.items() if name in (
+                        "precision", "recall", "f1", "false_alarm_rate", "val_LLA"
+                    )})
                 if visualization_count < args.num_visualizations:
                     safe_key = "".join(character if character.isalnum() or character in "-_" else "_" for character in key)
                     _save_visualization(
@@ -150,14 +181,20 @@ def evaluate(args: argparse.Namespace) -> Dict[str, float]:
     model.eval()
     threshold = float(cfg.get("threshold", 0.5))
     rows: List[Dict[str, object]] = []
+    probability_maps: List[torch.Tensor] = []
+    target_maps: List[torch.Tensor] = []
     visualization_count = 0
     visualization_count = _collect_loader(
-        anchor_loader, model, device, threshold, args, visualization_dir, rows, visualization_count
+        anchor_loader, model, device, threshold, args, visualization_dir, rows, visualization_count,
+        probability_maps, target_maps,
     )
     if not rows:
         raise RuntimeError("Validation dataloader produced no samples")
     metric_names = [
-        "loss_total", "loss_primary", "loss_focal", "loss_ls", "loss_gate_reg",
+        "loss_total", "loss_primary", "loss_asymmetric_focal", "loss_focal_positive",
+        "loss_focal_negative", "loss_focal", "loss_ls", "loss_ls_continuity",
+        "loss_ls_edge", "loss_ring", "loss_hard_negative", "loss_gate_reg",
+        "loss_gate_regularization", "loss_h0",
         "bce_positive", "bce_negative",
         "pred_positive_ratio", "label_positive_ratio", "prob_on_positive",
         "prob_on_negative", "logit_abs_mean", "logit_abs_max", "val_LLA",
@@ -171,6 +208,19 @@ def evaluate(args: argparse.Namespace) -> Dict[str, float]:
     callback_cfg = cfg.get("callback", {}).get("checkpoint", {})
     summary["monitor"] = callback_cfg.get("monitor", "val_line_f1")
     summary["best_score"] = summary.get("f1", 0.0) if summary["monitor"] == "val_line_f1" else summary.get("val_LLA", 0.0)
+    probability_tensor = torch.cat(probability_maps, dim=0)
+    target_tensor = torch.cat(target_maps, dim=0)
+    if args.threshold_sweep:
+        sweep_rows, best_threshold = threshold_sweep(probability_tensor, target_tensor)
+        _write_csv(output_dir / "threshold_sweep.csv", sweep_rows, list(sweep_rows[0].keys()))
+        with (output_dir / "best_threshold.json").open("w", encoding="utf-8") as stream:
+            json.dump(best_threshold, stream, indent=2)
+        summary["best_threshold"] = best_threshold["threshold"]
+        summary["best_threshold_f1"] = best_threshold["f1"]
+    if args.frequency_nms:
+        nms_probability = frequency_nms(probability_tensor, radius=args.nms_radius)
+        nms_metrics = compute_threshold_metrics(nms_probability, target_tensor, threshold)
+        summary["nms"] = nms_metrics
     snr_groups = {}
     for row in rows:
         match = re.search(r"snr_-?(\d+)", str(row["key"]))
@@ -208,7 +258,10 @@ def evaluate(args: argparse.Namespace) -> Dict[str, float]:
         ],
         ["metric", "value"],
     )
-    _write_csv(output_dir / "per_sample_metrics.csv", rows, ["key", *metric_names])
+    row_fields = ["key", *metric_names]
+    if args.frequency_nms:
+        row_fields.extend(["nms_precision", "nms_recall", "nms_f1", "nms_false_alarm_rate", "nms_val_LLA"])
+    _write_csv(output_dir / "per_sample_metrics.csv", rows, row_fields)
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     print(f"Evaluation outputs: {output_dir}")
     return summary
@@ -223,6 +276,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", default=None)
     parser.add_argument("--num-visualizations", type=int, default=10)
     parser.add_argument("--max-batches", type=int, default=None)
+    parser.add_argument(
+        "--no-threshold-sweep", dest="threshold_sweep", action="store_false", default=True,
+        help="skip the 0.20..0.90 threshold sweep",
+    )
+    parser.add_argument("--frequency-nms", action="store_true", help="also report frequency NMS metrics")
+    parser.add_argument("--nms-radius", type=int, default=1)
     return parser.parse_args()
 
 

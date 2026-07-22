@@ -55,6 +55,7 @@ curriculum:
   mixed_intermittency_on_prob: 0.7
   mixed_jitter_prob: 0.2
   mixed_lr: 1.0e-5
+  mixed_lr_mode: override
   mixed_ls_loss_weight: 0.03
   freeze_stage1: true
   freeze_clgi_gamma: true

@@ -362,6 +362,11 @@ def train(cfg: DictConfig):
             cfg.data.dataset.intermittency_on_prob = 0.8
             cfg.data.dataset.jitter_prob = 0.1
             cfg.data.dataset.snr_range = [-28, -18]
+            print(
+                "FreqLine online H0: "
+                f"h0_enabled={bool(cfg.data.dataset.allow_noise_only)} "
+                f"h0_ratio={float(cfg.data.dataset.h0_ratio)}"
+            )
             cfg.trainer.max_epochs = int(cfg.get("freq_line_v3_max_epochs", 60))
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)
@@ -541,6 +546,15 @@ def train(cfg: DictConfig):
 
         cfg.data.dataset.Online = False
         cfg.data.dataset.Generate = False
+        if _is_freq_line_v3(cfg):
+            # Offline manifests do not currently contain a fixed H0 list.
+            # Do not synthesize H0 examples inside __getitem__; report the
+            # disabled state honestly until such a manifest is provided.
+            cfg.data.dataset.allow_noise_only = False
+            cfg.data.dataset.h0_ratio = 0.0
+            if cfg.model.get("loss", None) is not None:
+                cfg.model.loss.h0.enable = False
+            print("FreqLine offline H0: h0_enabled=False (no fixed H0 manifest)")
         task = build_task(cfg)
         dataset_dir = '/workplace/exp_lite/data/simulate_offline'
         val_dataset_dir = '/workplace/exp_lite/data/simulate_data_test_frame256'

@@ -14,6 +14,12 @@ from src.metrics.freq_line_diagnostics import (
     compute_segmentation_diagnostics,
     prepare_segmentation_target,
 )
+from src.loss.freq_line_false_alarm_loss import (
+    AsymmetricFocalLoss,
+    FrequencyRingLoss,
+    H0TopKLoss,
+    TopKHardNegativeLoss,
+)
 from src.module.FreqLineNetV3 import FreqLineNetV3
 
 
@@ -32,6 +38,7 @@ class FreqLineNetV3ModelConfig:
     global_config: Any = field(default_factory=dict)
     interaction: Any = field(default_factory=dict)
     decoder: Any = field(default_factory=dict)
+    loss: Any = field(default_factory=dict)
     frame_num_max: int = 256
     freq_num: int = 256
     is_random_length_train: bool = False
@@ -50,9 +57,20 @@ class FreqLineNetV3ModelConfig:
 class SafeLocalStructureLoss(nn.Module):
     """Local continuity/edge loss with a finite zero for empty masks."""
 
-    def __init__(self, patch_size: int = 5):
+    def __init__(
+        self,
+        patch_size: int = 5,
+        continuity_weight: float = 0.25,
+        edge_weight: float = 0.75,
+    ):
         super().__init__()
-        self.patch_size = patch_size
+        if continuity_weight < 0 or edge_weight < 0 or continuity_weight + edge_weight <= 0:
+            raise ValueError("Local structure weights must be non-negative and not both zero")
+        self.patch_size = int(patch_size)
+        total = float(continuity_weight + edge_weight)
+        self.continuity_weight = float(continuity_weight) / total
+        self.edge_weight = float(edge_weight) / total
+        self.last_stats: Dict[str, Tensor] = {}
 
     def forward(self, logits: Tensor, target: Tensor) -> Tensor:
         if logits.shape != target.shape:
@@ -65,15 +83,28 @@ class SafeLocalStructureLoss(nn.Module):
         center_index = (self.patch_size * self.patch_size) // 2
         positive_centers = target_patches[:, center_index] > 0.5
         if not bool(positive_centers.any()):
-            return logits.sum() * 0.0
+            zero = logits.sum() * 0.0
+            self.last_stats = {
+                "loss_ls_continuity": zero.detach(),
+                "loss_ls_edge": zero.detach(),
+                "loss_ls_total": zero.detach(),
+            }
+            return zero
         center = pred_patches[:, center_index:center_index + 1]
         positive_count = target_patches.sum(dim=1).clamp_min(1.0)
         negative_mask = 1.0 - target_patches
         negative_count = negative_mask.sum(dim=1).clamp_min(1.0)
         continuity = (((pred_patches - center) ** 2) * target_patches).sum(dim=1) / positive_count
         edge = ((pred_patches ** 2) * negative_mask).sum(dim=1) / negative_count
-        per_center = 0.5 * (continuity + edge)
-        return per_center[positive_centers].mean()
+        continuity_value = continuity[positive_centers].mean()
+        edge_value = edge[positive_centers].mean()
+        total = self.continuity_weight * continuity_value + self.edge_weight * edge_value
+        self.last_stats = {
+            "loss_ls_continuity": continuity_value.detach(),
+            "loss_ls_edge": edge_value.detach(),
+            "loss_ls_total": total.detach(),
+        }
+        return total
 
 
 class FreqLineNetV3Model(LightningModule):
@@ -107,6 +138,65 @@ class FreqLineNetV3Model(LightningModule):
         self.focal_gamma = float(cfg.focal_gamma)
         self.target_threshold = cfg.target_threshold
         self.gate_regularization_weight = float(cfg.gate_regularization_weight)
+        loss_cfg = getattr(cfg, "loss", {}) or {}
+
+        def loss_section(name: str):
+            if isinstance(loss_cfg, dict):
+                return loss_cfg.get(name, {}) or {}
+            return getattr(loss_cfg, name, {}) or {}
+
+        def loss_value(section, name: str, default):
+            if isinstance(section, dict):
+                return section.get(name, default)
+            return getattr(section, name, default)
+
+        self.loss_primary_type = str(
+            loss_value(loss_cfg, "primary_type", "focal_bce" if self.use_focal_loss else "bce")
+        )
+        focal_cfg = loss_section("asymmetric_focal")
+        self.asymmetric_focal = AsymmetricFocalLoss(
+            alpha_pos=float(loss_value(focal_cfg, "alpha_pos", 0.35)),
+            alpha_neg=float(loss_value(focal_cfg, "alpha_neg", 0.65)),
+            gamma_pos=float(loss_value(focal_cfg, "gamma_pos", 1.0)),
+            gamma_neg=float(loss_value(focal_cfg, "gamma_neg", 2.0)),
+        )
+        local_cfg = loss_section("local_structure")
+        local_enable = bool(loss_value(local_cfg, "enable", self.use_ls_loss))
+        self.local_structure_enable = local_enable
+        self.local_structure_weight = float(loss_value(local_cfg, "weight", self.ls_loss_weight))
+        self.structure_loss = SafeLocalStructureLoss(
+            patch_size=int(loss_value(local_cfg, "kernel_size", 5)),
+            continuity_weight=float(loss_value(local_cfg, "continuity_weight", 0.25)),
+            edge_weight=float(loss_value(local_cfg, "edge_weight", 0.75)),
+        )
+        ring_cfg = loss_section("frequency_ring")
+        self.frequency_ring_enable = bool(loss_value(ring_cfg, "enable", False))
+        self.frequency_ring_weight = float(loss_value(ring_cfg, "weight", 0.10))
+        self.frequency_ring = FrequencyRingLoss(
+            radius=int(loss_value(ring_cfg, "radius", 2)),
+            mode=str(loss_value(ring_cfg, "mode", "bce")),
+        )
+        hard_cfg = loss_section("hard_negative")
+        self.hard_negative_enable = bool(loss_value(hard_cfg, "enable", False))
+        self.hard_negative_weight = float(loss_value(hard_cfg, "weight", 0.05))
+        self.hard_negative = TopKHardNegativeLoss(
+            negative_positive_ratio=float(loss_value(hard_cfg, "negative_positive_ratio", 4.0)),
+            min_k=int(loss_value(hard_cfg, "min_k", 32)),
+            max_k=int(loss_value(hard_cfg, "max_k", 8192)),
+        )
+        gate_cfg = loss_section("gate_regularization")
+        self.gate_regularization_enable = bool(loss_value(gate_cfg, "enable", True))
+        self.gate_regularization_weight = float(
+            loss_value(gate_cfg, "weight", self.gate_regularization_weight)
+        )
+        h0_cfg = loss_section("h0")
+        self.h0_enable = bool(loss_value(h0_cfg, "enable", False))
+        self.h0_weight = float(loss_value(h0_cfg, "weight", 0.05))
+        self.h0_loss = H0TopKLoss(
+            topk_ratio=float(loss_value(h0_cfg, "topk_ratio", 0.02)),
+            min_k=int(loss_value(h0_cfg, "min_k", 32)),
+            max_k=int(loss_value(h0_cfg, "max_k", 8192)),
+        )
         if self.use_focal_loss and self.use_mask_balance_loss:
             raise ValueError("FreqLineNetV3 enables at most one primary loss: focal or mask-balanced BCE")
         if not 0.0 <= self.focal_alpha <= 1.0:
@@ -115,11 +205,11 @@ class FreqLineNetV3Model(LightningModule):
             raise ValueError(f"focal_gamma must be non-negative, got {self.focal_gamma}")
         self.use_pair_consistency = bool(cfg.use_pair_consistency)
         self.pair_consistency_weight = float(cfg.pair_consistency_weight)
-        self.structure_loss = SafeLocalStructureLoss()
-        self.last_loss_logs: Dict[str, Tensor] = {}
+        self.last_loss_logs: Dict[str, Any] = {}
         self.last_batch_diagnostics: Dict[str, Tensor] = {}
         self.last_input_stats: Dict[str, Tensor] = {}
         self.last_interaction_stats: Dict[str, Tensor] = {}
+        self.last_decoder_stats: Dict[str, Tensor] = {}
 
     @staticmethod
     def _as_4d(x: Tensor, name: str) -> Tensor:
@@ -203,41 +293,114 @@ class FreqLineNetV3Model(LightningModule):
         return x, label, frame_start, raw
 
     def _segmentation_loss(self, logits: Tensor, target: Tensor) -> Tuple[Tensor, Tensor]:
-        target = prepare_segmentation_target(target, None).to(logits.dtype)
-        if self.use_focal_loss:
-            bce = F.binary_cross_entropy_with_logits(logits, target, reduction="none")
+        target = prepare_segmentation_target(target, None)
+        if self.loss_primary_type == "asymmetric_focal":
+            primary_parts = self.asymmetric_focal(logits, target)
+            primary = primary_parts["loss"]
+            loss_focal_positive = primary_parts["loss_pos"]
+            loss_focal_negative = primary_parts["loss_neg"]
+        elif self.loss_primary_type in ("focal", "focal_bce") or self.use_focal_loss:
+            target_for_loss = target.to(logits.dtype)
+            bce = F.binary_cross_entropy_with_logits(logits, target_for_loss, reduction="none")
             probability = torch.sigmoid(logits)
-            pt = probability * target + (1.0 - probability) * (1.0 - target)
-            alpha = self.focal_alpha * target + (1.0 - self.focal_alpha) * (1.0 - target)
+            pt = probability * target_for_loss + (1.0 - probability) * (1.0 - target_for_loss)
+            alpha = self.focal_alpha * target_for_loss + (1.0 - self.focal_alpha) * (1.0 - target_for_loss)
             primary = (alpha * (1.0 - pt).pow(self.focal_gamma) * bce).mean()
-        elif self.use_mask_balance_loss:
-            positive = target.sum()
-            negative = target.numel() - positive
+            positive_mask = target_for_loss > 0.5
+            negative_mask = ~positive_mask
+            loss_focal_positive = bce[positive_mask].float().mean() if positive_mask.any() else primary * 0.0
+            loss_focal_negative = bce[negative_mask].float().mean() if negative_mask.any() else primary * 0.0
+        elif self.loss_primary_type == "mask_balance_bce" or self.use_mask_balance_loss:
+            target_for_loss = target.to(logits.dtype)
+            positive = target_for_loss.sum()
+            negative = target_for_loss.numel() - positive
             pos_weight = (negative / positive.clamp_min(1.0)).clamp(1.0, 20.0)
-            primary = F.binary_cross_entropy_with_logits(logits, target, pos_weight=pos_weight)
+            primary = F.binary_cross_entropy_with_logits(logits, target_for_loss, pos_weight=pos_weight)
+            loss_focal_positive = primary * 0.0
+            loss_focal_negative = primary * 0.0
         else:
-            primary = F.binary_cross_entropy_with_logits(logits, target)
-        structure = self.structure_loss(logits[:, 0], target[:, 0]) if self.use_ls_loss else logits.sum() * 0.0
+            primary = F.binary_cross_entropy_with_logits(logits, target.to(logits.dtype))
+            loss_focal_positive = primary * 0.0
+            loss_focal_negative = primary * 0.0
+        if self.local_structure_enable and self.use_ls_loss:
+            structure = self.structure_loss(logits[:, 0], target[:, 0])
+            local_structure_weight = self.local_structure_weight
+        else:
+            structure = logits.sum() * 0.0
+            local_structure_weight = 0.0
+            self.structure_loss.last_stats = {
+                "loss_ls_continuity": structure.detach(),
+                "loss_ls_edge": structure.detach(),
+                "loss_ls_total": structure.detach(),
+            }
+        ring_parts = self.frequency_ring(logits, target) if self.frequency_ring_enable else {
+            "loss": logits.sum() * 0.0,
+            "ring_pixel_count": logits.new_tensor(0.0).detach(),
+            "probability_on_ring": logits.sum().detach() * 0.0,
+        }
+        hard_parts = self.hard_negative(logits, target) if self.hard_negative_enable else {
+            "loss": logits.sum() * 0.0,
+            "hard_negative_k_mean": logits.new_tensor(0.0).detach(),
+            "hard_negative_prob_mean": logits.sum().detach() * 0.0,
+            "hard_negative_prob_max": logits.sum().detach() * 0.0,
+        }
+        h0_mask = target.sum(dim=(1, 2, 3)) <= 0.0
+        h0_parts = self.h0_loss(logits, h0_mask) if self.h0_enable else {
+            "loss": logits.sum() * 0.0,
+            "h0_fraction": h0_mask.float().mean().detach(),
+            "h0_max_probability": logits.sum().detach() * 0.0,
+            "h0_topk_probability": logits.sum().detach() * 0.0,
+        }
+        h0_probability = torch.sigmoid(logits.float())[h0_mask]
+        h0_false_alarm_count = (h0_probability > 0.5).sum().float() if h0_probability.numel() else logits.sum().detach() * 0.0
+        h0_pixel_count = logits.new_tensor(float(h0_probability.numel()))
         gate_values = [
             block.last_gate_reg
             for block in getattr(self.network, "interactions", [])
             if getattr(block, "last_gate_reg", None) is not None
         ]
-        if gate_values:
-            gate_reg = torch.stack([item.float() for item in gate_values]).mean().to(logits.dtype)
+        if gate_values and self.gate_regularization_enable:
+            gate_reg = torch.stack([item.float() for item in gate_values]).mean()
         else:
             gate_reg = logits.sum() * 0.0
-        total = primary + self.ls_loss_weight * structure + self.gate_regularization_weight * gate_reg
-        primary_name = "loss_focal" if self.use_focal_loss else "loss_bce"
+        total = (
+            primary
+            + local_structure_weight * structure
+            + self.frequency_ring_weight * ring_parts["loss"]
+            + self.hard_negative_weight * hard_parts["loss"]
+            + self.gate_regularization_weight * gate_reg
+            + self.h0_weight * h0_parts["loss"]
+        )
+        primary_name = self.loss_primary_type
         self.last_loss_logs = {
             "loss_primary": primary.detach(),
-            "loss_focal": primary.detach() if self.use_focal_loss else logits.sum() * 0.0,
-            "loss_bce": primary.detach() if not self.use_focal_loss and not self.use_mask_balance_loss else logits.sum() * 0.0,
+            "loss_asymmetric_focal": primary.detach() if self.loss_primary_type == "asymmetric_focal" else logits.sum() * 0.0,
+            "loss_focal_positive": loss_focal_positive.detach(),
+            "loss_focal_negative": loss_focal_negative.detach(),
+            "loss_focal": primary.detach() if self.use_focal_loss or self.loss_primary_type == "asymmetric_focal" else logits.sum() * 0.0,
+            "loss_bce": primary.detach() if self.loss_primary_type in ("bce", "mask_balance_bce") else logits.sum() * 0.0,
             "loss_ls": structure.detach(),
+            "loss_ls_continuity": self.structure_loss.last_stats["loss_ls_continuity"],
+            "loss_ls_edge": self.structure_loss.last_stats["loss_ls_edge"],
+            "loss_ring": ring_parts["loss"].detach(),
+            "loss_hard_negative": hard_parts["loss"].detach(),
             "loss_gate_reg": gate_reg.detach(),
+            "loss_h0": h0_parts["loss"].detach(),
             "loss_total": total.detach(),
+            "ring_pixel_count": ring_parts["ring_pixel_count"],
+            "probability_on_ring": ring_parts["probability_on_ring"],
+            "hard_negative_k_mean": hard_parts["hard_negative_k_mean"],
+            "hard_negative_prob_mean": hard_parts["hard_negative_prob_mean"],
+            "hard_negative_prob_max": hard_parts["hard_negative_prob_max"],
+            "h0_fraction": h0_parts["h0_fraction"],
+            "h0_max_probability": h0_parts.get("h0_max_probability", logits.sum().detach() * 0.0),
+            "h0_topk_probability": h0_parts.get("h0_topk_probability", logits.sum().detach() * 0.0),
+            "h0_false_alarm_count": h0_false_alarm_count.detach(),
+            "h0_pixel_count": h0_pixel_count.detach(),
         }
         self.last_loss_logs["primary_loss_type"] = primary_name
+        # Keep the hot training path vectorized.  Validation adds the optional
+        # per-frame false-alarm geometry diagnostics in the task module.
         self.last_batch_diagnostics = compute_segmentation_diagnostics(logits, target)
         return total, structure
 
@@ -255,6 +418,7 @@ class FreqLineNetV3Model(LightningModule):
             crop=crop,
         )
         logits = self.network(prepared)
+        self.last_decoder_stats = dict(getattr(self.network.decoder, "last_stats", {}))
         if target is None or logits.shape != target.shape:
             raise ValueError(f"Prediction/target shape mismatch: {logits.shape} vs {None if target is None else target.shape}")
         total, structure = self._segmentation_loss(logits, target)
