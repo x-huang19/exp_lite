@@ -47,7 +47,7 @@ is_random_length_train: false
 
 use_ls_loss: true
 ls_loss_weight: 0.1
-use_focal_loss: false
+use_focal_loss: true
 use_mask_balance_loss: false
 focal_alpha: 0.25
 focal_gamma: 2.0
