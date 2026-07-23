@@ -21,12 +21,32 @@ from src.data.preprocess.spec_augment import generate_noise_only_spec, generate_
 import scipy.io
 import scipy
 
+
+def _is_h0_index(index: int, length: int, ratio: float) -> bool:
+    """Select exactly ``round(length * ratio)`` indices, evenly spaced."""
+    length = max(0, int(length))
+    if length == 0:
+        return False
+    ratio = min(1.0, max(0.0, float(ratio)))
+    count = int(round(length * ratio))
+    if count <= 0:
+        return False
+    if count >= length:
+        return True
+    # The bucket transition is a deterministic Bresenham-style sampler.  It
+    # gives exactly ``count`` selections over [0, length), independent of
+    # worker order and without the period/epoch-length rounding bias.
+    index = int(index)
+    return ((index + 1) * count) // length != (index * count) // length
+
+
 class Dataset:
     def __init__(
         self, 
         names: List[str], 
         ground_truths: List[str], # 每个dB一个数据集txt文件
-        pipeline: List[Preprocessor] = None
+        pipeline: List[Preprocessor] = None,
+        h0_ground_truths: Optional[List[str]] = None,
     ):
         self.datalist = []
         self.pipeline = pipeline
@@ -34,9 +54,19 @@ class Dataset:
             lines = self.load_one_dataset(ground_truth)
             print(f'{ground_truth}: {len(lines)} samples')
             for line in lines:
-                data = line.split() 
+                data = line.split()
                 wav, label = data[0], data[1]
-                self.datalist.append([wav, label])
+                explicit_h0 = None if len(data) < 3 else bool(int(data[2]))
+                self.datalist.append([wav, label, explicit_h0])
+        for ground_truth in h0_ground_truths or []:
+            lines = self.load_one_dataset(ground_truth)
+            print(f'{ground_truth}: {len(lines)} H0 samples')
+            for line in lines:
+                data = line.split()
+                wav, label = data[0], data[1]
+                self.datalist.append([wav, label, True])
+        self.normal_sample_count = sum(item[2] is not True for item in self.datalist)
+        self.h0_sample_count = sum(item[2] is True for item in self.datalist)
 
     @staticmethod
     def load_one_dataset(spk2wav):
@@ -48,13 +78,18 @@ class Dataset:
 
     def __getitem__(self, idx):
 
-        spec_path, label_path = self.datalist[idx]
+        spec_path, label_path, explicit_h0 = self.datalist[idx]
         
         # 加载wav和label的npy文件
         spec = np.load(spec_path) # [150, 300]
         label = np.load(label_path) # [150, 300]
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0) 
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
+        is_noise_only = (
+            bool(explicit_h0)
+            if explicit_h0 is not None
+            else bool(label_tensor.max().item() <= 0.0)
+        )
         
         # p = self.pipeline[0]
         # spec_tensor, label_tensor = p.process_spec_flip_only(spec_tensor, label_tensor)
@@ -63,6 +98,7 @@ class Dataset:
             key=f'{Path(spec_path).stem}_{idx}',  # 使用文件名+索引作为唯一标识
             ground_truth=label_tensor,  # 使用label作为ground_truth
             network_input=spec_tensor,    # 使用wav作为network_input
+            is_noise_only=is_noise_only,
         )
 
         return sample
@@ -119,6 +155,7 @@ class DatasetOnline:
             key=f'{Path(spec_path).stem}_{idx}',  # 使用文件名+索引作为唯一标识
             ground_truth=label_tensor.squeeze(0),  # 使用label作为ground_truth
             network_input=network_input.unsqueeze_(0),    # 使用wav作为network_input
+            is_noise_only=False,
         )
 
         return sample
@@ -136,6 +173,10 @@ class DatasetOnlineGenerate:
         self.pipeline = pipeline
         print(f'len_each_epoch: {cfg.len_each_epoch}\nnoise_type: {cfg.noise_type}\ncfg.len_each_epoch: {cfg.len_each_epoch}\n')
         self.datalist = [i for i in range(cfg.len_each_epoch)] # 用于传递给dotaloader
+        self.h0_sample_count = (
+            int(round(len(self.datalist) * float(getattr(cfg, "h0_ratio", 0.0))))
+            if bool(getattr(cfg, "allow_noise_only", False)) else 0
+        )
 
         if self.cfg.jtc_noise_matpath and self.cfg.noise_type == 'jtc_noise':
             info = scipy.io.loadmat(cfg.jtc_noise_matpath)
@@ -147,6 +188,16 @@ class DatasetOnlineGenerate:
 
     def __len__(self):
         return len(self.datalist)                       
+
+    def _is_noise_only(self, idx: int) -> bool:
+        """Choose H0 deterministically so every epoch has the requested ratio."""
+        if not bool(getattr(self.cfg, "allow_noise_only", False)):
+            return False
+        return _is_h0_index(
+            idx,
+            len(self.datalist),
+            float(getattr(self.cfg, "h0_ratio", 0.0)),
+        )
 
     def __getitem__(self, idx):
 
@@ -161,7 +212,7 @@ class DatasetOnlineGenerate:
         else:
             choose_noise_type = self.cfg.noise_type
 
-        is_noise_only = self.cfg.allow_noise_only and random.random() < self.cfg.h0_ratio
+        is_noise_only = self._is_noise_only(idx)
         if is_noise_only:
             spec, label = generate_noise_only_spec(
                 n_freq=self.cfg.n_freq,
@@ -201,6 +252,7 @@ class DatasetOnlineGenerate:
             key=f'random_generate_{idx}',  # 使用文件名+索引作为唯一标识
             ground_truth=label_tensor,  # 使用label作为ground_truth
             network_input=spec_tensor,    # 使用wav作为network_input
+            is_noise_only=is_noise_only,
         )
 
         return sample
@@ -216,12 +268,25 @@ class DatasetOnlineGenerateRandomLength:
     def __init__(self, cfg) -> None:
         print(cfg.len_each_epoch)
         self.datalist = [i for i in range(cfg.len_each_epoch)] # 用于传递给dotaloader
+        self.h0_sample_count = (
+            int(round(len(self.datalist) * float(getattr(cfg, "h0_ratio", 0.0))))
+            if bool(getattr(cfg, "allow_noise_only", False)) else 0
+        )
 
     def __len__(self):
         return len(self.datalist)                       
 
     def __getitem__(self, idx):
         return idx
+
+    def _is_noise_only(self, idx: int) -> bool:
+        if not bool(getattr(self.cfg, "allow_noise_only", False)):
+            return False
+        return _is_h0_index(
+            idx,
+            len(self.datalist),
+            float(getattr(self.cfg, "h0_ratio", 0.0)),
+        )
     
     @property
     def sample_num(self):
@@ -264,6 +329,7 @@ class TestDataset:
             key=f'{name}_{Path(spec_path).stem}_{idx}',  # preserve validation source/SNR metadata
             ground_truth=label_tensor,  # 使用label作为ground_truth
             network_input=spec_tensor,    # 使用wav作为network_input
+            is_noise_only=False,
         )
 
         return sample
@@ -335,8 +401,13 @@ class RandomLengthCollate:
         spec_list = []
         label_list = []
         keys = []
+        is_noise_only_list = []
         for idx in batch_indices:
-            is_noise_only = self.cfg.allow_noise_only and random.random() < self.cfg.h0_ratio
+            is_noise_only = _is_h0_index(
+                idx,
+                int(getattr(self.cfg, "len_each_epoch", len(batch_indices))),
+                float(getattr(self.cfg, "h0_ratio", 0.0)),
+            ) and bool(getattr(self.cfg, "allow_noise_only", False))
             if is_noise_only:
                 spec, label = generate_noise_only_spec(
                     n_freq=self.cfg.n_freq,
@@ -370,6 +441,7 @@ class RandomLengthCollate:
             spec_list.append(spec_tensor)
             label_list.append(label_tensor)
             keys.append(f'random_generate_{idx}_frame_{length}')
+            is_noise_only_list.append(is_noise_only)
 
         network_input = torch.stack(spec_list, dim=0)
         ground_truth = torch.stack(label_list, dim=0)
@@ -378,7 +450,8 @@ class RandomLengthCollate:
             batch_size=batch_size,
             keys=keys,
             network_input=network_input,
-            ground_truth=ground_truth
+            ground_truth=ground_truth,
+            is_noise_only=torch.tensor(is_noise_only_list, dtype=torch.bool),
         )
 
 @dataclass
@@ -394,6 +467,9 @@ class WavDataModuleConfig(
     Online: bool = False
     Generate: bool = False
     RandomLenth: bool = False
+    offline_h0_enabled: bool = False
+    offline_h0_ground_truths: List[str] = field(default_factory=list)
+    offline_h0_ratio: float = 0.0
 
 class WavDataModule(LightningDataModule):
     def __init__(
@@ -429,10 +505,19 @@ class WavDataModule(LightningDataModule):
                     self.pipeline
             )
         else:
+            offline_h0_paths = list(getattr(self.cfg, "offline_h0_ground_truths", []))
+            if bool(getattr(self.cfg, "offline_h0_enabled", False)):
+                missing = [path for path in offline_h0_paths if not Path(str(path)).is_file()]
+                if not offline_h0_paths or missing:
+                    raise FileNotFoundError(
+                        "offline_h0_enabled=true requires generated H0 manifests; "
+                        f"missing={missing or ['<empty manifest list>']}"
+                    )
             self.dataset = Dataset(
                 self.cfg.name,
                 self.cfg.ground_truths,
-                self.pipeline
+                self.pipeline,
+                offline_h0_paths if bool(getattr(self.cfg, "offline_h0_enabled", False)) else [],
             )
 
         self.valid_set = TestDataset(
@@ -462,6 +547,25 @@ class WavDataModule(LightningDataModule):
     def summary(self):
         print(f"### {'-'.join(self.cfg.name)} statistics ###")
         print(f"training samples: {self.dataset.sample_num}")
+        if hasattr(self.dataset, "h0_sample_count"):
+            actual_h0 = self.dataset.h0_sample_count / max(1, self.dataset.sample_num)
+            print(
+                "FreqLine dataset distribution: "
+                f"branch_dataset={'online' if self.cfg.Online else 'offline'} "
+                f"requested_h0_ratio={float(getattr(self.cfg, 'h0_ratio', 0.0) if self.cfg.Online else getattr(self.cfg, 'offline_h0_ratio', 0.0)):.6f} "
+                f"actual_h0_count={self.dataset.h0_sample_count} "
+                f"actual_h0_ratio={actual_h0:.6f} "
+                f"positive_sample_count={self.dataset.sample_num - self.dataset.h0_sample_count}"
+            )
+        elif self.cfg.Online and bool(getattr(self.cfg, "allow_noise_only", False)):
+            requested = float(getattr(self.cfg, "h0_ratio", 0.0))
+            estimated = int(getattr(self.dataset, "h0_sample_count", round(self.dataset.sample_num * requested)))
+            print(
+                "FreqLine dataset distribution: "
+                f"branch_dataset=online requested_h0_ratio={requested:.6f} "
+                f"actual_h0_count~{estimated}/1000 actual_h0_ratio~{requested:.6f} "
+                f"positive_sample_count~{1000 - estimated}"
+            )
         if self.cfg.has_valid:
             print(f"valid samples: {self.valid_set.sample_num}")
             val_batch_size = max(1, int(self.dl_cfg.val_batch_size))

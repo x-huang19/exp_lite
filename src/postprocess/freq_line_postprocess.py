@@ -76,13 +76,22 @@ def compute_threshold_metrics(
     for radius in tolerance_bins:
         if radius < 0:
             raise ValueError("tolerance bins must be non-negative")
-        expanded = F.max_pool2d(
+        expanded_target = F.max_pool2d(
             truth.float(), kernel_size=(1, 2 * radius + 1), stride=1,
             padding=(0, radius),
         ) > 0.5
-        tolerance_tp = (pred & expanded).sum().float()
-        output[f"precision_tol_{radius}bin"] = float(tolerance_tp / pred.sum().clamp_min(1.0))
-        output[f"recall_tol_{radius}bin"] = float(tolerance_tp / truth.sum().clamp_min(1.0))
+        expanded_prediction = F.max_pool2d(
+            pred.float(), kernel_size=(1, 2 * radius + 1), stride=1,
+            padding=(0, radius),
+        ) > 0.5
+        precision_tp = (pred & expanded_target).sum().float()
+        recall_tp = (truth & expanded_prediction).sum().float()
+        output[f"precision_tol_{radius}bin"] = float(
+            (precision_tp / pred.sum().clamp_min(1.0)).clamp(0.0, 1.0)
+        )
+        output[f"recall_tol_{radius}bin"] = float(
+            (recall_tp / truth.sum().clamp_min(1.0)).clamp(0.0, 1.0)
+        )
     return output
 
 

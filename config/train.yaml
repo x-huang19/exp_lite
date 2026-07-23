@@ -61,6 +61,10 @@ curriculum:
   freeze_clgi_gamma: true
 curriculum_state_path: null
 curriculum_train_dir: /workplace/exp_lite/data/simulate_offline
+curriculum_h0_dir: /workplace/exp_lite/data/simulate_offline/h0
+curriculum_h0_manifest_template: h0_gt_-{snr}.txt
+offline_h0_enabled: true
+offline_h0_ratio: 0.10
 resume_checkpoint: null
 
 datasets:

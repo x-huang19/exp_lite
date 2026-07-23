@@ -30,6 +30,7 @@ start_global_epoch=""
 resume_checkpoint=""
 skip_mixed=false
 only_mixed=false
+offline_h0_wait=${FREQ_LINE_OFFLINE_H0_WAIT:-true}
 while (( $# > 0 )); do
     case "$1" in
         --gpu) gpu=$2; shift 2 ;;
@@ -58,7 +59,7 @@ done
 # Accept the historical spelling used in run notes while keeping one stable
 # output directory name for the no-augmentation branch.
 case "$start_branch" in
-    online_ger_noaugment|"online_ger+augment=False") start_branch=online_noaugment ;;
+    online_ger_noaugment|online+no_augment|"online_ger+augment=False") start_branch=online_noaugment ;;
 esac
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -97,30 +98,50 @@ if ! command -v "$python_bin" >/dev/null 2>&1; then
     fi
 fi
 
-branch_names=(online_ger offline online_noaugment)
-train_types=(online_ger offline online_ger)
-augment_flags=(True True False)
+branch_names=(online_ger online_noaugment offline)
+train_types=(online_ger online_ger offline)
+augment_flags=(True False True)
+
+if [ "$lr_config" != "cycv1" ] && [ "$lr_config" != "constant" ]; then
+    echo "Invalid --lr-config: $lr_config (expected cycv1 or constant)" >&2
+    exit 2
+fi
+
+IFS=',' read -r -a snr_values <<< "$snrs"
+num_snr_stages=${#snr_values[@]}
+if (( num_snr_stages == 0 )); then
+    echo "--snrs must contain at least one SNR" >&2
+    exit 2
+fi
+fixed_epochs=$((epochs_per_snr * num_snr_stages))
 
 if [ -n "$start_stage" ] && [ -z "$start_global_epoch" ]; then
-    case "$start_stage" in
-        snr_-20|20) start_global_epoch=0 ;;
-        snr_-22|22) start_global_epoch=$((epochs_per_snr)) ;;
-        snr_-24|24) start_global_epoch=$((epochs_per_snr * 2)) ;;
-        snr_-26|26) start_global_epoch=$((epochs_per_snr * 3)) ;;
-        snr_-28|28) start_global_epoch=$((epochs_per_snr * 4)) ;;
-        mixed) start_global_epoch=$((epochs_per_snr * 5)) ;;
-        *) echo "Unknown start stage: $start_stage" >&2; usage; exit 2 ;;
-    esac
+    if [ "$start_stage" = "mixed" ]; then
+        start_global_epoch=$fixed_epochs
+    else
+        start_global_epoch=""
+        for stage_index in "${!snr_values[@]}"; do
+            if [ "$start_stage" = "${snr_values[$stage_index]}" ] || \
+               [ "$start_stage" = "snr_-${snr_values[$stage_index]#-}" ]; then
+                start_global_epoch=$((epochs_per_snr * stage_index))
+                break
+            fi
+        done
+        if [ -z "$start_global_epoch" ]; then
+            echo "Unknown start stage: $start_stage" >&2; usage; exit 2
+        fi
+    fi
 fi
 if [ "$skip_mixed" = true ]; then
     mixed_epochs=0
 fi
 if [ "$only_mixed" = true ]; then
-    start_global_epoch=${start_global_epoch:-$((epochs_per_snr * 5))}
+    start_global_epoch=${start_global_epoch:-$fixed_epochs}
     epochs_per_snr=10
     mixed_epochs=10
 fi
-total_epochs=$((epochs_per_snr * 5 + mixed_epochs))
+fixed_epochs=$((epochs_per_snr * num_snr_stages))
+total_epochs=$((fixed_epochs + mixed_epochs))
 if [ -n "$start_global_epoch" ] && (( start_global_epoch < 0 || start_global_epoch >= total_epochs )); then
     echo "start global epoch must be in [0, ${total_epochs}): ${start_global_epoch}" >&2
     exit 2
@@ -159,6 +180,25 @@ for index in "${!branch_names[@]}"; do
     fi
 
     stage="${branch}: training"
+    if [ "$branch" = "offline" ] && [ "$offline_h0_wait" = "true" ]; then
+        offline_h0_complete=${FREQ_LINE_OFFLINE_H0_COMPLETE:-${repo_dir}/data/simulate_offline/h0/.complete}
+        timeout_seconds=${FREQ_LINE_OFFLINE_H0_WAIT_TIMEOUT:-86400}
+        waited=0
+        echo "Waiting for offline H0 generation marker: ${offline_h0_complete}"
+        while [ ! -f "$offline_h0_complete" ]; do
+            if (( waited >= timeout_seconds )); then
+                echo "Timed out waiting for offline H0 generation: $offline_h0_complete" >&2
+                exit 1
+            fi
+            sleep 10
+            waited=$((waited + 10))
+        done
+        echo "Offline H0 generation complete: $offline_h0_complete"
+        "$python_bin" scripts/check_freq_line_dataset_distribution.py \
+            --normal-dir "${repo_dir}/data/simulate_offline" \
+            --h0-dir "${repo_dir}/data/simulate_offline/h0" \
+            --snrs "$snrs" --expected-ratio 0.10 --tolerance 0.01
+    fi
     export FREQ_LINE_CURRICULUM_STATE_PATH="${branch_dir}/curriculum_state.json"
     export FREQ_LINE_SNRS="$snrs"
     export FREQ_LINE_EPOCHS_PER_SNR="$epochs_per_snr"
@@ -176,9 +216,9 @@ for index in "${!branch_names[@]}"; do
     if [ "$only_mixed" = true ]; then
         export FREQ_LINE_MAX_EPOCHS="$mixed_epochs"
     elif [ "$skip_mixed" = true ]; then
-        export FREQ_LINE_MAX_EPOCHS=$((epochs_per_snr * 5))
+        export FREQ_LINE_MAX_EPOCHS="$fixed_epochs"
     elif [ -n "$start_global_epoch" ]; then
-        export FREQ_LINE_MAX_EPOCHS=$((epochs_per_snr * 5 + mixed_epochs - start_global_epoch))
+        export FREQ_LINE_MAX_EPOCHS=$((fixed_epochs + mixed_epochs - start_global_epoch))
     fi
     if [ -n "$resume_checkpoint" ]; then
         export FREQ_LINE_RESUME_CHECKPOINT="$resume_checkpoint"

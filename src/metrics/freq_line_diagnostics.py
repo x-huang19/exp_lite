@@ -24,6 +24,25 @@ def compute_segmentation_diagnostics(
     include_false_alarm_geometry: bool = False,
 ) -> Dict[str, Tensor]:
     """Return sums/counts so epoch metrics are globally weighted, not batch means."""
+    # FreqLineNetV3's task-facing validation API removes the single output
+    # channel and passes [B, T, F], while the standalone/evaluation callers
+    # commonly use [B, 1, T, F].  Normalize both forms before any pooling or
+    # per-frame indexing.  Without this, ``shape[-2]`` was interpreted as the
+    # frame count but indexing still used dimension 2, causing an out-of-range
+    # access when T != F (the first epoch validation crash).
+    if logits.ndim == 3:
+        logits = logits.unsqueeze(1)
+    if target.ndim == 3:
+        target = target.unsqueeze(1)
+    if logits.ndim != 4 or target.ndim != 4:
+        raise ValueError(
+            "FreqLine diagnostics expect [B,T,F] or [B,1,T,F], got "
+            f"logits={tuple(logits.shape)} target={tuple(target.shape)}"
+        )
+    if logits.shape != target.shape:
+        raise ValueError(
+            f"FreqLine diagnostics shape mismatch: {tuple(logits.shape)} != {tuple(target.shape)}"
+        )
     # Diagnostics are epoch accumulators.  Keeping counts in the model's AMP
     # dtype would overflow immediately for a 256x256 FP16 batch.
     logits = logits.float()
@@ -48,8 +67,19 @@ def compute_segmentation_diagnostics(
     false_negative = ((~prediction_mask) & positive).sum().to(torch.float32)
     expanded_1 = F.max_pool2d(target.float(), kernel_size=(1, 3), stride=1, padding=(0, 1)) > 0.5
     expanded_2 = F.max_pool2d(target.float(), kernel_size=(1, 5), stride=1, padding=(0, 2)) > 0.5
-    tolerance_tp_1 = (prediction_mask & expanded_1).sum().to(torch.float32)
-    tolerance_tp_2 = (prediction_mask & expanded_2).sum().to(torch.float32)
+    # Precision and recall need different dilations.  Counting predicted
+    # points against the target ring is precision-compatible; recall must
+    # count each target point at most once against expanded predictions.
+    expanded_prediction_1 = F.max_pool2d(
+        prediction_mask.float(), kernel_size=(1, 3), stride=1, padding=(0, 1)
+    ) > 0.5
+    expanded_prediction_2 = F.max_pool2d(
+        prediction_mask.float(), kernel_size=(1, 5), stride=1, padding=(0, 2)
+    ) > 0.5
+    precision_tolerance_tp_1 = (prediction_mask & expanded_1).sum().to(torch.float32)
+    precision_tolerance_tp_2 = (prediction_mask & expanded_2).sum().to(torch.float32)
+    recall_tolerance_tp_1 = (target_mask & expanded_prediction_1).sum().to(torch.float32)
+    recall_tolerance_tp_2 = (target_mask & expanded_prediction_2).sum().to(torch.float32)
     ring = expanded_2 & ~target_mask
     ring_count = ring.sum().to(torch.float32)
     probability_on_ring = (probability * ring.float()).sum()
@@ -99,8 +129,13 @@ def compute_segmentation_diagnostics(
         "false_negative": false_negative,
         "logit_abs_sum": logits.detach().abs().sum(),
         "logit_abs_max": logits.detach().abs().amax(),
-        "tolerance_true_positive_1bin": tolerance_tp_1,
-        "tolerance_true_positive_2bin": tolerance_tp_2,
+        "precision_tolerance_tp_1bin": precision_tolerance_tp_1,
+        "recall_tolerance_tp_1bin": recall_tolerance_tp_1,
+        "precision_tolerance_tp_2bin": precision_tolerance_tp_2,
+        "recall_tolerance_tp_2bin": recall_tolerance_tp_2,
+        # Deprecated aliases retain the historical precision numerator.
+        "tolerance_true_positive_1bin": precision_tolerance_tp_1,
+        "tolerance_true_positive_2bin": precision_tolerance_tp_2,
         "fp_within_1bin_count": ((prediction_mask & ~positive) & expanded_1).sum().to(torch.float32),
         "fp_within_2bin_count": ((prediction_mask & ~positive) & expanded_2).sum().to(torch.float32),
         "fp_far_count": ((prediction_mask & ~positive) & ~expanded_2).sum().to(torch.float32),

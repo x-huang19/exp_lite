@@ -72,6 +72,38 @@ def _sample_metrics(prediction: torch.Tensor, target: torch.Tensor, logits: torc
         "dice": float(dice.cpu()),
         "iou": float(iou.cpu()),
         "false_alarm_rate": float(false_alarm.cpu()),
+        "_tp": float(true_positive.cpu()),
+        "_fp": float(false_positive.cpu()),
+        "_fn": float(false_negative.cpu()),
+        "_tn": float(true_negative.cpu()),
+    }
+
+
+def _aggregate_rows(rows: List[Dict[str, object]]) -> Dict[str, float]:
+    """Return both macro per-sample and micro global-pixel metrics."""
+    if not rows:
+        return {
+            "micro_precision": 0.0, "micro_recall": 0.0,
+            "micro_f1": 0.0, "micro_false_alarm_rate": 0.0,
+            "macro_precision": 0.0, "macro_recall": 0.0,
+            "macro_f1": 0.0, "macro_false_alarm_rate": 0.0,
+        }
+    tp = sum(float(row.get("_tp", 0.0)) for row in rows)
+    fp = sum(float(row.get("_fp", 0.0)) for row in rows)
+    fn = sum(float(row.get("_fn", 0.0)) for row in rows)
+    tn = sum(float(row.get("_tn", 0.0)) for row in rows)
+    micro_precision = tp / max(1.0, tp + fp)
+    micro_recall = tp / max(1.0, tp + fn)
+    micro_f1 = 2.0 * micro_precision * micro_recall / max(1e-9, micro_precision + micro_recall)
+    return {
+        "micro_precision": micro_precision,
+        "micro_recall": micro_recall,
+        "micro_f1": micro_f1,
+        "micro_false_alarm_rate": fp / max(1.0, fp + tn),
+        "macro_precision": sum(float(row["precision"]) for row in rows) / len(rows),
+        "macro_recall": sum(float(row["recall"]) for row in rows) / len(rows),
+        "macro_f1": sum(float(row["f1"]) for row in rows) / len(rows),
+        "macro_false_alarm_rate": sum(float(row["false_alarm_rate"]) for row in rows) / len(rows),
     }
 
 
@@ -202,12 +234,21 @@ def evaluate(args: argparse.Namespace) -> Dict[str, float]:
         "iou", "false_alarm_rate",
     ]
     summary = {name: sum(float(row[name]) for row in rows) / len(rows) for name in metric_names}
+    aggregate = _aggregate_rows(rows)
+    summary.update(aggregate)
+    # Legacy names intentionally follow the Lightning checkpoint monitor.
+    summary["precision"] = aggregate["micro_precision"]
+    summary["recall"] = aggregate["micro_recall"]
+    summary["f1"] = aggregate["micro_f1"]
+    summary["false_alarm_rate"] = aggregate["micro_false_alarm_rate"]
+    summary["f1_definition"] = "micro"
+    summary["aggregation"] = "global_pixel_micro; per_sample_macro"
     summary["num_samples"] = len(rows)
     summary["checkpoint"] = str(checkpoint_path)
     summary["threshold"] = threshold
     callback_cfg = cfg.get("callback", {}).get("checkpoint", {})
     summary["monitor"] = callback_cfg.get("monitor", "val_line_f1")
-    summary["best_score"] = summary.get("f1", 0.0) if summary["monitor"] == "val_line_f1" else summary.get("val_LLA", 0.0)
+    summary["best_score"] = summary.get("micro_f1", 0.0) if summary["monitor"] == "val_line_f1" else summary.get("val_LLA", 0.0)
     probability_tensor = torch.cat(probability_maps, dim=0)
     target_tensor = torch.cat(target_maps, dim=0)
     if args.threshold_sweep:
@@ -240,10 +281,17 @@ def evaluate(args: argparse.Namespace) -> Dict[str, float]:
             visualization_dir / "robust", robust_rows, 0,
         )
         if robust_rows:
+            robust_aggregate = _aggregate_rows(robust_rows)
             robust_summary = {
                 name: sum(float(row[name]) for row in robust_rows) / len(robust_rows)
                 for name in metric_names
             }
+            robust_summary.update(robust_aggregate)
+            robust_summary["precision"] = robust_aggregate["micro_precision"]
+            robust_summary["recall"] = robust_aggregate["micro_recall"]
+            robust_summary["f1"] = robust_aggregate["micro_f1"]
+            robust_summary["false_alarm_rate"] = robust_aggregate["micro_false_alarm_rate"]
+            robust_summary["f1_definition"] = "micro"
             robust_summary["num_samples"] = len(robust_rows)
             summary["anchor"] = {name: summary[name] for name in metric_names}
             summary["robust"] = robust_summary
@@ -261,7 +309,11 @@ def evaluate(args: argparse.Namespace) -> Dict[str, float]:
     row_fields = ["key", *metric_names]
     if args.frequency_nms:
         row_fields.extend(["nms_precision", "nms_recall", "nms_f1", "nms_false_alarm_rate", "nms_val_LLA"])
-    _write_csv(output_dir / "per_sample_metrics.csv", rows, row_fields)
+    _write_csv(
+        output_dir / "per_sample_metrics.csv",
+        [{key: value for key, value in row.items() if not str(key).startswith("_")} for row in rows],
+        row_fields,
+    )
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     print(f"Evaluation outputs: {output_dir}")
     return summary

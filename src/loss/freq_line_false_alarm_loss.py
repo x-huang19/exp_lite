@@ -31,6 +31,9 @@ class AsymmetricFocalLoss(nn.Module):
         alpha_neg: float = 0.65,
         gamma_pos: float = 1.0,
         gamma_neg: float = 2.0,
+        normalization: str = "global_mean",
+        positive_term_weight: float = 1.0,
+        negative_term_weight: float = 1.0,
         eps: float = 1e-8,
     ):
         super().__init__()
@@ -40,6 +43,15 @@ class AsymmetricFocalLoss(nn.Module):
         self.alpha_neg = float(alpha_neg)
         self.gamma_pos = float(gamma_pos)
         self.gamma_neg = float(gamma_neg)
+        if normalization not in ("global_mean", "per_class"):
+            raise ValueError(f"Unsupported asymmetric focal normalization: {normalization}")
+        if positive_term_weight < 0 or negative_term_weight < 0:
+            raise ValueError("Asymmetric focal term weights must be non-negative")
+        if positive_term_weight + negative_term_weight <= 0:
+            raise ValueError("At least one asymmetric focal term weight must be positive")
+        self.normalization = str(normalization)
+        self.positive_term_weight = float(positive_term_weight)
+        self.negative_term_weight = float(negative_term_weight)
         self.eps = float(eps)
 
     def forward(self, logits: Tensor, target: Tensor) -> Dict[str, Tensor]:
@@ -52,11 +64,17 @@ class AsymmetricFocalLoss(nn.Module):
         negative_factor = probability.clamp_min(self.eps).pow(self.gamma_neg)
         positive = self.alpha_pos * positive_factor * bce * target_fp32
         negative = self.alpha_neg * negative_factor * bce * (1.0 - target_fp32)
-        denominator = target_fp32.new_tensor(float(target_fp32.numel())).clamp_min(1.0)
-        loss_pos = positive.sum() / denominator
-        loss_neg = negative.sum() / denominator
+        if self.normalization == "per_class":
+            positive_count = target_fp32.sum().clamp_min(1.0)
+            negative_count = (1.0 - target_fp32).sum().clamp_min(1.0)
+            loss_pos = positive.sum() / positive_count
+            loss_neg = negative.sum() / negative_count
+        else:
+            denominator = target_fp32.new_tensor(float(target_fp32.numel())).clamp_min(1.0)
+            loss_pos = positive.sum() / denominator
+            loss_neg = negative.sum() / denominator
         return {
-            "loss": loss_pos + loss_neg,
+            "loss": self.positive_term_weight * loss_pos + self.negative_term_weight * loss_neg,
             "loss_pos": loss_pos,
             "loss_neg": loss_neg,
         }

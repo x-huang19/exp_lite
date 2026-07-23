@@ -104,11 +104,11 @@ class LineSpecDetecTask(BaseTask):
     
     def prepare(self, batch: SLDB):
         if hasattr(batch, "pos_input"):
-            return batch.pos_input, batch.pos_label, batch.neg_input, batch.neg_label, True
+            return batch.pos_input, batch.pos_label, batch.neg_input, batch.neg_label, True, None
 
         audio_input = batch.network_input  # B 1 2000*500
         label = batch.ground_truth
-        return audio_input, label, None, None, False
+        return audio_input, label, None, None, False, getattr(batch, "is_noise_only", None)
     
     def on_train_epoch_start(self):
         if self.is_freq_line_v3:
@@ -127,8 +127,16 @@ class LineSpecDetecTask(BaseTask):
             )
             print(
                 "FreqLine loss config: "
-                f"primary_loss_type={primary} "
-                f"focal_alpha={model.focal_alpha} focal_gamma={model.focal_gamma} "
+                f"effective_primary_loss={primary} "
+                f"effective_alpha_pos={getattr(model.asymmetric_focal, 'alpha_pos', None)} "
+                f"effective_alpha_neg={getattr(model.asymmetric_focal, 'alpha_neg', None)} "
+                f"effective_gamma_pos={getattr(model.asymmetric_focal, 'gamma_pos', None)} "
+                f"effective_gamma_neg={getattr(model.asymmetric_focal, 'gamma_neg', None)} "
+                f"effective_local_structure_weight={getattr(model, 'local_structure_weight', None)} "
+                f"effective_ring_weight={getattr(model, 'frequency_ring_weight', None)} "
+                f"effective_hard_negative_weight={getattr(model, 'hard_negative_weight', None)} "
+                f"hard_negative_exclude_h0={getattr(model, 'hard_negative_exclude_h0', None)} "
+                f"effective_h0_weight={getattr(model, 'h0_weight', None)} "
                 f"target_threshold={model.target_threshold}"
             )
             scheduler = self.scheduler.get("scheduler") if isinstance(self.scheduler, dict) else self.scheduler
@@ -226,6 +234,9 @@ class LineSpecDetecTask(BaseTask):
             value = loss_logs.get(name)
             if isinstance(value, torch.Tensor):
                 self._add_freq_stat(stats, f"{name}_sum", value.float() * batch_size)
+        value = loss_logs.get("hard_negative_h1_fraction")
+        if isinstance(value, torch.Tensor):
+            self._add_freq_stat(stats, "hard_negative_h1_fraction_sum", value.float() * batch_size)
         for name in ("hard_negative_prob_max", "h0_max_probability"):
             value = loss_logs.get(name)
             if isinstance(value, torch.Tensor):
@@ -314,8 +325,10 @@ class LineSpecDetecTask(BaseTask):
         recall = tp / (tp + fn).clamp_min(1.0)
         f1 = 2.0 * precision * recall / (precision + recall).clamp_min(1e-9)
         predicted_count = pred_positive.clamp_min(1.0)
-        tolerance_tp_1 = reduced.get("tolerance_true_positive_1bin", torch.tensor(0.0, device=self.device))
-        tolerance_tp_2 = reduced.get("tolerance_true_positive_2bin", torch.tensor(0.0, device=self.device))
+        precision_tolerance_tp_1 = reduced.get("precision_tolerance_tp_1bin", reduced.get("tolerance_true_positive_1bin", torch.tensor(0.0, device=self.device)))
+        precision_tolerance_tp_2 = reduced.get("precision_tolerance_tp_2bin", reduced.get("tolerance_true_positive_2bin", torch.tensor(0.0, device=self.device)))
+        recall_tolerance_tp_1 = reduced.get("recall_tolerance_tp_1bin", precision_tolerance_tp_1)
+        recall_tolerance_tp_2 = reduced.get("recall_tolerance_tp_2bin", precision_tolerance_tp_2)
         fp_count = fp.clamp_min(1.0)
         fp_within_1 = reduced.get("fp_within_1bin_count", torch.tensor(0.0, device=self.device))
         fp_within_2 = reduced.get("fp_within_2bin_count", torch.tensor(0.0, device=self.device))
@@ -340,19 +353,19 @@ class LineSpecDetecTask(BaseTask):
             "line_recall": recall,
             "line_f1": f1,
             "precision_exact": precision,
-            "precision_tol_1bin": tolerance_tp_1 / predicted_count,
-            "precision_tol_2bin": tolerance_tp_2 / predicted_count,
+            "precision_tol_1bin": (precision_tolerance_tp_1 / predicted_count).clamp(0.0, 1.0),
+            "precision_tol_2bin": (precision_tolerance_tp_2 / predicted_count).clamp(0.0, 1.0),
             "recall_exact": recall,
-            "recall_tol_1bin": tolerance_tp_1 / positive,
-            "recall_tol_2bin": tolerance_tp_2 / positive,
+            "recall_tol_1bin": (recall_tolerance_tp_1 / positive).clamp(0.0, 1.0),
+            "recall_tol_2bin": (recall_tolerance_tp_2 / positive).clamp(0.0, 1.0),
             "fp_within_1bin_ratio": fp_within_1 / fp_count,
             "fp_within_2bin_ratio": fp_within_2 / fp_count,
             "fp_far_ratio": fp_far / fp_count,
             "fp_distance_mean": reduced.get("fp_distance_sum", torch.tensor(0.0, device=self.device)) / fp_distance_count,
-            "fp_distance_p95": reduced.get("fp_distance_p95", torch.tensor(0.0, device=self.device))
+            "mean_batch_fp_distance_p95": reduced.get("fp_distance_p95", torch.tensor(0.0, device=self.device))
             / reduced.get("batch_count", torch.tensor(1.0, device=self.device)).clamp_min(1.0),
             "predicted_line_width_mean": reduced.get("predicted_line_width_sum", torch.tensor(0.0, device=self.device)) / width_count,
-            "predicted_line_width_p95": reduced.get("predicted_line_width_p95", torch.tensor(0.0, device=self.device))
+            "mean_batch_predicted_line_width_p95": reduced.get("predicted_line_width_p95", torch.tensor(0.0, device=self.device))
             / reduced.get("batch_count", torch.tensor(1.0, device=self.device)).clamp_min(1.0),
             "num_samples": reduced.get("sample_count", torch.tensor(0.0, device=self.device)),
             "num_batches": reduced.get("batch_count", torch.tensor(0.0, device=self.device)),
@@ -363,6 +376,8 @@ class LineSpecDetecTask(BaseTask):
             / reduced.get("sample_count", pixels).clamp_min(1.0),
             "hard_negative_prob_mean": reduced.get("hard_negative_prob_mean_sum", torch.tensor(0.0, device=self.device))
             / reduced.get("sample_count", pixels).clamp_min(1.0),
+            "hard_negative_h1_fraction": reduced.get("hard_negative_h1_fraction_sum", torch.tensor(0.0, device=self.device))
+            / reduced.get("sample_count", pixels).clamp_min(1.0),
             "hard_negative_prob_max": reduced.get("hard_negative_prob_max", torch.tensor(0.0, device=self.device)),
             "h0_fraction": reduced.get("h0_fraction_sum", torch.tensor(0.0, device=self.device))
             / reduced.get("sample_count", pixels).clamp_min(1.0),
@@ -372,6 +387,8 @@ class LineSpecDetecTask(BaseTask):
             "h0_false_alarm": reduced.get("h0_false_alarm_count", torch.tensor(0.0, device=self.device))
             / reduced.get("h0_pixel_count", torch.tensor(1.0, device=self.device)).clamp_min(1.0),
         }
+        values["fp_distance_p95"] = values["mean_batch_fp_distance_p95"]
+        values["predicted_line_width_p95"] = values["mean_batch_predicted_line_width_p95"]
         for name in (
             "loss_asymmetric_focal", "loss_focal_positive", "loss_focal_negative",
             "loss_ls_continuity", "loss_ls_edge", "loss_ring", "loss_hard_negative", "loss_h0",
@@ -477,7 +494,7 @@ class LineSpecDetecTask(BaseTask):
         batch_idx: int,
         optimized_idx: Optional[int] = None,
     ):
-        audio_input, label, neg_input, neg_label, is_pair = self.prepare(batch)
+        audio_input, label, neg_input, neg_label, is_pair, is_noise_only = self.prepare(batch)
         
         # 每个step保存一次数据
         if self.save_flag:
@@ -511,10 +528,24 @@ class LineSpecDetecTask(BaseTask):
             self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
             self._log_model_loss_components(batch_idx)
         else:
-            loss_Consistency, loss = self.model.forward_train(audio_input, label)
+            if self.is_freq_line_v3:
+                loss_Consistency, loss = self.model.forward_train(
+                    audio_input, label, is_noise_only=is_noise_only
+                )
+            else:
+                loss_Consistency, loss = self.model.forward_train(audio_input, label)
 
             self._log_train_loss(loss.item(), batch_idx)
-            self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
+            if self.is_freq_line_v3:
+                self.log(
+                    "tra_loss_ls_step",
+                    loss_Consistency.detach(),
+                    on_step=True,
+                    on_epoch=False,
+                    prog_bar=False,
+                )
+            else:
+                self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
             self._log_model_loss_components(batch_idx)
         if self.is_freq_line_v3:
             self._update_freq_stats("tra", audio_input.shape[0])
@@ -544,7 +575,7 @@ class LineSpecDetecTask(BaseTask):
         batch_idx: int,
         dataloader_idx: int = 0,
     ):
-        audio_input, label, _, _, _ = self.prepare(batch)
+        audio_input, label, _, _, _, is_noise_only = self.prepare(batch)
         if not self.is_freq_line_v3:
             label = (label > 0.2).float()
 
@@ -589,11 +620,16 @@ class LineSpecDetecTask(BaseTask):
             batch_size_val = audio_input.shape[0]
             if getattr(self.model, "requires_input_grad", False):
                 with torch.cuda.amp.autocast(False):
-                    output = self.model.forward_val(audio_input, label)
+                    output = self.model.forward_val(audio_input, label, is_noise_only=is_noise_only)
             else:
                 with torch.no_grad():
                     with torch.cuda.amp.autocast(False):
-                        output = self.model.forward_val(audio_input, label)
+                        if self.is_freq_line_v3:
+                            output = self.model.forward_val(
+                                audio_input, label, is_noise_only=is_noise_only
+                            )
+                        else:
+                            output = self.model.forward_val(audio_input, label)
 
             if self.is_freq_line_v3:
                 loss_Consistency, loss, pred_sigmoid, label, logits = output
@@ -627,7 +663,8 @@ class LineSpecDetecTask(BaseTask):
                 validation_diagnostics = {
                     key: value for key, value in validation_diagnostics.items()
                     if key in {
-                        "tolerance_true_positive_1bin", "tolerance_true_positive_2bin",
+                        "precision_tolerance_tp_1bin", "recall_tolerance_tp_1bin",
+                        "precision_tolerance_tp_2bin", "recall_tolerance_tp_2bin",
                         "fp_within_1bin_count", "fp_within_2bin_count", "fp_far_count",
                         "fp_distance_sum", "fp_distance_count", "fp_distance_p95",
                         "predicted_line_width_sum", "predicted_line_width_count",

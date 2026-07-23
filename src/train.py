@@ -547,14 +547,26 @@ def train(cfg: DictConfig):
         cfg.data.dataset.Online = False
         cfg.data.dataset.Generate = False
         if _is_freq_line_v3(cfg):
-            # Offline manifests do not currently contain a fixed H0 list.
-            # Do not synthesize H0 examples inside __getitem__; report the
-            # disabled state honestly until such a manifest is provided.
+            # Offline H0 samples are supplied by generated, explicit manifests;
+            # do not synthesize extra noise-only examples in __getitem__.
             cfg.data.dataset.allow_noise_only = False
             cfg.data.dataset.h0_ratio = 0.0
-            if cfg.model.get("loss", None) is not None:
-                cfg.model.loss.h0.enable = False
-            print("FreqLine offline H0: h0_enabled=False (no fixed H0 manifest)")
+            cfg.data.dataset.offline_h0_enabled = bool(cfg.get("offline_h0_enabled", True))
+            cfg.data.dataset.offline_h0_ratio = float(cfg.get("offline_h0_ratio", 0.10))
+            if cfg.data.dataset.offline_h0_enabled:
+                h0_dir = str(cfg.get("curriculum_h0_dir", ""))
+                h0_template = str(cfg.get("curriculum_h0_manifest_template", "h0_gt_-{snr}.txt"))
+                offline_snrs = [int(item) for item in cfg.get("curriculum", {}).get("snrs", [20, 22, 24, 26, 28])]
+                cfg.data.dataset.offline_h0_ground_truths = [
+                    os.path.join(h0_dir, h0_template.format(snr=snr))
+                    for snr in offline_snrs
+                ]
+            print(
+                "FreqLine offline H0: "
+                f"h0_enabled={cfg.data.dataset.offline_h0_enabled} "
+                f"requested_h0_ratio={cfg.data.dataset.offline_h0_ratio} "
+                "source=generated_manifest"
+            )
         task = build_task(cfg)
         dataset_dir = '/workplace/exp_lite/data/simulate_offline'
         val_dataset_dir = '/workplace/exp_lite/data/simulate_data_test_frame256'

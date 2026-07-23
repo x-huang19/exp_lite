@@ -16,6 +16,9 @@ class SpecLineDataSample:
     key: str
     ground_truth: Tensor 
     network_input: Tensor
+    # Explicit generator provenance.  Legacy datasets omit this field and
+    # receive the backwards-compatible False default.
+    is_noise_only: bool = False
 
 @dataclasses.dataclass
 class SpecLineDataBatch:
@@ -25,6 +28,7 @@ class SpecLineDataBatch:
     network_input: Tensor
     ground_truth: Tensor
     valid: bool = True
+    is_noise_only: Tensor = None
 
     def __len__(self):
         return self.batch_size
@@ -36,6 +40,8 @@ class SpecLineDataBatch:
                 self.keys,
                 self.network_input.to(device),
                 self.ground_truth.to(device),
+                self.valid,
+                self.is_noise_only.to(device) if isinstance(self.is_noise_only, Tensor) else self.is_noise_only,
             )
         else:
             return self
@@ -48,12 +54,16 @@ class SpecLineDataBatch:
         keys = default_collate([sample.key for sample in lst])
         network_input = default_collate([sample.network_input for sample in lst])
         ground_truth = default_collate([sample.ground_truth for sample in lst])
+        is_noise_only = default_collate([
+            bool(getattr(sample, "is_noise_only", False)) for sample in lst
+        ]).to(dtype=torch.bool)
 
         return SpecLineDataBatch(
             batch_size=batch_size,
             keys=keys,
             network_input=network_input,
-            ground_truth=ground_truth
+            ground_truth=ground_truth,
+            is_noise_only=is_noise_only,
         )
     
 @dataclasses.dataclass

@@ -159,6 +159,9 @@ class FreqLineNetV3Model(LightningModule):
             alpha_neg=float(loss_value(focal_cfg, "alpha_neg", 0.65)),
             gamma_pos=float(loss_value(focal_cfg, "gamma_pos", 1.0)),
             gamma_neg=float(loss_value(focal_cfg, "gamma_neg", 2.0)),
+            normalization=str(loss_value(focal_cfg, "normalization", "global_mean")),
+            positive_term_weight=float(loss_value(focal_cfg, "positive_term_weight", 1.0)),
+            negative_term_weight=float(loss_value(focal_cfg, "negative_term_weight", 1.0)),
         )
         local_cfg = loss_section("local_structure")
         local_enable = bool(loss_value(local_cfg, "enable", self.use_ls_loss))
@@ -178,6 +181,7 @@ class FreqLineNetV3Model(LightningModule):
         )
         hard_cfg = loss_section("hard_negative")
         self.hard_negative_enable = bool(loss_value(hard_cfg, "enable", False))
+        self.hard_negative_exclude_h0 = bool(loss_value(hard_cfg, "exclude_h0", True))
         self.hard_negative_weight = float(loss_value(hard_cfg, "weight", 0.05))
         self.hard_negative = TopKHardNegativeLoss(
             negative_positive_ratio=float(loss_value(hard_cfg, "negative_positive_ratio", 4.0)),
@@ -210,6 +214,14 @@ class FreqLineNetV3Model(LightningModule):
         self.last_input_stats: Dict[str, Tensor] = {}
         self.last_interaction_stats: Dict[str, Tensor] = {}
         self.last_decoder_stats: Dict[str, Tensor] = {}
+
+    def set_local_structure_weight(self, value: float) -> None:
+        """Update the effective LS weight while retaining the legacy alias."""
+        value = float(value)
+        if value < 0.0:
+            raise ValueError(f"local structure weight must be non-negative, got {value}")
+        self.local_structure_weight = value
+        self.ls_loss_weight = value
 
     @staticmethod
     def _as_4d(x: Tensor, name: str) -> Tensor:
@@ -292,7 +304,12 @@ class FreqLineNetV3Model(LightningModule):
             label = prepare_segmentation_target(label, self.target_threshold)
         return x, label, frame_start, raw
 
-    def _segmentation_loss(self, logits: Tensor, target: Tensor) -> Tuple[Tensor, Tensor]:
+    def _segmentation_loss(
+        self,
+        logits: Tensor,
+        target: Tensor,
+        is_noise_only: Optional[Tensor] = None,
+    ) -> Tuple[Tensor, Tensor]:
         target = prepare_segmentation_target(target, None)
         if self.loss_primary_type == "asymmetric_focal":
             primary_parts = self.asymmetric_focal(logits, target)
@@ -338,13 +355,26 @@ class FreqLineNetV3Model(LightningModule):
             "ring_pixel_count": logits.new_tensor(0.0).detach(),
             "probability_on_ring": logits.sum().detach() * 0.0,
         }
-        hard_parts = self.hard_negative(logits, target) if self.hard_negative_enable else {
+        if is_noise_only is None:
+            h0_mask = target.sum(dim=(1, 2, 3)) <= 0.0
+            h0_source = "target_empty_fallback"
+        else:
+            h0_mask = torch.as_tensor(is_noise_only, device=target.device, dtype=torch.bool).flatten()
+            if h0_mask.numel() != logits.shape[0]:
+                raise ValueError(
+                    "is_noise_only must contain one flag per sample, "
+                    f"got {h0_mask.numel()} for batch {logits.shape[0]}"
+                )
+            h0_source = "explicit_metadata"
+        h1_mask = ~h0_mask
+        hard_logits = logits[h1_mask] if self.hard_negative_exclude_h0 else logits
+        hard_target = target[h1_mask] if self.hard_negative_exclude_h0 else target
+        hard_parts = self.hard_negative(hard_logits, hard_target) if self.hard_negative_enable else {
             "loss": logits.sum() * 0.0,
             "hard_negative_k_mean": logits.new_tensor(0.0).detach(),
             "hard_negative_prob_mean": logits.sum().detach() * 0.0,
             "hard_negative_prob_max": logits.sum().detach() * 0.0,
         }
-        h0_mask = target.sum(dim=(1, 2, 3)) <= 0.0
         h0_parts = self.h0_loss(logits, h0_mask) if self.h0_enable else {
             "loss": logits.sum() * 0.0,
             "h0_fraction": h0_mask.float().mean().detach(),
@@ -392,7 +422,10 @@ class FreqLineNetV3Model(LightningModule):
             "hard_negative_k_mean": hard_parts["hard_negative_k_mean"],
             "hard_negative_prob_mean": hard_parts["hard_negative_prob_mean"],
             "hard_negative_prob_max": hard_parts["hard_negative_prob_max"],
+            "hard_negative_h1_fraction": h1_mask.float().mean().detach(),
+            "hard_negative_exclude_h0": self.hard_negative_exclude_h0,
             "h0_fraction": h0_parts["h0_fraction"],
+            "h0_source": h0_source,
             "h0_max_probability": h0_parts.get("h0_max_probability", logits.sum().detach() * 0.0),
             "h0_topk_probability": h0_parts.get("h0_topk_probability", logits.sum().detach() * 0.0),
             "h0_false_alarm_count": h0_false_alarm_count.detach(),
@@ -410,6 +443,7 @@ class FreqLineNetV3Model(LightningModule):
         label: Tensor,
         frame_start: Optional[int] = None,
         crop: bool = True,
+        is_noise_only: Optional[Tensor] = None,
     ) -> Tuple[Tensor, Tensor, Tensor, int]:
         prepared, target, frame_start, _ = self._prepare(
             x,
@@ -421,7 +455,7 @@ class FreqLineNetV3Model(LightningModule):
         self.last_decoder_stats = dict(getattr(self.network.decoder, "last_stats", {}))
         if target is None or logits.shape != target.shape:
             raise ValueError(f"Prediction/target shape mismatch: {logits.shape} vs {None if target is None else target.shape}")
-        total, structure = self._segmentation_loss(logits, target)
+        total, structure = self._segmentation_loss(logits, target, is_noise_only=is_noise_only)
         self.last_interaction_stats = {
             f"stage{index}_{name}": value
             for index, block in enumerate(self.network.interactions)
@@ -433,17 +467,18 @@ class FreqLineNetV3Model(LightningModule):
         prepared, _, _, _ = self._prepare(x, crop=False)
         return self.network(prepared)
 
-    def forward_train(self, x: Tensor, label: Tensor):
-        _, _, total, _ = self._forward_loss(x, label)
+    def forward_train(self, x: Tensor, label: Tensor, is_noise_only: Optional[Tensor] = None):
+        _, _, total, _ = self._forward_loss(x, label, is_noise_only=is_noise_only)
         return self.last_loss_logs["loss_ls"], total
 
-    def forward_val(self, x: Tensor, label: Tensor):
+    def forward_val(self, x: Tensor, label: Tensor, is_noise_only: Optional[Tensor] = None):
         # Validation and inference never use the training random crop.
         logits, target, total, _ = self._forward_loss(
             x,
             label,
             frame_start=0,
             crop=False,
+            is_noise_only=is_noise_only,
         )
         return self.last_loss_logs["loss_ls"], total, torch.sigmoid(logits[:, 0]), target[:, 0], logits[:, 0]
 
@@ -477,16 +512,21 @@ class FreqLineNetV3Model(LightningModule):
             raise ValueError(f"Pair prediction shape mismatch: {pos_logits.shape} != {neg_logits.shape}")
         consistency = F.mse_loss(torch.sigmoid(pos_logits), torch.sigmoid(neg_logits))
         total = pos_loss + neg_loss + self.pair_consistency_weight * consistency
+        component_names = (
+            "loss_primary", "loss_asymmetric_focal", "loss_focal_positive",
+            "loss_focal_negative", "loss_focal", "loss_bce", "loss_ls",
+            "loss_ls_continuity", "loss_ls_edge", "loss_ring",
+            "loss_hard_negative", "loss_gate_reg", "loss_h0",
+        )
         self.last_loss_logs = {
-            "loss_primary": pos_logs["loss_primary"] + neg_logs["loss_primary"],
-            "loss_focal": pos_logs["loss_focal"] + neg_logs["loss_focal"],
-            "loss_bce": pos_logs["loss_bce"] + neg_logs["loss_bce"],
-            "loss_ls": pos_logs["loss_ls"] + neg_logs["loss_ls"],
-            "loss_gate_reg": pos_logs.get("loss_gate_reg", consistency.detach() * 0.0)
-            + neg_logs.get("loss_gate_reg", consistency.detach() * 0.0),
+            name: pos_logs.get(name, consistency.detach() * 0.0)
+            + neg_logs.get(name, consistency.detach() * 0.0)
+            for name in component_names
+        }
+        self.last_loss_logs.update({
             "loss_consistency": consistency.detach(),
             "loss_total": total.detach(),
-        }
+        })
         return consistency, total
 
     @staticmethod

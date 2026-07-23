@@ -208,8 +208,7 @@ function run() {
                       model.frame_num_max=$frame_num model.freq_num=256 model.is_random_length_train=$random_length
                       model.use_ls_loss=$local_loss model.ls_loss_weight=0.1
                       model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
-                      model.use_focal_loss=True model.use_mask_balance_loss=False
-                      model.focal_alpha=0.5 model.focal_gamma=2.0 model.target_threshold=0.2
+                      model.target_threshold=0.2
                       data.dataset.robust_validation=True data.dataset.robust_val_samples=600
                       data.dataset.allow_noise_only=True data.dataset.h0_ratio=0.10
                       data.dataloader.val_batch_size=$batch_size
@@ -279,6 +278,7 @@ function run() {
         one_epoch=$(((5400 + effective_batch - 1) / effective_batch))
     fi
     if [ $lrconfig == 'cycv1' ]; then
+        echo "WARNING: legacy CyclicLR baseline enabled; mixed_lr will not override scheduler under legacy mode."
         half_cycle=$((one_epoch))
         cycle_num=25
         config_optim1="optim/algo=adamw optim.algo.weight_decay=1e-4 optim/schedule=cyclic

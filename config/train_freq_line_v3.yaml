@@ -57,6 +57,10 @@ curriculum:
   freeze_clgi_gamma: true
 curriculum_state_path: null
 curriculum_train_dir: /workplace/exp_lite/data/simulate_offline
+curriculum_h0_dir: /workplace/exp_lite/data/simulate_offline/h0
+curriculum_h0_manifest_template: h0_gt_-{snr}.txt
+offline_h0_enabled: true
+offline_h0_ratio: 0.10
 resume_checkpoint: null
 
 save_best_manifest: true
@@ -79,6 +83,9 @@ data:
     robust_val_seed: 1729
     allow_noise_only: true
     h0_ratio: 0.10
+    offline_h0_enabled: true
+    offline_h0_ground_truths: []
+    offline_h0_ratio: 0.10
     frame_num: 256
     n_frames: 256
     n_freq: 256

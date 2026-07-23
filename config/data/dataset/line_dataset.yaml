@@ -44,6 +44,9 @@ jtc_noise_matpath: /workplace/data/wav/noise/ArrayData_20240201081401_2161_237f_
 mix_noise: False
 h0_ratio: 0.5
 allow_noise_only: False
+offline_h0_enabled: False
+offline_h0_ground_truths: []
+offline_h0_ratio: 0.0
 robust_validation: False
 robust_val_samples: 600
 robust_snr_range: [-28, -18]

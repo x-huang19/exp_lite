@@ -168,6 +168,11 @@ class FreqLineCurriculumCallback(Callback):
         curriculum = self._curriculum_cfg(cfg)
         mixed_lr = float(curriculum.get("mixed_lr", 1.0e-5))
         mixed_lr_mode = str(curriculum.get("mixed_lr_mode", "override"))
+        if mixed_lr_mode not in ("override", "legacy"):
+            raise ValueError(
+                "curriculum.mixed_lr_mode must be 'override' or 'legacy', "
+                f"got {mixed_lr_mode!r}"
+            )
         if mixed_lr_mode != "legacy":
             self._set_optimizer_lr(trainer, mixed_lr)
         else:
@@ -175,8 +180,15 @@ class FreqLineCurriculumCallback(Callback):
             if optimizers and optimizers[0].param_groups:
                 mixed_lr = float(optimizers[0].param_groups[0]["lr"])
         model = getattr(getattr(trainer, "lightning_module", None), "model", None)
-        if model is not None and hasattr(model, "ls_loss_weight"):
-            model.ls_loss_weight = float(curriculum.get("mixed_ls_loss_weight", 0.03))
+        mixed_ls_weight = float(curriculum.get("mixed_ls_loss_weight", 0.03))
+        if model is not None:
+            if hasattr(model, "set_local_structure_weight"):
+                model.set_local_structure_weight(mixed_ls_weight)
+            else:
+                if hasattr(model, "local_structure_weight"):
+                    model.local_structure_weight = mixed_ls_weight
+                if hasattr(model, "ls_loss_weight"):
+                    model.ls_loss_weight = mixed_ls_weight
 
         if model is not None and bool(curriculum.get("freeze_clgi_gamma", True)):
             network = getattr(model, "network", None)
@@ -196,7 +208,8 @@ class FreqLineCurriculumCallback(Callback):
             print(
                 "FreqLine mixed controls: "
                 f"lr={mixed_lr} lr_mode={mixed_lr_mode} "
-                f"ls_loss_weight={getattr(model, 'ls_loss_weight', None)} "
+                f"active_local_structure_weight={getattr(model, 'local_structure_weight', None)} "
+                f"legacy_ls_loss_weight={getattr(model, 'ls_loss_weight', None)} "
                 f"freeze_stage1={bool(curriculum.get('freeze_stage1', True))} "
                 f"freeze_clgi_gamma={bool(curriculum.get('freeze_clgi_gamma', True))}"
             )
@@ -229,6 +242,20 @@ class FreqLineCurriculumCallback(Callback):
         dataset_cfg.intermittency_on_prob = float(stage["intermittency_on_prob"])
         dataset_cfg.jitter_prob = float(stage["jitter_prob"])
         if str(root_cfg.get("train_type", "")) == "offline":
+            h0_dir = str(root_cfg.get("curriculum_h0_dir", ""))
+            h0_template = str(root_cfg.get("curriculum_h0_manifest_template", "h0_gt_-{snr}.txt"))
+            h0_enabled = bool(root_cfg.get("offline_h0_enabled", True))
+            if h0_enabled and h0_dir:
+                snrs = [int(item) for item in self._curriculum_cfg(root_cfg).get("snrs", [20, 22, 24, 26, 28])]
+                selected = snrs if stage["name"] == "mixed" else [abs(int(stage["snr"]))]
+                dataset_cfg.offline_h0_enabled = True
+                dataset_cfg.offline_h0_ratio = float(root_cfg.get("offline_h0_ratio", 0.10))
+                dataset_cfg.offline_h0_ground_truths = [
+                    str(Path(h0_dir) / h0_template.format(snr=snr)) for snr in selected
+                ]
+            else:
+                dataset_cfg.offline_h0_enabled = False
+                dataset_cfg.offline_h0_ground_truths = []
             self._offline_stage_cfg(root_cfg, dataset_cfg, stage)
             datamodule = getattr(trainer, "datamodule", None)
             if datamodule is not None:
