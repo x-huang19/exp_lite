@@ -65,6 +65,7 @@ class LineSpecDetecTask(BaseTask):
         self.save_dir = '/data/gpfs/liuzhengkun/cds/huangxian/train_online_0613'
         self.is_deeplofar = hasattr(model, "training_step_core")
         self.is_freq_line_v3 = bool(getattr(model, "is_freq_line_v3", False))
+        self.is_bi_eg = bool(getattr(model, "is_bi_eg_pglg_lite", False))
 
         # used to keep track of training/val metrics
         self.metric_train_acc = torchmetrics.Accuracy(task='binary')
@@ -639,6 +640,18 @@ class LineSpecDetecTask(BaseTask):
             self._log_train_rec_loss(batch_idx)
             self._log_train_ls_loss(batch_idx)
             self._log_train_acc(pos_prob.detach(), y_cls.detach(), batch_idx)
+        elif self.is_bi_eg:
+            _, loss = self.model.forward_train(
+                audio_input, label, valid_mask=valid_mask, is_noise_only=is_noise_only
+            )
+            self._log_train_loss(loss, batch_idx)
+            self._log_model_loss_components(batch_idx)
+            for name, value in getattr(self.model, "last_loss_logs", {}).items():
+                if name != "loss_total" and isinstance(value, torch.Tensor):
+                    self.log(f"train/{name}", value.detach(), on_step=True, on_epoch=False, sync_dist=True)
+            for name, value in getattr(self.model, "last_batch_diagnostics", {}).items():
+                if isinstance(value, torch.Tensor):
+                    self.log(f"train/{name}", value.detach(), on_step=True, on_epoch=False, sync_dist=True)
         elif is_pair:
             loss_Consistency, loss = self.model.forward_pair(
                 audio_input,
@@ -753,6 +766,24 @@ class LineSpecDetecTask(BaseTask):
                     )
                 self._val_rec_updated = True
         else:
+            if self.is_bi_eg:
+                with torch.no_grad():
+                    _, loss, pred_sigmoid, label, logits = self.model.forward_val(
+                        audio_input, label, valid_mask=valid_mask
+                    )
+                self.metric_val_loss(loss.detach())
+                self.log("val/loss_seg", self.model.last_loss_logs.get("loss_seg", loss).detach(), on_step=False, on_epoch=True, sync_dist=True)
+                self.log("val/loss_local", self.model.last_loss_logs.get("loss_local", loss).detach(), on_step=False, on_epoch=True, sync_dist=True)
+                self.log("val/loss_support", self.model.last_loss_logs.get("loss_support", loss).detach(), on_step=False, on_epoch=True, sync_dist=True)
+                final = pred_sigmoid > self.threshold
+                target = label > .5
+                tp = (final & target).float().sum()
+                self.log("val/final_precision", tp / final.float().sum().clamp_min(1.), on_step=False, on_epoch=True, sync_dist=True)
+                self.log("val/final_recall", tp / target.float().sum().clamp_min(1.), on_step=False, on_epoch=True, sync_dist=True)
+                for name, value in getattr(self.model, "last_batch_diagnostics", {}).items():
+                    if isinstance(value, torch.Tensor):
+                        self.log(f"val/{name}", value.detach(), on_step=False, on_epoch=True, sync_dist=True)
+                return
             batch_size_val = audio_input.shape[0]
             if getattr(self.model, "requires_input_grad", False):
                 with torch.cuda.amp.autocast(False):

@@ -1,0 +1,36 @@
+defaults:
+  - _self_
+  - data/dataloader: default
+  - data/dataset: line_dataset
+  - data/pipeline: default
+  - model: bi_eg_pglg_lite
+  - optim/algo: adam
+  - optim/schedule: constant
+  - callback: default
+  - trainer: trainer
+
+git_commit: None
+seed: 7777
+gpus: 1
+find_unused_parameters: false
+strategy: ddp
+project_name: bi_eg_pglg_lite
+experiment_name: line_detector
+mod: default
+stage: train
+task: LineSpecDetec
+checkpoint: null
+load_optim: false
+resume: false
+spk_offset: -1
+trials: no_trials
+threshold: 0.5
+sample_rate: 2000
+logdir: null
+version: version_0
+tag: ${now:%Y-%m-%d_%H-%M-%S}
+label_exist: true
+mix_train: false
+train_type: pglg_lite
+pseudo: false
+save_flag: false

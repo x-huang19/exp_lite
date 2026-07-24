@@ -51,6 +51,10 @@ class SpecLineDataSample:
     def label(self) -> Tensor:
         return self.ground_truth
 
+    @property
+    def mask_obs(self) -> Tensor:
+        return self.ground_truth
+
 @dataclasses.dataclass
 class SpecLineDataBatch:
     # the number of samples this batch contains
@@ -73,6 +77,10 @@ class SpecLineDataBatch:
 
     @property
     def label(self) -> Tensor:
+        return self.ground_truth
+
+    @property
+    def mask_obs(self) -> Tensor:
         return self.ground_truth
 
     def to(self, device: torch.device) -> "SpecLineDataBatch":
