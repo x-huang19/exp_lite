@@ -16,6 +16,14 @@ has_valid: false
 sample_rate: 2000
 frame_length_ms: 1000
 frame_shift_ms: 1000
+track_variation_ranges:
+  constant: [0.0, 0.0]
+  linear: [2.0, 5.0]
+  smooth_random_walk: [2.0, 5.0]
+  piecewise_linear: [2.0, 5.0]
+  low_rate_modulation: [2.0, 5.0]
+prevent_crossing: true
+min_track_gap: 1.0
 Online: false
 Generate: false
 RandomLenth: false

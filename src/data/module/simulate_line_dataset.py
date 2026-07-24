@@ -257,6 +257,9 @@ class DatasetOnlineGenerate:
                     sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
                     frame_length_ms=int(getattr(self.cfg, "frame_length_ms", 1000)),
                     frame_shift_ms=int(getattr(self.cfg, "frame_shift_ms", 1000)),
+                    variation_ranges=getattr(self.cfg, "track_variation_ranges", None),
+                    prevent_crossing=bool(getattr(self.cfg, "prevent_crossing", True)),
+                    min_track_gap=float(getattr(self.cfg, "min_track_gap", 1.0)),
             )
 
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
@@ -415,6 +418,15 @@ class SimulateConfig:
     frame_length_ms: int = 1000
     frame_shift_ms: int = 1000
     structured_h0_ratio: float = 0.5
+    track_variation_ranges: dict = field(default_factory=lambda: {
+        "constant": [0.0, 0.0],
+        "linear": [2.0, 5.0],
+        "smooth_random_walk": [2.0, 5.0],
+        "piecewise_linear": [2.0, 5.0],
+        "low_rate_modulation": [2.0, 5.0],
+    })
+    prevent_crossing: bool = True
+    min_track_gap: float = 1.0
 
 class RandomLengthCollate:
     '''
@@ -487,6 +499,9 @@ class RandomLengthCollate:
                         sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
                         frame_length_ms=int(getattr(self.cfg, "frame_length_ms", 1000)),
                         frame_shift_ms=int(getattr(self.cfg, "frame_shift_ms", 1000)),
+                        variation_ranges=getattr(self.cfg, "track_variation_ranges", None),
+                        prevent_crossing=bool(getattr(self.cfg, "prevent_crossing", True)),
+                        min_track_gap=float(getattr(self.cfg, "min_track_gap", 1.0)),
                 )
             spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
             label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)

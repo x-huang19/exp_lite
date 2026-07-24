@@ -93,6 +93,9 @@ class DatasetOnlineGenerateConsistency:
             sample_rate=self.cfg.sample_rate,
             frame_length_ms=self.cfg.frame_length_ms,
             frame_shift_ms=self.cfg.frame_shift_ms,
+            variation_ranges=getattr(self.cfg, "track_variation_ranges", None),
+            prevent_crossing=bool(getattr(self.cfg, "prevent_crossing", True)),
+            min_track_gap=float(getattr(self.cfg, "min_track_gap", 1.0)),
         )
 
         # force pos/neg intermittency modes
@@ -278,6 +281,15 @@ class WavDataModuleConsistencyConfig:
     sample_rate: int = 2000
     frame_length_ms: int = 1000
     frame_shift_ms: int = 1000
+    track_variation_ranges: dict = field(default_factory=lambda: {
+        "constant": [0.0, 0.0],
+        "linear": [2.0, 5.0],
+        "smooth_random_walk": [2.0, 5.0],
+        "piecewise_linear": [2.0, 5.0],
+        "low_rate_modulation": [2.0, 5.0],
+    })
+    prevent_crossing: bool = True
+    min_track_gap: float = 1.0
     Online: bool = False
     Generate: bool = False
     RandomLenth: bool = False

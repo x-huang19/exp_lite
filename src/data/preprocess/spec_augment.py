@@ -16,7 +16,9 @@ from src.data.preprocess.line_scene import (
     generate_markov_visibility,
     generate_smooth_log_ar,
     generate_stateful_track,
+    enforce_non_crossing_tracks,
     make_relation_config,
+    DEFAULT_VARIATION_RANGES,
 )
 from src.data.preprocess.line_targets import build_line_targets, build_valid_mask
 
@@ -850,7 +852,8 @@ def _generate_base_spec_v2(
     res=1, sample_rate=DEFAULT_SIMULATION_CONFIG.sample_rate,
     frame_length_ms=DEFAULT_SIMULATION_CONFIG.frame_length_ms,
     frame_shift_ms=DEFAULT_SIMULATION_CONFIG.frame_shift_ms,
-    track_types=None, line_relation=None, rng=None,
+    track_types=None, line_relation=None, variation_ranges=None,
+    prevent_crossing=True, min_track_gap=1.0, rng=None,
 ):
     """Create a scene with explicit latent/observed track semantics."""
     M, fs = int(n_frames), int(sample_rate)
@@ -870,23 +873,30 @@ def _generate_base_spec_v2(
         size = random.randint(2, 4)
         start = random.randint(10, max(10, n_freq - size * 3 - 1))
         points.extend(random.sample(list(range(start, start + size * 3 + 1, 3)), size))
-    relation_probs = make_relation_config(line_relation or {'separated': .5, 'close_parallel': .2, 'approach_separate': .1, 'crossing': .1, 'harmonic_group': .1})
+    # The first simulator version is deliberately non-crossing.  Older
+    # configs may still mention ``crossing``; discard it rather than silently
+    # creating a different training distribution.
+    requested_relations = line_relation or {'separated': 1.0}
+    requested_relations = {key: value for key, value in requested_relations.items() if key != 'crossing'} or {'separated': 1.0}
+    relation_probs = make_relation_config(requested_relations)
     relation = str(rng.choice(list(relation_probs), p=list(relation_probs.values())))
     track_cfg = track_types or DEFAULT_TRACK_TYPES
+    variation_cfg = variation_ranges or DEFAULT_VARIATION_RANGES
     line_seqs = []
     for point in points:
-        latent = generate_stateful_track(M, point, (2., n_freq - 2.), rng, choose_track_type(rng, track_cfg))
+        track_type = choose_track_type(rng, track_cfg)
+        latent = generate_stateful_track(M, point, (2., n_freq - 2.), rng, track_type,
+                                         variation_range=variation_cfg.get(track_type))
         line_seqs.append((latent, latent.copy()))
     for _ in range(config.get(2, 0)):
         low, high = random.choice(intervals) if intervals else (10, n_freq - 5)
-        latent = generate_stateful_track(M, rng.uniform(low, high), (2., n_freq - 2.), rng, choose_track_type(rng, track_cfg))
+        track_type = choose_track_type(rng, track_cfg)
+        latent = generate_stateful_track(M, rng.uniform(low, high), (2., n_freq - 2.), rng, track_type,
+                                         variation_range=variation_cfg.get(track_type))
         line_seqs.append((latent, latent.copy()))
-    if len(line_seqs) >= 2 and relation in {'close_parallel', 'approach_separate', 'crossing', 'harmonic_group'}:
-        first = line_seqs[0][0]
-        second = (first + np.linspace(4., -4., M) if relation == 'crossing' else
-                  first + np.linspace(1., 4., M) if relation == 'approach_separate' else
-                  first * 2. if relation == 'harmonic_group' else first + 1.)
-        line_seqs[1] = (line_seqs[1][0], np.clip(second, 2., n_freq - 2.))
+    if prevent_crossing and line_seqs:
+        ordered = enforce_non_crossing_tracks([pair[0] for pair in line_seqs], (2., n_freq - 2.), min_track_gap)
+        line_seqs = [(latent, latent.copy()) for latent in ordered]
     amps = generate_amp_weights(len(line_seqs)) if strong_weak else [random.uniform(.5, 1.) for _ in line_seqs]
     latent_mask = np.zeros((M, n_freq), dtype=np.float32)
     for latent, _ in line_seqs:
@@ -895,7 +905,9 @@ def _generate_base_spec_v2(
     return {'M': M, 'T': T, 'fs': fs, 'n_freq': n_freq, 'n_frames': M,
             'frame_length_ms': frame_length_ms, 'frame_shift_ms': frame_shift_ms,
             'line_seqs': line_seqs, 'base_amps': amps, 'label_template': latent_mask,
-            'sampled_relation': relation, 'track_types': track_cfg}
+            'sampled_relation': relation, 'track_types': track_cfg,
+            'variation_ranges': variation_cfg, 'prevent_crossing': bool(prevent_crossing),
+            'min_track_gap': float(min_track_gap)}
 
 
 def _render_spec_from_base_v2(
@@ -933,6 +945,8 @@ def _render_spec_from_base_v2(
         if freq_shift and jitter_prob:
             current += rng.uniform(-jitter_range, jitter_range, M) * (rng.random(M) < jitter_prob)
         observed.append(np.clip(current, 0., n_freq - 1.))
+    if base.get('prevent_crossing', True) and observed:
+        observed = enforce_non_crossing_tracks(observed, (0., n_freq - 1.), base.get('min_track_gap', 1.0))
     clean = np.zeros(M * T, dtype=np.float64)
     for k, track in enumerate(observed):
         inst = np.repeat(track, T)
@@ -970,9 +984,13 @@ def _generate_spec_v2(snr=-10, num_lines_type='S', intermittency=True, freq_shif
                       intermittency_on_variation=[.7, 1.3], intermittency_offscale=.2, jitter_prob=.05,
                       jitter_range=2, n_freq=256, n_frames=150, res=1, noise_type='white', jtc_noise=None,
                       return_wav=False, return_metadata=False, sample_rate=DEFAULT_SIMULATION_CONFIG.sample_rate, frame_length_ms=1000,
-                      frame_shift_ms=1000, rng=None, **kwargs):
+                      frame_shift_ms=1000, variation_ranges=None, prevent_crossing=True,
+                      min_track_gap=1.0, rng=None, **kwargs):
     base = _generate_base_spec_v2(num_lines_type, group, strong_weak, n_freq, n_frames, res,
-                                  sample_rate, frame_length_ms, frame_shift_ms, rng=rng)
+                                  sample_rate, frame_length_ms, frame_shift_ms,
+                                  variation_ranges=variation_ranges,
+                                  prevent_crossing=prevent_crossing,
+                                  min_track_gap=min_track_gap, rng=rng)
     return _render_spec_from_base_v2(base, snr, intermittency, freq_shift, block_size,
                                      intermittency_on_prob, intermittency_on_variation, intermittency_offscale,
                                      jitter_prob, jitter_range, noise_type, jtc_noise,

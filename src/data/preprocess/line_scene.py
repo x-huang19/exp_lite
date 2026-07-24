@@ -31,6 +31,14 @@ DEFAULT_TRACK_TYPES = {
     "piecewise_linear": 0.15,
     "low_rate_modulation": 0.10,
 }
+DEFAULT_VARIATION_RANGES = {
+    "constant": (0.0, 0.0),
+    # Total track excursion in Hz/bin over the generated sequence.
+    "linear": (2.0, 5.0),
+    "smooth_random_walk": (2.0, 5.0),
+    "piecewise_linear": (2.0, 5.0),
+    "low_rate_modulation": (2.0, 5.0),
+}
 
 
 def _reflect(values: np.ndarray, low: float, high: float) -> np.ndarray:
@@ -52,6 +60,19 @@ def choose_track_type(rng: np.random.Generator, probabilities: Optional[Dict[str
     return str(rng.choice(names, p=probs))
 
 
+def resolve_variation_range(track_type: str, variation_ranges: Optional[Dict[str, Tuple[float, float]]] = None) -> Tuple[float, float]:
+    ranges = dict(DEFAULT_VARIATION_RANGES)
+    if variation_ranges:
+        ranges.update(variation_ranges)
+    value = ranges.get(str(track_type).lower(), (0.0, 0.0))
+    if isinstance(value, (int, float)):
+        value = (0.0, float(value))
+    low, high = float(value[0]), float(value[1])
+    if low < 0.0 or high < low:
+        raise ValueError(f"invalid variation range for {track_type}: {value}")
+    return low, high
+
+
 def generate_stateful_track(
     n_frames: int,
     start_frequency: float,
@@ -60,29 +81,40 @@ def generate_stateful_track(
     track_type: str = "constant",
     max_velocity: float = 1.5,
     max_acceleration: float = 0.25,
+    variation_range: Optional[Tuple[float, float]] = None,
 ) -> np.ndarray:
-    """Generate a continuous, bounded frequency track in frequency bins."""
+    """Generate a continuous track with a bounded total frequency excursion."""
     rng = rng or np.random.default_rng()
     n_frames = max(1, int(n_frames))
     low, high = map(float, frequency_bounds)
     start = float(np.clip(start_frequency, low, high))
     track_type = str(track_type).lower()
     t = np.arange(n_frames, dtype=np.float64)
-    if track_type == "constant":
+    span_low, span_high = resolve_variation_range(track_type, {track_type: variation_range} if variation_range is not None else None)
+    span = float(rng.uniform(span_low, span_high)) if span_high > span_low else span_low
+    if track_type == "constant" or span == 0.0:
         track = np.full(n_frames, start)
     elif track_type == "linear":
-        slope = float(rng.uniform(-max_velocity, max_velocity))
-        track = start + slope * t
+        direction = -1.0 if rng.random() < 0.5 else 1.0
+        if direction > 0:
+            start = min(start, high - span)
+        else:
+            start = max(start, low + span)
+        track = start + direction * np.linspace(0.0, span, n_frames)
     elif track_type == "low_rate_modulation":
-        amplitude = float(rng.uniform(0.5, max(0.5, (high - low) * 0.15)))
+        amplitude = span / 2.0
         period = float(rng.uniform(max(8.0, n_frames * 0.5), max(9.0, n_frames * 2.0)))
-        track = start + amplitude * np.sin(2.0 * np.pi * t / period)
+        center = float(np.clip(start, low + amplitude, high - amplitude))
+        track = center + amplitude * np.sin(2.0 * np.pi * t / period)
     elif track_type == "piecewise_linear":
         knots = max(2, min(5, int(np.ceil(n_frames / 32))))
         knot_x = np.linspace(0, n_frames - 1, knots)
         knot_y = start + np.cumsum(rng.uniform(-max_velocity, max_velocity, size=knots))
         knot_y[0] = start
-        track = np.interp(t, knot_x, knot_y)
+        raw = np.interp(t, knot_x, knot_y)
+        raw_span = float(np.ptp(raw))
+        center = float(np.clip(start, low + span / 2.0, high - span / 2.0))
+        track = center + (raw - raw.mean()) * (span / raw_span if raw_span > 1e-8 else 0.0)
     else:  # smooth_random_walk
         velocity = float(rng.uniform(-max_velocity, max_velocity))
         track = np.empty(n_frames, dtype=np.float64)
@@ -90,7 +122,42 @@ def generate_stateful_track(
         for idx in range(1, n_frames):
             velocity = float(np.clip(velocity + rng.normal(0.0, max_acceleration), -max_velocity, max_velocity))
             track[idx] = track[idx - 1] + velocity
+        raw_span = float(np.ptp(track))
+        center = float(np.clip(start, low + span / 2.0, high - span / 2.0))
+        track = center + (track - track.mean()) * (span / raw_span if raw_span > 1e-8 else 0.0)
     return _reflect(track, low, high)
+
+
+def enforce_non_crossing_tracks(
+    tracks: Sequence[np.ndarray], frequency_bounds: Tuple[float, float], min_gap: float = 1.0
+) -> list[np.ndarray]:
+    """Order tracks by their initial frequency and guarantee no crossing.
+
+    Tracks are shifted as rigid curves, so their requested excursion is
+    preserved whenever the available frequency range is large enough.
+    """
+    if not tracks:
+        return []
+    low, high = map(float, frequency_bounds)
+    ordered = [np.asarray(track, dtype=np.float64).copy() for track in sorted(tracks, key=lambda value: value[0])]
+    for index in range(1, len(ordered)):
+        ordered[index] += max(0.0, float(np.max(ordered[index - 1] + min_gap - ordered[index])))
+    minimum, maximum = min(float(track.min()) for track in ordered), max(float(track.max()) for track in ordered)
+    if maximum > high:
+        shift = high - maximum
+        ordered = [track + shift for track in ordered]
+    if minimum < low:
+        shift = low - minimum
+        ordered = [track + shift for track in ordered]
+    # If an unusually dense scene cannot fit with the requested gap, compress
+    # all tracks together rather than allowing an accidental crossing.
+    span = max(float(track.max()) for track in ordered) - min(float(track.min()) for track in ordered)
+    available = high - low
+    if span > available:
+        scale = available / max(span, 1e-8)
+        origin = min(float(track.min()) for track in ordered)
+        ordered = [low + (track - origin) * scale for track in ordered]
+    return [np.clip(track, low, high) for track in ordered]
 
 
 def generate_markov_visibility(
@@ -130,4 +197,3 @@ def make_relation_config(config: Optional[Dict[str, float]] = None) -> Dict[str,
     config = {str(k): max(0.0, float(v)) for k, v in config.items()}
     total = sum(config.values()) or 1.0
     return {key: value / total for key, value in config.items()}
-

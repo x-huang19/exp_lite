@@ -52,6 +52,8 @@ def _args() -> argparse.Namespace:
     parser.add_argument("--n-freq", type=int, default=256)
     parser.add_argument("--sample-rate", type=int, default=DEFAULT_SIMULATION_CONFIG.sample_rate)
     parser.add_argument("--dpi", type=int, default=140)
+    parser.add_argument("--variation-range", type=float, nargs=2, default=[2.0, 5.0], metavar=("MIN_HZ", "MAX_HZ"),
+                        help="Total excursion range for non-constant tracks (default: 2 5 Hz).")
     parser.add_argument(
         "--track-types", nargs="+", choices=TRACK_TYPES, default=TRACK_TYPES,
         help="Track types to render (default: all five types).",
@@ -149,6 +151,7 @@ def generate_visualizations(args: argparse.Namespace) -> List[Dict]:
                 n_frames=args.n_frames,
                 sample_rate=args.sample_rate,
                 track_types={track_type: 1.0},
+                variation_ranges={track_type: [0.0, 0.0] if track_type == "constant" else list(args.variation_range)},
                 line_relation={"separated": 1.0},
                 rng=rng,
             )
