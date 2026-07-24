@@ -1,4 +1,5 @@
 import torch
+from types import SimpleNamespace
 from omegaconf import OmegaConf
 
 from src.callbacks.freq_line_curriculum import FreqLineCurriculumCallback
@@ -75,3 +76,13 @@ def test_role_checkpoints_have_distinct_reloadable_state_keys():
     anchor = FreqLineModelCheckpoint(monitor="val_line_f1", mode="max", freq_line_role="anchor")
     legacy = FreqLineModelCheckpoint(monitor="val_line_f1", mode="max", freq_line_role="legacy")
     assert anchor.state_key != legacy.state_key
+
+
+def test_mixed_override_updates_every_optimizer_param_group():
+    cfg = _root_cfg(mixed_lr=1.0e-5, mixed_lr_mode="override")
+    callback = FreqLineCurriculumCallback()
+    optimizer = torch.optim.Adam([torch.nn.Parameter(torch.ones(())), torch.nn.Parameter(torch.ones(()))], lr=3.0e-5)
+    optimizer.add_param_group({"params": [torch.nn.Parameter(torch.ones(()))], "lr": 2.0e-5})
+    trainer = SimpleNamespace(optimizers=[optimizer], lr_scheduler_configs=[], lightning_module=None, is_global_zero=False)
+    callback._apply_mixed_controls(trainer, cfg)
+    assert all(abs(group["lr"] - 1.0e-5) < 1.0e-12 for group in optimizer.param_groups)

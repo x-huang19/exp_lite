@@ -13,9 +13,9 @@ usage() {
 
 gpu="0,1"
 frame_num=256
-# Match the historical online_ger invocation by default.  Use
-# ``--schedule constant --lr 3e-5`` for the stabilized fixed-LR ablation.
-lr_config=cycv1
+# Fixed LR is the default for all three branches.  ``--lr-config cycv1``
+# remains available for explicit historical comparisons.
+lr_config=constant
 base_lr=3e-5
 mixed_lr=1e-5
 snrs="20,22,24,26,28"
@@ -105,6 +105,12 @@ augment_flags=(True False True)
 if [ "$lr_config" != "cycv1" ] && [ "$lr_config" != "constant" ]; then
     echo "Invalid --lr-config: $lr_config (expected cycv1 or constant)" >&2
     exit 2
+fi
+
+if [ "$lr_config" = "constant" ]; then
+    echo "FreqLine LR policy: scheduler=constant fixed_stage_lr=${base_lr} mixed_stage_lr=${mixed_lr} mixed_lr_mode=override"
+else
+    echo "FreqLine LR policy: scheduler=cyclic fixed_stage_lr=base_lr=1e-6,max_lr=1e-4 mixed_stage_lr=legacy mixed_lr_mode=legacy"
 fi
 
 IFS=',' read -r -a snr_values <<< "$snrs"

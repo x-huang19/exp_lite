@@ -7,6 +7,7 @@ from src.metrics.freq_line_diagnostics import (
     prepare_segmentation_target,
 )
 from src.model.FreqLineNetV3 import FreqLineNetV3Model, FreqLineNetV3ModelConfig
+from src.task.LineSpecDetec import LineSpecDetecTask
 
 
 def _tiny_config(**overrides):
@@ -111,3 +112,23 @@ def test_validation_and_inference_share_deterministic_target_and_input_path():
     assert torch.equal(val_target, inf_target)
     assert torch.allclose(val_prob, inf_prob)
     assert torch.allclose(val_logits, inf_logits)
+
+
+def test_forward_crop_keeps_valid_mask_aligned_with_label():
+    model = FreqLineNetV3Model(_tiny_config(frame_num_max=4, freq_num=4))
+    x = torch.randn(1, 1, 6, 4)
+    label = torch.zeros(1, 1, 6, 4)
+    valid = torch.ones_like(label)
+    valid[:, :, 2:4] = 0.0
+    prepared, cropped_label, cropped_valid, frame_start, _ = model._prepare(
+        x, label, valid_mask=valid, frame_start=1, crop=True
+    )
+    assert prepared.shape[-2:] == cropped_label.shape[-2:] == cropped_valid.shape[-2:] == (4, 4)
+    assert torch.equal(cropped_valid, valid[:, :, frame_start:frame_start + 4])
+
+
+def test_validation_mask_aligns_to_frequency_cropped_output():
+    reference = torch.zeros(2, 256, 256)
+    source_mask = torch.ones(2, 1, 300, 300)
+    aligned = LineSpecDetecTask._align_valid_mask(source_mask, reference)
+    assert aligned.shape == (2, 1, 256, 256)

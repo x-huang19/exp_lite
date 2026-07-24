@@ -7,7 +7,7 @@ without extending the autograd graph.
 
 from __future__ import annotations
 
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 import torch
 import torch.nn as nn
@@ -20,6 +20,18 @@ def _check_shapes(logits: Tensor, target: Tensor) -> None:
         raise ValueError(f"Loss shape mismatch: {tuple(logits.shape)} != {tuple(target.shape)}")
     if logits.ndim != 4 or logits.shape[1] != 1:
         raise ValueError("FreqLine losses expect [B,1,T,F] tensors")
+
+
+def _valid_or_ones(logits: Tensor, valid_mask: Optional[Tensor]) -> Tensor:
+    if valid_mask is None:
+        return torch.ones_like(logits, dtype=torch.float32)
+    if valid_mask.ndim == 3:
+        valid_mask = valid_mask.unsqueeze(1)
+    if valid_mask.shape != logits.shape:
+        raise ValueError(
+            f"valid_mask shape mismatch: {tuple(valid_mask.shape)} != {tuple(logits.shape)}"
+        )
+    return valid_mask.float().clamp(0.0, 1.0)
 
 
 class AsymmetricFocalLoss(nn.Module):
@@ -54,23 +66,24 @@ class AsymmetricFocalLoss(nn.Module):
         self.negative_term_weight = float(negative_term_weight)
         self.eps = float(eps)
 
-    def forward(self, logits: Tensor, target: Tensor) -> Dict[str, Tensor]:
+    def forward(self, logits: Tensor, target: Tensor, valid_mask: Optional[Tensor] = None) -> Dict[str, Tensor]:
         _check_shapes(logits, target)
         logits_fp32 = logits.float()
         target_fp32 = target.float().clamp(0.0, 1.0)
+        valid = _valid_or_ones(logits, valid_mask).to(logits_fp32)
         bce = F.binary_cross_entropy_with_logits(logits_fp32, target_fp32, reduction="none")
         probability = torch.sigmoid(logits_fp32)
         positive_factor = (1.0 - probability).clamp_min(self.eps).pow(self.gamma_pos)
         negative_factor = probability.clamp_min(self.eps).pow(self.gamma_neg)
-        positive = self.alpha_pos * positive_factor * bce * target_fp32
-        negative = self.alpha_neg * negative_factor * bce * (1.0 - target_fp32)
+        positive = self.alpha_pos * positive_factor * bce * target_fp32 * valid
+        negative = self.alpha_neg * negative_factor * bce * (1.0 - target_fp32) * valid
         if self.normalization == "per_class":
-            positive_count = target_fp32.sum().clamp_min(1.0)
-            negative_count = (1.0 - target_fp32).sum().clamp_min(1.0)
+            positive_count = (target_fp32 * valid).sum().clamp_min(1.0)
+            negative_count = ((1.0 - target_fp32) * valid).sum().clamp_min(1.0)
             loss_pos = positive.sum() / positive_count
             loss_neg = negative.sum() / negative_count
         else:
-            denominator = target_fp32.new_tensor(float(target_fp32.numel())).clamp_min(1.0)
+            denominator = valid.sum().clamp_min(1.0)
             loss_pos = positive.sum() / denominator
             loss_neg = negative.sum() / denominator
         return {
@@ -93,17 +106,18 @@ class FrequencyRingLoss(nn.Module):
         self.mode = str(mode)
         self.eps = float(eps)
 
-    def forward(self, logits: Tensor, target: Tensor) -> Dict[str, Tensor]:
+    def forward(self, logits: Tensor, target: Tensor, valid_mask: Optional[Tensor] = None) -> Dict[str, Tensor]:
         _check_shapes(logits, target)
         logits_fp32 = logits.float()
-        target_binary = target.float().clamp(0.0, 1.0) > 0.5
+        valid = _valid_or_ones(logits, valid_mask).to(torch.bool)
+        target_binary = (target.float().clamp(0.0, 1.0) > 0.5) & valid
         expanded = F.max_pool2d(
             target_binary.float(),
             kernel_size=(1, 2 * self.radius + 1),
             stride=1,
             padding=(0, self.radius),
         ) > 0.5
-        ring = expanded & ~target_binary
+        ring = expanded & ~target_binary & valid
         ring_count = ring.sum().float()
         probability = torch.sigmoid(logits_fp32)
         if self.mode == "bce":
@@ -139,21 +153,22 @@ class TopKHardNegativeLoss(nn.Module):
         self.min_k = int(min_k)
         self.max_k = int(max_k)
 
-    def forward(self, logits: Tensor, target: Tensor) -> Dict[str, Tensor]:
+    def forward(self, logits: Tensor, target: Tensor, valid_mask: Optional[Tensor] = None) -> Dict[str, Tensor]:
         _check_shapes(logits, target)
         logits_fp32 = logits.float()
         target_binary = target.float() > 0.5
+        valid = _valid_or_ones(logits, valid_mask).to(torch.bool)
         batch = logits_fp32.shape[0]
         selected_losses = []
         selected_probabilities = []
         selected_k = []
         for index in range(batch):
             flat_logits = logits_fp32[index].reshape(-1)
-            negative = ~target_binary[index].reshape(-1)
+            negative = (~target_binary[index] & valid[index]).reshape(-1)
             negative_logits = flat_logits[negative]
             if negative_logits.numel() == 0:
                 continue
-            positive_count = int(target_binary[index].sum().item())
+            positive_count = int((target_binary[index] & valid[index]).sum().item())
             k = int(self.negative_positive_ratio * positive_count)
             k = max(self.min_k, min(self.max_k, k))
             k = min(k, int(negative_logits.numel()))
@@ -185,22 +200,40 @@ class H0TopKLoss(TopKHardNegativeLoss):
     def __init__(self, topk_ratio: float = 0.02, min_k: int = 32, max_k: int = 8192):
         super().__init__(negative_positive_ratio=topk_ratio, min_k=min_k, max_k=max_k)
 
-    def forward(self, logits: Tensor, h0_mask: Tensor) -> Dict[str, Tensor]:
+    def forward(
+        self,
+        logits: Tensor,
+        h0_mask: Tensor,
+        valid_mask: Optional[Tensor] = None,
+    ) -> Dict[str, Tensor]:
         _check_shapes(logits, torch.zeros_like(logits))
         if h0_mask.numel() != logits.shape[0]:
             raise ValueError("h0_mask must contain one flag per batch sample")
         selected = logits[h0_mask.bool()]
+        selected_valid = None
+        if valid_mask is not None:
+            selected_valid = _valid_or_ones(logits, valid_mask)[h0_mask.bool()]
         if selected.numel() == 0:
             zero = logits.sum() * 0.0
             return {"loss": zero, "h0_fraction": h0_mask.float().mean().detach()}
         flat = selected.float().reshape(selected.shape[0], -1)
+        if selected_valid is not None:
+            flat_valid = selected_valid.reshape(selected_valid.shape[0], -1).bool()
+        else:
+            flat_valid = torch.ones_like(flat, dtype=torch.bool)
         values = []
         probabilities = []
-        for row in flat:
-            k = min(max(self.min_k, int(self.topk_ratio * row.numel())), self.max_k, row.numel())
-            top = torch.topk(row, k=k, largest=True, sorted=False).values
+        for row, row_valid in zip(flat, flat_valid):
+            candidates = row[row_valid]
+            if candidates.numel() == 0:
+                continue
+            k = min(max(self.min_k, int(self.topk_ratio * candidates.numel())), self.max_k, candidates.numel())
+            top = torch.topk(candidates, k=k, largest=True, sorted=False).values
             values.append(F.softplus(top).mean())
             probabilities.append(torch.sigmoid(top))
+        if not values:
+            zero = logits.sum() * 0.0
+            return {"loss": zero, "h0_fraction": h0_mask.float().mean().detach()}
         probs = torch.cat(probabilities)
         return {
             "loss": torch.stack(values).mean(),

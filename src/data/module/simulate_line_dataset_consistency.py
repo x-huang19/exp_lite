@@ -139,10 +139,16 @@ class DatasetOnlineGenerateConsistency:
         neg_label_tensor = torch.tensor(neg_label, dtype=torch.float32).unsqueeze_(0)
 
         p = self.pipeline[0]
+        pos_valid_mask = torch.ones_like(pos_label_tensor)
+        neg_valid_mask = torch.ones_like(neg_label_tensor)
         if self._pick(self.cfg.pos_time_masking, self.cfg.time_masking):
-            pos_tensor = p.process_spec_TimeMasking_only(pos_tensor)
+            pos_tensor, pos_valid_mask = p.process_spec_time_masking(
+                pos_tensor, return_valid_mask=True
+            )
         if self._pick(self.cfg.neg_time_masking, self.cfg.time_masking):
-            neg_tensor = p.process_spec_TimeMasking_only(neg_tensor)
+            neg_tensor, neg_valid_mask = p.process_spec_time_masking(
+                neg_tensor, return_valid_mask=True
+            )
 
         sample = SLPDS(
             key=f'pair_random_generate_{idx}',
@@ -150,6 +156,8 @@ class DatasetOnlineGenerateConsistency:
             pos_label=pos_label_tensor,
             neg_input=neg_tensor,
             neg_label=neg_label_tensor,
+            pos_valid_mask=pos_valid_mask,
+            neg_valid_mask=neg_valid_mask,
         )
         return sample
 
@@ -171,7 +179,8 @@ class TestDataset:
             for line in lines:
                 data = line.split()
                 wav, label = data[0], data[1]
-                self.datalist.append([wav, label])
+                explicit_h0 = None if len(data) < 3 else bool(int(data[2]))
+                self.datalist.append([wav, label, explicit_h0])
 
     @staticmethod
     def load_one_dataset(spk2wav):
@@ -182,16 +191,23 @@ class TestDataset:
         return len(self.datalist)
 
     def __getitem__(self, idx):
-        spec_path, label_path = self.datalist[idx]
+        spec_path, label_path, explicit_h0 = self.datalist[idx]
         spec = np.load(spec_path)
         label = np.load(label_path)
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
+        is_noise_only = (
+            bool(explicit_h0)
+            if explicit_h0 is not None
+            else bool(label_tensor.max().item() <= 0.0)
+        )
 
         sample = SLDS(
             key=f'{Path(spec_path).stem}_{idx}',
             ground_truth=label_tensor,
             network_input=spec_tensor,
+            is_noise_only=is_noise_only,
+            valid_mask=torch.ones_like(label_tensor),
         )
         return sample
 

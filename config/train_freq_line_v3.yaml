@@ -12,7 +12,7 @@ defaults:
 git_commit: null
 seed: 6
 gpus: 1
-find_unused_parameters: false
+find_unused_parameters: true
 strategy: ddp
 
 project_name: freq_line_v3
@@ -55,6 +55,13 @@ curriculum:
   mixed_ls_loss_weight: 0.03
   freeze_stage1: true
   freeze_clgi_gamma: true
+
+# Robust validation augmentation is explicit and independent of the training
+# branch.  The dataset fields below are consumed by WavDataModule.setup().
+robust_validation:
+  time_masking: false
+  intermittency: true
+  freq_shift: true
 curriculum_state_path: null
 curriculum_train_dir: /workplace/exp_lite/data/simulate_offline
 curriculum_h0_dir: /workplace/exp_lite/data/simulate_offline/h0
@@ -81,6 +88,9 @@ data:
     robust_val_samples: 600
     robust_snr_range: [-28, -18]
     robust_val_seed: 1729
+    robust_time_masking: ${robust_validation.time_masking}
+    robust_intermittency: ${robust_validation.intermittency}
+    robust_freq_shift: ${robust_validation.freq_shift}
     allow_noise_only: true
     h0_ratio: 0.10
     offline_h0_enabled: true

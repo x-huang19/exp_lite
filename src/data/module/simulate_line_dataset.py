@@ -99,6 +99,7 @@ class Dataset:
             ground_truth=label_tensor,  # 使用label作为ground_truth
             network_input=spec_tensor,    # 使用wav作为network_input
             is_noise_only=is_noise_only,
+            valid_mask=torch.ones_like(label_tensor),
         )
 
         return sample
@@ -156,6 +157,7 @@ class DatasetOnline:
             ground_truth=label_tensor.squeeze(0),  # 使用label作为ground_truth
             network_input=network_input.unsqueeze_(0),    # 使用wav作为network_input
             is_noise_only=False,
+            valid_mask=torch.ones_like(label_tensor.squeeze(0)),
         )
 
         return sample
@@ -245,14 +247,19 @@ class DatasetOnlineGenerate:
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
         p = self.pipeline[0]
-        if self.cfg.time_masking:
-            spec_tensor = p.process_spec_TimeMasking_only(spec_tensor)
+        if self.cfg.time_masking and not is_noise_only:
+            spec_tensor, valid_mask = p.process_spec_time_masking(
+                spec_tensor, return_valid_mask=True
+            )
+        else:
+            valid_mask = torch.ones_like(label_tensor)
 
         sample = SLDS(
             key=f'random_generate_{idx}',  # 使用文件名+索引作为唯一标识
             ground_truth=label_tensor,  # 使用label作为ground_truth
             network_input=spec_tensor,    # 使用wav作为network_input
             is_noise_only=is_noise_only,
+            valid_mask=valid_mask,
         )
 
         return sample
@@ -265,7 +272,9 @@ class DatasetOnlineGenerateRandomLength:
     '''
     在线生成仿真数据, 并且实现每个batch的帧长和断续blocksize参数不一致, 实现变长序列的训练
     '''
-    def __init__(self, cfg) -> None:
+    def __init__(self, cfg, pipeline=None) -> None:
+        self.cfg = cfg
+        self.pipeline = pipeline
         print(cfg.len_each_epoch)
         self.datalist = [i for i in range(cfg.len_each_epoch)] # 用于传递给dotaloader
         self.h0_sample_count = (
@@ -305,7 +314,8 @@ class TestDataset:
             for line in lines:
                 data = line.split() 
                 wav, label = data[0], data[1]
-                self.datalist.append([name, wav, label])
+                explicit_h0 = None if len(data) < 3 else bool(int(data[2]))
+                self.datalist.append([name, wav, label, explicit_h0])
 
     @staticmethod
     def load_one_dataset(spk2wav):
@@ -317,19 +327,25 @@ class TestDataset:
 
     def __getitem__(self, idx):
 
-        name, spec_path, label_path = self.datalist[idx]
+        name, spec_path, label_path, explicit_h0 = self.datalist[idx]
         
         # 加载wav和label的npy文件
         spec = np.load(spec_path) # [150, 300]
         label = np.load(label_path) # [150, 300]
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
+        is_noise_only = (
+            bool(explicit_h0)
+            if explicit_h0 is not None
+            else bool(label_tensor.max().item() <= 0.0)
+        )
         
         sample = SLDS(
             key=f'{name}_{Path(spec_path).stem}_{idx}',  # preserve validation source/SNR metadata
             ground_truth=label_tensor,  # 使用label作为ground_truth
             network_input=spec_tensor,    # 使用wav作为network_input
-            is_noise_only=False,
+            is_noise_only=is_noise_only,
+            valid_mask=torch.ones_like(label_tensor),
         )
 
         return sample
@@ -369,6 +385,11 @@ class SimulateConfig:
     robust_val_samples: int = 600
     robust_snr_range: list = field(default_factory=lambda: [-28, -18])
     robust_val_seed: int = 1729
+    # Robust validation augmentation is explicit rather than inherited from
+    # the training branch through deepcopy.
+    robust_time_masking: bool = False
+    robust_intermittency: bool = True
+    robust_freq_shift: bool = True
 
 class RandomLengthCollate:
     '''
@@ -402,6 +423,7 @@ class RandomLengthCollate:
         label_list = []
         keys = []
         is_noise_only_list = []
+        valid_mask_list = []
         for idx in batch_indices:
             is_noise_only = _is_h0_index(
                 idx,
@@ -435,13 +457,18 @@ class RandomLengthCollate:
             spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
             label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
             p = self.pipeline[0]
-            if self.cfg.time_masking:
-                spec_tensor = p.process_spec_TimeMasking_only(spec_tensor)
+            if self.cfg.time_masking and not is_noise_only:
+                spec_tensor, valid_mask = p.process_spec_time_masking(
+                    spec_tensor, return_valid_mask=True
+                )
+            else:
+                valid_mask = torch.ones_like(label_tensor)
 
             spec_list.append(spec_tensor)
             label_list.append(label_tensor)
             keys.append(f'random_generate_{idx}_frame_{length}')
             is_noise_only_list.append(is_noise_only)
+            valid_mask_list.append(valid_mask)
 
         network_input = torch.stack(spec_list, dim=0)
         ground_truth = torch.stack(label_list, dim=0)
@@ -452,6 +479,7 @@ class RandomLengthCollate:
             network_input=network_input,
             ground_truth=ground_truth,
             is_noise_only=torch.tensor(is_noise_only_list, dtype=torch.bool),
+            valid_mask=torch.stack(valid_mask_list, dim=0),
         )
 
 @dataclass
@@ -497,7 +525,7 @@ class WavDataModule(LightningDataModule):
                         self.pipeline
                     )
                 else:
-                    self.dataset = DatasetOnlineGenerateRandomLength(self.cfg)
+                    self.dataset = DatasetOnlineGenerateRandomLength(self.cfg, self.pipeline)
             else:
                 self.dataset = DatasetOnline(
                     self.cfg.name,
@@ -533,11 +561,12 @@ class WavDataModule(LightningDataModule):
             self.robust_cfg.random_snr = True
             self.robust_cfg.num_lines_type = "L"
             # Robust validation is deliberately independent of the selected
-            # training branch (including online-noaugment): retain the full
-            # intermittency/frequency-shift nuisance population while using
-            # its own random-SNR worker seed.
-            self.robust_cfg.intermittency = True
-            self.robust_cfg.freq_shift = True
+            # training branch (including online-noaugment).  Each runtime
+            # augmentation is explicitly configured; no value is inherited
+            # accidentally from the training dataset.
+            self.robust_cfg.time_masking = bool(getattr(self.cfg, "robust_time_masking", False))
+            self.robust_cfg.intermittency = bool(getattr(self.cfg, "robust_intermittency", True))
+            self.robust_cfg.freq_shift = bool(getattr(self.cfg, "robust_freq_shift", True))
             self.robust_cfg.intermittency_on_prob = 0.7
             self.robust_cfg.jitter_prob = 0.2
             self.robust_cfg.snr_range = list(getattr(self.cfg, "robust_snr_range", [-28, -18]))

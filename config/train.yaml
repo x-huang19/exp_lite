@@ -14,7 +14,7 @@ defaults:
 git_commit: None
 seed: 7777
 gpus: 1
-find_unused_parameters: False
+find_unused_parameters: True
 strategy: ddp
 
 project_name: debug
@@ -59,6 +59,11 @@ curriculum:
   mixed_ls_loss_weight: 0.03
   freeze_stage1: true
   freeze_clgi_gamma: true
+
+robust_validation:
+  time_masking: false
+  intermittency: true
+  freq_shift: true
 curriculum_state_path: null
 curriculum_train_dir: /workplace/exp_lite/data/simulate_offline
 curriculum_h0_dir: /workplace/exp_lite/data/simulate_offline/h0

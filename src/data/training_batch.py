@@ -1,5 +1,5 @@
 import dataclasses
-from typing import List
+from typing import List, Optional
 
 import torch
 import random
@@ -19,6 +19,8 @@ class SpecLineDataSample:
     # Explicit generator provenance.  Legacy datasets omit this field and
     # receive the backwards-compatible False default.
     is_noise_only: bool = False
+    # 1 for observed pixels and 0 for pixels hidden by an input augmentation.
+    valid_mask: Optional[Tensor] = None
 
 @dataclasses.dataclass
 class SpecLineDataBatch:
@@ -28,7 +30,8 @@ class SpecLineDataBatch:
     network_input: Tensor
     ground_truth: Tensor
     valid: bool = True
-    is_noise_only: Tensor = None
+    is_noise_only: Optional[Tensor] = None
+    valid_mask: Optional[Tensor] = None
 
     def __len__(self):
         return self.batch_size
@@ -42,6 +45,7 @@ class SpecLineDataBatch:
                 self.ground_truth.to(device),
                 self.valid,
                 self.is_noise_only.to(device) if isinstance(self.is_noise_only, Tensor) else self.is_noise_only,
+                self.valid_mask.to(device) if isinstance(self.valid_mask, Tensor) else self.valid_mask,
             )
         else:
             return self
@@ -57,6 +61,11 @@ class SpecLineDataBatch:
         is_noise_only = default_collate([
             bool(getattr(sample, "is_noise_only", False)) for sample in lst
         ]).to(dtype=torch.bool)
+        valid_mask = default_collate([
+            sample.valid_mask if isinstance(sample.valid_mask, Tensor)
+            else torch.ones_like(sample.ground_truth, dtype=torch.float32)
+            for sample in lst
+        ]).to(dtype=torch.float32)
 
         return SpecLineDataBatch(
             batch_size=batch_size,
@@ -64,6 +73,7 @@ class SpecLineDataBatch:
             network_input=network_input,
             ground_truth=ground_truth,
             is_noise_only=is_noise_only,
+            valid_mask=valid_mask,
         )
     
 @dataclasses.dataclass
@@ -73,6 +83,8 @@ class SpecLinePairDataSample:
     pos_label: Tensor
     neg_input: Tensor
     neg_label: Tensor
+    pos_valid_mask: Optional[Tensor] = None
+    neg_valid_mask: Optional[Tensor] = None
 
 @dataclasses.dataclass
 class SpecLinePairDataBatch:
@@ -83,6 +95,8 @@ class SpecLinePairDataBatch:
     neg_input: Tensor
     neg_label: Tensor
     valid: bool = True
+    pos_valid_mask: Optional[Tensor] = None
+    neg_valid_mask: Optional[Tensor] = None
 
     def __len__(self):
         return self.batch_size
@@ -96,6 +110,9 @@ class SpecLinePairDataBatch:
                 self.pos_label.to(device),
                 self.neg_input.to(device),
                 self.neg_label.to(device),
+                self.valid,
+                self.pos_valid_mask.to(device) if isinstance(self.pos_valid_mask, Tensor) else self.pos_valid_mask,
+                self.neg_valid_mask.to(device) if isinstance(self.neg_valid_mask, Tensor) else self.neg_valid_mask,
             )
         else:
             return self
@@ -110,6 +127,16 @@ class SpecLinePairDataBatch:
         pos_label = default_collate([sample.pos_label for sample in lst])
         neg_input = default_collate([sample.neg_input for sample in lst])
         neg_label = default_collate([sample.neg_label for sample in lst])
+        pos_valid_mask = default_collate([
+            sample.pos_valid_mask if isinstance(sample.pos_valid_mask, Tensor)
+            else torch.ones_like(sample.pos_label, dtype=torch.float32)
+            for sample in lst
+        ]).to(dtype=torch.float32)
+        neg_valid_mask = default_collate([
+            sample.neg_valid_mask if isinstance(sample.neg_valid_mask, Tensor)
+            else torch.ones_like(sample.neg_label, dtype=torch.float32)
+            for sample in lst
+        ]).to(dtype=torch.float32)
 
         return SpecLinePairDataBatch(
             batch_size=batch_size,
@@ -118,6 +145,8 @@ class SpecLinePairDataBatch:
             pos_label=pos_label,
             neg_input=neg_input,
             neg_label=neg_label,
+            pos_valid_mask=pos_valid_mask,
+            neg_valid_mask=neg_valid_mask,
         )
 
 

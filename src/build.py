@@ -155,7 +155,17 @@ def build_trainer(cfg:DictConfig) -> Trainer:
     # else:
     #     strategy = DDPStrategy(find_unused_parameters=cfg.find_unused_parameters)
     
-    strategy = DDPStrategy(find_unused_parameters=cfg.find_unused_parameters)
+    # FreqLineNetV3 changes ``requires_grad`` at the fixed-SNR -> mixed
+    # curriculum boundary (Stage1/CLGI gamma freezing).  DDP must therefore
+    # discover unused parameters even if an older config still says false.
+    find_unused_parameters = bool(cfg.find_unused_parameters)
+    if (
+        cfg.model.get("model_name", "") == "FreqLineNetV3"
+        and str(cfg.get("train_type", "")) in ("online_ger", "offline")
+        and bool((cfg.get("curriculum") or {}).get("enabled", True))
+    ):
+        find_unused_parameters = True
+    strategy = DDPStrategy(find_unused_parameters=find_unused_parameters)
     Trainer = instantiate(
         cfg.trainer,
         strategy=strategy,

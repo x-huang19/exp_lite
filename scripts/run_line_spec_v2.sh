@@ -210,6 +210,8 @@ function run() {
                       model.use_pair_consistency=$use_pair_consistency model.pair_consistency_weight=$consistency_a
                       model.target_threshold=0.2
                       data.dataset.robust_validation=True data.dataset.robust_val_samples=600
+                      data.dataset.robust_time_masking=False
+                      data.dataset.robust_intermittency=True data.dataset.robust_freq_shift=True
                       data.dataset.allow_noise_only=True data.dataset.h0_ratio=0.10
                       data.dataloader.val_batch_size=$batch_size
                       callback.checkpoint.monitor=val_line_f1 callback.checkpoint.mode=max
@@ -300,6 +302,11 @@ function run() {
     else
         echo invalid lrconfig: $lrconfig
         exit 1
+    fi
+    if [ "$lrconfig" == 'constant' ]; then
+        echo "FreqLine LR policy: scheduler=constant fixed_stage_lr=${FREQ_LINE_BASE_LR:-3e-5} mixed_stage_lr=${FREQ_LINE_MIXED_LR:-1e-5} mixed_lr_mode=${FREQ_LINE_MIXED_LR_MODE:-override}"
+    elif [ "$lrconfig" == 'cycv1' ]; then
+        echo "FreqLine LR policy: scheduler=cyclic fixed_stage_lr=base=1e-6,max=1e-4 mixed_stage_lr=${FREQ_LINE_MIXED_LR:-1e-5} mixed_lr_mode=${FREQ_LINE_MIXED_LR_MODE:-legacy}"
     fi
 
     mod=${data}_${lrconfig}

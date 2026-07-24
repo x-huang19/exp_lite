@@ -104,11 +104,29 @@ class LineSpecDetecTask(BaseTask):
     
     def prepare(self, batch: SLDB):
         if hasattr(batch, "pos_input"):
-            return batch.pos_input, batch.pos_label, batch.neg_input, batch.neg_label, True, None
+            return (
+                batch.pos_input,
+                batch.pos_label,
+                batch.neg_input,
+                batch.neg_label,
+                True,
+                None,
+                getattr(batch, "pos_valid_mask", None),
+                getattr(batch, "neg_valid_mask", None),
+            )
 
         audio_input = batch.network_input  # B 1 2000*500
         label = batch.ground_truth
-        return audio_input, label, None, None, False, getattr(batch, "is_noise_only", None)
+        return (
+            audio_input,
+            label,
+            None,
+            None,
+            False,
+            getattr(batch, "is_noise_only", None),
+            getattr(batch, "valid_mask", None),
+            None,
+        )
     
     def on_train_epoch_start(self):
         if self.is_freq_line_v3:
@@ -139,7 +157,37 @@ class LineSpecDetecTask(BaseTask):
                 f"effective_h0_weight={getattr(model, 'h0_weight', None)} "
                 f"target_threshold={model.target_threshold}"
             )
+            datamodule = getattr(self.trainer, "datamodule", None)
+            dataset_cfg = getattr(datamodule, "cfg", None)
+            robust_cfg = getattr(datamodule, "robust_cfg", None)
+            print(
+                "FreqLine augmentation config: "
+                "anchor_time_masking=False "
+                f"train_time_masking={bool(getattr(dataset_cfg, 'time_masking', False))} "
+                f"robust_time_masking={bool(getattr(robust_cfg, 'time_masking', False))} "
+                f"robust_intermittency={bool(getattr(robust_cfg, 'intermittency', False))} "
+                f"robust_freq_shift={bool(getattr(robust_cfg, 'freq_shift', False))}"
+            )
             scheduler = self.scheduler.get("scheduler") if isinstance(self.scheduler, dict) else self.scheduler
+            root_cfg = getattr(self, "hparams", None)
+            curriculum_cfg = root_cfg.get("curriculum", {}) if root_cfg is not None else {}
+            if scheduler is None:
+                scheduler_name = "fixed"
+                fixed_stage_lr = None
+            else:
+                scheduler_name = scheduler.__class__.__name__
+                fixed_stage_lr = getattr(scheduler, "base_lrs", None)
+            if fixed_stage_lr is None and root_cfg is not None:
+                optim_cfg = root_cfg.get("optim", {})
+                algo_cfg = optim_cfg.get("algo", {}) if hasattr(optim_cfg, "get") else {}
+                fixed_stage_lr = algo_cfg.get("lr", None) if hasattr(algo_cfg, "get") else None
+            print(
+                "FreqLine LR policy: "
+                f"scheduler={scheduler_name} "
+                f"fixed_stage_lr={fixed_stage_lr} "
+                f"mixed_stage_lr={curriculum_cfg.get('mixed_lr', None)} "
+                f"mixed_lr_mode={curriculum_cfg.get('mixed_lr_mode', None)}"
+            )
             if scheduler is not None:
                 step_size_up = getattr(scheduler, "step_size_up", None)
                 step_size_down = getattr(scheduler, "step_size_down", None)
@@ -256,7 +304,7 @@ class LineSpecDetecTask(BaseTask):
         if getattr(self.model, "last_decoder_stats", None):
             self._add_freq_stat(stats, "decoder_count", torch.tensor(float(batch_size), device=self.device))
 
-    def _update_freq_snr_stats(self, logits: torch.Tensor, target: torch.Tensor, keys):
+    def _update_freq_snr_stats(self, logits: torch.Tensor, target: torch.Tensor, keys, valid_mask=None):
         for index, key in enumerate(keys):
             match = re.search(r"snr_-?(\d+)", str(key))
             if match is None:
@@ -265,6 +313,7 @@ class LineSpecDetecTask(BaseTask):
             stats = self._freq_snr_stats.setdefault(snr_key, {})
             sample_stats = compute_segmentation_diagnostics(
                 logits[index:index + 1], target[index:index + 1], self.threshold,
+                valid_mask=None if valid_mask is None else valid_mask[index:index + 1],
             )
             for name, value in sample_stats.items():
                 self._add_freq_stat(stats, name, value)
@@ -277,11 +326,18 @@ class LineSpecDetecTask(BaseTask):
         target: torch.Tensor,
         keys,
         loss: torch.Tensor,
+        valid_mask=None,
     ) -> None:
         """Keep lightweight per-sample validation rows for stage evaluation."""
         destination = self._freq_robust_sample_rows if prefix == "robust" else self._freq_val_sample_rows
         target_binary = target > 0.5
         prediction_binary = prediction > self.threshold
+        if valid_mask is not None:
+            if valid_mask.ndim == 4:
+                valid_mask = valid_mask[:, 0]
+            valid_mask = valid_mask > 0.5
+            prediction_binary = prediction_binary & valid_mask
+            target_binary = target_binary & valid_mask
         for index in range(prediction.shape[0]):
             pred = prediction_binary[index]
             truth = target_binary[index]
@@ -291,7 +347,14 @@ class LineSpecDetecTask(BaseTask):
             precision = tp / (tp + fp).clamp_min(1.0)
             recall = tp / (tp + fn).clamp_min(1.0)
             f1 = 2.0 * precision * recall / (precision + recall).clamp_min(1e-9)
-            lla = LLA_metric(prediction[index], target[index], self.threshold, 1.0)
+            lla = LLA_metric(
+                prediction[index] * valid_mask[index].to(prediction.dtype)
+                if valid_mask is not None else prediction[index],
+                target[index] * valid_mask[index].to(target.dtype)
+                if valid_mask is not None else target[index],
+                self.threshold,
+                1.0,
+            )
             destination.append({
                 "population": "robust" if prefix == "robust" else "anchor",
                 "key": str(keys[index]),
@@ -386,6 +449,16 @@ class LineSpecDetecTask(BaseTask):
             / reduced.get("sample_count", pixels).clamp_min(1.0),
             "h0_false_alarm": reduced.get("h0_false_alarm_count", torch.tensor(0.0, device=self.device))
             / reduced.get("h0_pixel_count", torch.tensor(1.0, device=self.device)).clamp_min(1.0),
+            "valid_pixel_ratio": reduced.get("valid_pixel_count", torch.tensor(0.0, device=self.device))
+            / (reduced.get("valid_pixel_count", torch.tensor(0.0, device=self.device))
+               + reduced.get("masked_pixel_count", torch.tensor(0.0, device=self.device))).clamp_min(1.0),
+            "masked_pixel_ratio": reduced.get("masked_pixel_count", torch.tensor(0.0, device=self.device))
+            / (reduced.get("valid_pixel_count", torch.tensor(0.0, device=self.device))
+               + reduced.get("masked_pixel_count", torch.tensor(0.0, device=self.device))).clamp_min(1.0),
+            "masked_positive_ratio": reduced.get("masked_positive_count", torch.tensor(0.0, device=self.device))
+            / (reduced.get("masked_positive_count", torch.tensor(0.0, device=self.device))
+               + reduced.get("positive_count", torch.tensor(0.0, device=self.device))).clamp_min(1.0),
+            "loss_valid_pixel_count": reduced.get("valid_pixel_count", torch.tensor(0.0, device=self.device)),
         }
         values["fp_distance_p95"] = values["mean_batch_fp_distance_p95"]
         values["predicted_line_width_p95"] = values["mean_batch_predicted_line_width_p95"]
@@ -473,9 +546,24 @@ class LineSpecDetecTask(BaseTask):
         return iou.mean(), dice.mean(), pixel_f1.mean()
 
     @staticmethod
-    def _compute_line_point_metrics(pred: torch.Tensor, target: torch.Tensor, threshold: float = 0.5):
+    def _compute_line_point_metrics(
+        pred: torch.Tensor,
+        target: torch.Tensor,
+        threshold: float = 0.5,
+        valid_mask: Optional[torch.Tensor] = None,
+    ):
         pred_bin = (pred > threshold).float()
         target_bin = (target > 0.5).float()
+        if valid_mask is not None:
+            if valid_mask.ndim == 4:
+                valid_mask = valid_mask[:, 0]
+            if valid_mask.shape != pred_bin.shape:
+                raise ValueError(
+                    f"line metric valid_mask mismatch: {tuple(valid_mask.shape)} != {tuple(pred_bin.shape)}"
+                )
+            valid_mask = valid_mask > 0.5
+            pred_bin = pred_bin * valid_mask.to(pred_bin.dtype)
+            target_bin = target_bin * valid_mask.to(target_bin.dtype)
 
         pred_flat = pred_bin.reshape(pred_bin.shape[0], -1)
         target_flat = target_bin.reshape(target_bin.shape[0], -1)
@@ -488,13 +576,42 @@ class LineSpecDetecTask(BaseTask):
         recall = true_positive / target_positive.clamp_min(1.0)
         return precision.mean(), recall.mean()
 
+    @staticmethod
+    def _align_valid_mask(valid_mask: Optional[torch.Tensor], reference: torch.Tensor):
+        """Crop a batch mask to the model output's temporal/frequency extent."""
+        if valid_mask is None:
+            return None
+        if valid_mask.ndim == 3:
+            valid_mask = valid_mask.unsqueeze(1)
+        if valid_mask.ndim != 4 or valid_mask.shape[0] != reference.shape[0]:
+            raise ValueError(
+                f"valid_mask must be [B,1,T,F] for output {tuple(reference.shape)}, "
+                f"got {tuple(valid_mask.shape)}"
+            )
+        target_frames, target_freqs = reference.shape[-2:]
+        if valid_mask.shape[-2] < target_frames or valid_mask.shape[-1] < target_freqs:
+            raise ValueError(
+                f"valid_mask spatial shape {tuple(valid_mask.shape[-2:])} is smaller than "
+                f"model output {tuple(reference.shape[-2:])}"
+            )
+        return valid_mask[:, :1, :target_frames, :target_freqs]
+
     def training_step(
         self,
         batch: SLDB,
         batch_idx: int,
         optimized_idx: Optional[int] = None,
     ):
-        audio_input, label, neg_input, neg_label, is_pair, is_noise_only = self.prepare(batch)
+        (
+            audio_input,
+            label,
+            neg_input,
+            neg_label,
+            is_pair,
+            is_noise_only,
+            valid_mask,
+            neg_valid_mask,
+        ) = self.prepare(batch)
         
         # 每个step保存一次数据
         if self.save_flag:
@@ -523,14 +640,24 @@ class LineSpecDetecTask(BaseTask):
             self._log_train_ls_loss(batch_idx)
             self._log_train_acc(pos_prob.detach(), y_cls.detach(), batch_idx)
         elif is_pair:
-            loss_Consistency, loss = self.model.forward_pair(audio_input, label, neg_input, neg_label)
+            loss_Consistency, loss = self.model.forward_pair(
+                audio_input,
+                label,
+                neg_input,
+                neg_label,
+                pos_valid_mask=valid_mask,
+                neg_valid_mask=neg_valid_mask,
+            )
             self._log_train_loss(loss.item(), batch_idx)
             self._log_train_loss_cos(loss_Consistency.item(), batch_idx)
             self._log_model_loss_components(batch_idx)
         else:
             if self.is_freq_line_v3:
                 loss_Consistency, loss = self.model.forward_train(
-                    audio_input, label, is_noise_only=is_noise_only
+                    audio_input,
+                    label,
+                    is_noise_only=is_noise_only,
+                    valid_mask=valid_mask,
                 )
             else:
                 loss_Consistency, loss = self.model.forward_train(audio_input, label)
@@ -575,7 +702,16 @@ class LineSpecDetecTask(BaseTask):
         batch_idx: int,
         dataloader_idx: int = 0,
     ):
-        audio_input, label, _, _, _, is_noise_only = self.prepare(batch)
+        (
+            audio_input,
+            label,
+            _,
+            _,
+            _,
+            is_noise_only,
+            valid_mask,
+            _,
+        ) = self.prepare(batch)
         if not self.is_freq_line_v3:
             label = (label > 0.2).float()
 
@@ -620,13 +756,24 @@ class LineSpecDetecTask(BaseTask):
             batch_size_val = audio_input.shape[0]
             if getattr(self.model, "requires_input_grad", False):
                 with torch.cuda.amp.autocast(False):
-                    output = self.model.forward_val(audio_input, label, is_noise_only=is_noise_only)
+                    if self.is_freq_line_v3:
+                        output = self.model.forward_val(
+                            audio_input,
+                            label,
+                            is_noise_only=is_noise_only,
+                            valid_mask=valid_mask,
+                        )
+                    else:
+                        output = self.model.forward_val(audio_input, label)
             else:
                 with torch.no_grad():
                     with torch.cuda.amp.autocast(False):
                         if self.is_freq_line_v3:
                             output = self.model.forward_val(
-                                audio_input, label, is_noise_only=is_noise_only
+                                audio_input,
+                                label,
+                                is_noise_only=is_noise_only,
+                                valid_mask=valid_mask,
                             )
                         else:
                             output = self.model.forward_val(audio_input, label)
@@ -635,7 +782,10 @@ class LineSpecDetecTask(BaseTask):
                 loss_Consistency, loss, pred_sigmoid, label, logits = output
             else:
                 loss_Consistency, loss, pred_sigmoid, label = output
-            
+
+            if self.is_freq_line_v3:
+                valid_mask = self._align_valid_mask(valid_mask, pred_sigmoid)
+
             validation_prefix = "robust" if dataloader_idx > 0 else "val"
             if validation_prefix == "val":
                 self.metric_val_loss(loss.item())
@@ -643,12 +793,21 @@ class LineSpecDetecTask(BaseTask):
                 pred_sigmoid,
                 label,
                 self.threshold,
+                valid_mask=valid_mask,
             )
+            metric_valid = None
+            if valid_mask is not None:
+                metric_valid = valid_mask[:, 0] if valid_mask.ndim == 4 else valid_mask
             if validation_prefix == "val":
                 self.metric_val_line_precision(line_precision)
                 self.metric_val_line_recall(line_recall)
             for b in range(batch_size_val):
-                lla_value = LLA_metric(pred_sigmoid[b,:,:].squeeze(), label[b,:,:].squeeze(), self.threshold, 1)
+                pred_for_lla = pred_sigmoid[b, :, :]
+                label_for_lla = label[b, :, :]
+                if metric_valid is not None:
+                    pred_for_lla = pred_for_lla * metric_valid[b].to(pred_for_lla.dtype)
+                    label_for_lla = label_for_lla * metric_valid[b].to(label_for_lla.dtype)
+                lla_value = LLA_metric(pred_for_lla.squeeze(), label_for_lla.squeeze(), self.threshold, 1)
                 if validation_prefix == "val":
                     self.metric_val_LLA(lla_value)
                 else:
@@ -659,6 +818,7 @@ class LineSpecDetecTask(BaseTask):
                     label,
                     self.threshold,
                     include_false_alarm_geometry=True,
+                    valid_mask=valid_mask,
                 )
                 validation_diagnostics = {
                     key: value for key, value in validation_diagnostics.items()
@@ -684,9 +844,10 @@ class LineSpecDetecTask(BaseTask):
                     label,
                     batch.keys,
                     loss,
+                    valid_mask=valid_mask,
                 )
                 if validation_prefix == "val":
-                    self._update_freq_snr_stats(logits, label, batch.keys)
+                    self._update_freq_snr_stats(logits, label, batch.keys, valid_mask=valid_mask)
 
     def on_validation_epoch_end(self):
         if self.is_freq_line_v3:
@@ -709,6 +870,18 @@ class LineSpecDetecTask(BaseTask):
                 self.log(f"val_anchor_{name}", value, on_epoch=True, sync_dist=True)
             robust_values = self._freq_values(self._freq_robust_stats)
             if robust_values:
+                for name in (
+                    "valid_pixel_ratio",
+                    "masked_pixel_ratio",
+                    "masked_positive_ratio",
+                    "loss_valid_pixel_count",
+                ):
+                    self.log(
+                        f"robust/{name}",
+                        robust_values[name],
+                        on_epoch=True,
+                        sync_dist=True,
+                    )
                 robust_lla = self.metric_robust_LLA.compute()
                 self.log("val_robust_loss", robust_values["loss_total"], on_epoch=True, sync_dist=True)
                 self.log("val_robust_f1", robust_values["line_f1"], on_epoch=True, sync_dist=True)

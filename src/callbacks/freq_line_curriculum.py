@@ -175,6 +175,17 @@ class FreqLineCurriculumCallback(Callback):
             )
         if mixed_lr_mode != "legacy":
             self._set_optimizer_lr(trainer, mixed_lr)
+            # The stage transition mutates the live optimizer, not just the
+            # Hydra config.  Verify every parameter group so a multi-group
+            # optimizer cannot silently keep the fixed-stage LR.
+            for optimizer in getattr(trainer, "optimizers", []) or []:
+                for group_index, group in enumerate(optimizer.param_groups):
+                    actual_lr = float(group.get("lr", 0.0))
+                    if abs(actual_lr - mixed_lr) > max(1.0e-12, abs(mixed_lr) * 1.0e-6):
+                        raise RuntimeError(
+                            "FreqLine mixed-stage optimizer LR mismatch: "
+                            f"group={group_index} actual={actual_lr} expected={mixed_lr}"
+                        )
         else:
             optimizers = getattr(trainer, "optimizers", []) or []
             if optimizers and optimizers[0].param_groups:

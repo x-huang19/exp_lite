@@ -51,3 +51,6 @@ robust_validation: False
 robust_val_samples: 600
 robust_snr_range: [-28, -18]
 robust_val_seed: 1729
+robust_time_masking: False
+robust_intermittency: True
+robust_freq_shift: True

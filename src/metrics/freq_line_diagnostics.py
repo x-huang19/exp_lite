@@ -22,6 +22,7 @@ def compute_segmentation_diagnostics(
     target: Tensor,
     threshold: float = 0.5,
     include_false_alarm_geometry: bool = False,
+    valid_mask: Optional[Tensor] = None,
 ) -> Dict[str, Tensor]:
     """Return sums/counts so epoch metrics are globally weighted, not batch means."""
     # FreqLineNetV3's task-facing validation API removes the single output
@@ -43,16 +44,27 @@ def compute_segmentation_diagnostics(
         raise ValueError(
             f"FreqLine diagnostics shape mismatch: {tuple(logits.shape)} != {tuple(target.shape)}"
         )
+    if valid_mask is None:
+        valid = torch.ones_like(target, dtype=torch.float32)
+    else:
+        if valid_mask.ndim == 3:
+            valid_mask = valid_mask.unsqueeze(1)
+        if valid_mask.shape != target.shape:
+            raise ValueError(
+                "FreqLine diagnostics valid_mask mismatch: "
+                f"{tuple(valid_mask.shape)} != {tuple(target.shape)}"
+            )
+        valid = valid_mask.float().clamp(0.0, 1.0)
     # Diagnostics are epoch accumulators.  Keeping counts in the model's AMP
     # dtype would overflow immediately for a 256x256 FP16 batch.
     logits = logits.float()
     target = prepare_segmentation_target(target, None)
     probability = torch.sigmoid(logits)
-    target_mask = target > 0.5
-    prediction_mask = probability > float(threshold)
+    target_mask = (target > 0.5) & (valid > 0.5)
+    prediction_mask = (probability > float(threshold)) & (valid > 0.5)
     pixel_bce = F.binary_cross_entropy_with_logits(logits, target, reduction="none")
     positive = target_mask
-    negative = ~positive
+    negative = (target <= 0.5) & (valid > 0.5)
     zero = logits.sum() * 0.0
 
     def _sum_and_count(values: Tensor, mask: Tensor):
@@ -65,8 +77,8 @@ def compute_segmentation_diagnostics(
     true_positive = (prediction_mask & positive).sum().to(torch.float32)
     false_positive = (prediction_mask & negative).sum().to(torch.float32)
     false_negative = ((~prediction_mask) & positive).sum().to(torch.float32)
-    expanded_1 = F.max_pool2d(target.float(), kernel_size=(1, 3), stride=1, padding=(0, 1)) > 0.5
-    expanded_2 = F.max_pool2d(target.float(), kernel_size=(1, 5), stride=1, padding=(0, 2)) > 0.5
+    expanded_1 = F.max_pool2d(target_mask.float(), kernel_size=(1, 3), stride=1, padding=(0, 1)) > 0.5
+    expanded_2 = F.max_pool2d(target_mask.float(), kernel_size=(1, 5), stride=1, padding=(0, 2)) > 0.5
     # Precision and recall need different dilations.  Counting predicted
     # points against the target ring is precision-compatible; recall must
     # count each target point at most once against expanded predictions.
@@ -80,7 +92,7 @@ def compute_segmentation_diagnostics(
     precision_tolerance_tp_2 = (prediction_mask & expanded_2).sum().to(torch.float32)
     recall_tolerance_tp_1 = (target_mask & expanded_prediction_1).sum().to(torch.float32)
     recall_tolerance_tp_2 = (target_mask & expanded_prediction_2).sum().to(torch.float32)
-    ring = expanded_2 & ~target_mask
+    ring = expanded_2 & ~target_mask & (valid > 0.5)
     ring_count = ring.sum().to(torch.float32)
     probability_on_ring = (probability * ring.float()).sum()
 
@@ -116,7 +128,10 @@ def compute_segmentation_diagnostics(
         fp_distance_p95 = logits.new_tensor(0.0)
         predicted_line_width_p95 = logits.new_tensor(0.0)
     return {
-        "loss_numel": torch.tensor(float(target.numel()), device=logits.device, dtype=torch.float32),
+        "loss_numel": valid.sum().to(torch.float32),
+        "valid_pixel_count": valid.sum().to(torch.float32),
+        "masked_pixel_count": (1.0 - valid).sum().to(torch.float32),
+        "masked_positive_count": ((target > 0.5).float() * (1.0 - valid)).sum().to(torch.float32),
         "bce_positive_sum": bce_positive_sum,
         "bce_negative_sum": bce_negative_sum,
         "positive_count": positive_count,
@@ -127,8 +142,8 @@ def compute_segmentation_diagnostics(
         "true_positive": true_positive,
         "false_positive": false_positive,
         "false_negative": false_negative,
-        "logit_abs_sum": logits.detach().abs().sum(),
-        "logit_abs_max": logits.detach().abs().amax(),
+        "logit_abs_sum": (logits.detach().abs() * valid).sum(),
+        "logit_abs_max": (logits.detach().abs() * valid).amax(),
         "precision_tolerance_tp_1bin": precision_tolerance_tp_1,
         "recall_tolerance_tp_1bin": recall_tolerance_tp_1,
         "precision_tolerance_tp_2bin": precision_tolerance_tp_2,

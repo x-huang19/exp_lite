@@ -571,27 +571,49 @@ class SpectralTimeMaskingAugment(AugmentWrapper):
         self.masking_value = masking_value
     
     def process(self, x: Tensor) -> Tensor:
+        return self.process_with_valid_mask(x)[0]
 
-        orig_shape = x.shape
-        is_3d = len(orig_shape) == 3
-        
-        if is_3d:
-            # 对每个批次单独处理
-            for b in range(orig_shape[0]):
-                x[b] = self._apply_timemasking(x[b].squeeze(0))
-            return x
-        else:
-            return self._apply_timemasking(x)    
+    def process_with_valid_mask(self, x: Tensor) -> Tuple[Tensor, Tensor]:
+        """Mask time rows and return ``(masked_spec, observed_pixel_mask)``.
 
-    def _apply_timemasking(self, spec: Tensor) -> Tensor:
+        The returned mask has the same shape as ``x`` and is one exactly where
+        the original input remains observable.  A clone is used so callers can
+        safely retain the mask while the augmenter mutates the input tensor.
+        """
+        if x.ndim == 2:
+            masked = x.clone()
+            valid = torch.ones_like(masked, dtype=torch.float32)
+            self._apply_timemasking(masked, valid)
+            return masked, valid
+        if x.ndim == 3:
+            masked = x.clone()
+            valid = torch.ones_like(masked, dtype=torch.float32)
+            for b in range(masked.shape[0]):
+                self._apply_timemasking(masked[b].squeeze(0), valid[b].squeeze(0))
+            return masked, valid
+        if x.ndim == 4:
+            masked = x.clone()
+            valid = torch.ones_like(masked, dtype=torch.float32)
+            for b in range(masked.shape[0]):
+                for c in range(masked.shape[1]):
+                    self._apply_timemasking(masked[b, c], valid[b, c])
+            return masked, valid
+        raise ValueError(f"Time masking expects [T,F], [B,T,F], or [B,C,T,F], got {tuple(x.shape)}")
+
+    def _apply_timemasking(self, spec: Tensor, valid: Optional[Tensor] = None) -> Tensor:
 
         time_dim, freq_dim = spec.shape
-        max_start_frame = time_dim - self.masking_length
-        start_frame = random.randint(0, max_start_frame - 1)
-        end_frame = start_frame + self.masking_length
-        spec[start_frame:end_frame, :] = self.masking_value     
+        mask_length = min(max(0, int(self.masking_length)), time_dim)
+        if mask_length == 0:
+            return spec
+        max_start_frame = time_dim - mask_length
+        start_frame = random.randint(0, max_start_frame)
+        end_frame = start_frame + mask_length
+        spec[start_frame:end_frame, :] = self.masking_value
+        if valid is not None:
+            valid[start_frame:end_frame, :] = 0.0
 
-        return spec  
+        return spec
 
 class SpectralAugmenter(Preprocessor):
     """
@@ -624,10 +646,13 @@ class SpectralAugmenter(Preprocessor):
         # aumented_spec, label = self.augmenters[2].process(aumented_spec, label)
         return aumented_spec, label
     
-    def process_spec_TimeMasking_only(self, spec: Tensor) -> Tensor:
+    def process_spec_time_masking(self, spec: Tensor, return_valid_mask: bool = False):
+        masked, valid_mask = self.augmenters[3].process_with_valid_mask(spec)
+        return (masked, valid_mask) if return_valid_mask else masked
 
-        aumented_spec = self.augmenters[3].process(spec)
-        return aumented_spec
+    def process_spec_TimeMasking_only(self, spec: Tensor) -> Tensor:
+        """Backward-compatible wrapper; new code should request the mask."""
+        return self.process_spec_time_masking(spec, return_valid_mask=False)
 
     def process_spec_flip_only(self, spec: Tensor, label: Tensor):
 

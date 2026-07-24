@@ -72,16 +72,27 @@ class SafeLocalStructureLoss(nn.Module):
         self.edge_weight = float(edge_weight) / total
         self.last_stats: Dict[str, Tensor] = {}
 
-    def forward(self, logits: Tensor, target: Tensor) -> Tensor:
+    def forward(self, logits: Tensor, target: Tensor, valid_mask: Optional[Tensor] = None) -> Tensor:
         if logits.shape != target.shape:
             raise ValueError(f"Loss shape mismatch: {logits.shape} != {target.shape}")
         probability = torch.sigmoid(logits).unsqueeze(1)
         target = (target > 0.5).to(probability.dtype).unsqueeze(1)
+        valid = (
+            torch.ones_like(target)
+            if valid_mask is None
+            else valid_mask.float().unsqueeze(1) if valid_mask.ndim == 3 else valid_mask.float()
+        ).clamp(0.0, 1.0)
+        if valid.shape != target.shape:
+            raise ValueError(f"Local-structure valid_mask mismatch: {valid.shape} != {target.shape}")
         padding = self.patch_size // 2
         pred_patches = F.unfold(probability, self.patch_size, padding=padding)
         target_patches = F.unfold(target, self.patch_size, padding=padding)
+        valid_patches = F.unfold(valid, self.patch_size, padding=padding)
+        domain_patches = F.unfold(torch.ones_like(valid), self.patch_size, padding=padding)
         center_index = (self.patch_size * self.patch_size) // 2
-        positive_centers = target_patches[:, center_index] > 0.5
+        valid_ratio = valid_patches.sum(dim=1) / domain_patches.sum(dim=1).clamp_min(1.0)
+        positive_centers = (target_patches[:, center_index] > 0.5) & (valid_patches[:, center_index] > 0.5)
+        positive_centers &= valid_ratio >= 0.8
         if not bool(positive_centers.any()):
             zero = logits.sum() * 0.0
             self.last_stats = {
@@ -91,10 +102,10 @@ class SafeLocalStructureLoss(nn.Module):
             }
             return zero
         center = pred_patches[:, center_index:center_index + 1]
-        positive_count = target_patches.sum(dim=1).clamp_min(1.0)
-        negative_mask = 1.0 - target_patches
+        positive_count = (target_patches * valid_patches).sum(dim=1).clamp_min(1.0)
+        negative_mask = (1.0 - target_patches) * valid_patches
         negative_count = negative_mask.sum(dim=1).clamp_min(1.0)
-        continuity = (((pred_patches - center) ** 2) * target_patches).sum(dim=1) / positive_count
+        continuity = (((pred_patches - center) ** 2) * target_patches * valid_patches).sum(dim=1) / positive_count
         edge = ((pred_patches ** 2) * negative_mask).sum(dim=1) / negative_count
         continuity_value = continuity[positive_centers].mean()
         edge_value = edge[positive_centers].mean()
@@ -276,15 +287,28 @@ class FreqLineNetV3Model(LightningModule):
         self,
         x: Tensor,
         label: Optional[Tensor] = None,
+        valid_mask: Optional[Tensor] = None,
         frame_start: Optional[int] = None,
         crop: bool = True,
-    ) -> Tuple[Tensor, Optional[Tensor], Optional[int], Tensor]:
+    ) -> Tuple[Tensor, Optional[Tensor], Optional[Tensor], Optional[int], Tensor]:
         x = self._as_4d(x, "input")
         raw = x
         if label is not None:
             label = self._as_4d(label, "label")
             if label.shape[0] != x.shape[0] or label.shape[-2:] != x.shape[-2:]:
                 raise ValueError(f"Input/label shape mismatch: {tuple(x.shape)} vs {tuple(label.shape)}")
+        if valid_mask is None:
+            valid_mask = torch.ones(
+                (x.shape[0], 1, x.shape[-2], x.shape[-1]),
+                dtype=torch.float32,
+                device=x.device,
+            )
+        else:
+            valid_mask = self._as_4d(valid_mask, "valid_mask").float().clamp(0.0, 1.0)
+            if valid_mask.shape[0] != x.shape[0] or valid_mask.shape[-2:] != x.shape[-2:]:
+                raise ValueError(
+                    f"Input/valid_mask shape mismatch: {tuple(x.shape)} vs {tuple(valid_mask.shape)}"
+                )
         frames = x.shape[-2]
         frequencies = min(x.shape[-1], self.freq_num)
         if crop and not self.is_random_length_train and frames > self.frame_num_max:
@@ -298,21 +322,31 @@ class FreqLineNetV3Model(LightningModule):
             frame_start = 0 if frame_start is None else frame_start
             frame_end = frames
         raw = raw[:, :, frame_start:frame_end, :frequencies]
+        valid_mask = valid_mask[:, :1, frame_start:frame_end, :frequencies]
         x = self._adapt_input(raw)
         if label is not None:
             label = label[:, :1, frame_start:frame_end, :frequencies]
             label = prepare_segmentation_target(label, self.target_threshold)
-        return x, label, frame_start, raw
+        return x, label, valid_mask, frame_start, raw
 
     def _segmentation_loss(
         self,
         logits: Tensor,
         target: Tensor,
         is_noise_only: Optional[Tensor] = None,
+        valid_mask: Optional[Tensor] = None,
     ) -> Tuple[Tensor, Tensor]:
         target = prepare_segmentation_target(target, None)
+        if valid_mask is None:
+            valid_mask = torch.ones_like(target, dtype=torch.float32)
+        else:
+            valid_mask = self._as_4d(valid_mask, "valid_mask").float().clamp(0.0, 1.0)
+            if valid_mask.shape != target.shape:
+                raise ValueError(
+                    f"Loss valid_mask shape mismatch: {tuple(valid_mask.shape)} != {tuple(target.shape)}"
+                )
         if self.loss_primary_type == "asymmetric_focal":
-            primary_parts = self.asymmetric_focal(logits, target)
+            primary_parts = self.asymmetric_focal(logits, target, valid_mask)
             primary = primary_parts["loss"]
             loss_focal_positive = primary_parts["loss_pos"]
             loss_focal_negative = primary_parts["loss_neg"]
@@ -322,25 +356,32 @@ class FreqLineNetV3Model(LightningModule):
             probability = torch.sigmoid(logits)
             pt = probability * target_for_loss + (1.0 - probability) * (1.0 - target_for_loss)
             alpha = self.focal_alpha * target_for_loss + (1.0 - self.focal_alpha) * (1.0 - target_for_loss)
-            primary = (alpha * (1.0 - pt).pow(self.focal_gamma) * bce).mean()
+            valid = valid_mask.to(bce)
+            primary = (alpha * (1.0 - pt).pow(self.focal_gamma) * bce * valid).sum() / valid.sum().clamp_min(1.0)
             positive_mask = target_for_loss > 0.5
             negative_mask = ~positive_mask
+            positive_mask &= valid_mask > 0.5
+            negative_mask &= valid_mask > 0.5
             loss_focal_positive = bce[positive_mask].float().mean() if positive_mask.any() else primary * 0.0
             loss_focal_negative = bce[negative_mask].float().mean() if negative_mask.any() else primary * 0.0
         elif self.loss_primary_type == "mask_balance_bce" or self.use_mask_balance_loss:
             target_for_loss = target.to(logits.dtype)
-            positive = target_for_loss.sum()
-            negative = target_for_loss.numel() - positive
+            valid = valid_mask.to(target_for_loss)
+            positive = (target_for_loss * valid).sum()
+            negative = ((1.0 - target_for_loss) * valid).sum()
             pos_weight = (negative / positive.clamp_min(1.0)).clamp(1.0, 20.0)
-            primary = F.binary_cross_entropy_with_logits(logits, target_for_loss, pos_weight=pos_weight)
+            bce = F.binary_cross_entropy_with_logits(logits, target_for_loss, reduction="none", pos_weight=pos_weight)
+            primary = (bce * valid).sum() / valid.sum().clamp_min(1.0)
             loss_focal_positive = primary * 0.0
             loss_focal_negative = primary * 0.0
         else:
-            primary = F.binary_cross_entropy_with_logits(logits, target.to(logits.dtype))
+            valid = valid_mask.to(logits)
+            bce = F.binary_cross_entropy_with_logits(logits, target.to(logits.dtype), reduction="none")
+            primary = (bce * valid).sum() / valid.sum().clamp_min(1.0)
             loss_focal_positive = primary * 0.0
             loss_focal_negative = primary * 0.0
         if self.local_structure_enable and self.use_ls_loss:
-            structure = self.structure_loss(logits[:, 0], target[:, 0])
+            structure = self.structure_loss(logits[:, 0], target[:, 0], valid_mask[:, 0])
             local_structure_weight = self.local_structure_weight
         else:
             structure = logits.sum() * 0.0
@@ -350,7 +391,7 @@ class FreqLineNetV3Model(LightningModule):
                 "loss_ls_edge": structure.detach(),
                 "loss_ls_total": structure.detach(),
             }
-        ring_parts = self.frequency_ring(logits, target) if self.frequency_ring_enable else {
+        ring_parts = self.frequency_ring(logits, target, valid_mask) if self.frequency_ring_enable else {
             "loss": logits.sum() * 0.0,
             "ring_pixel_count": logits.new_tensor(0.0).detach(),
             "probability_on_ring": logits.sum().detach() * 0.0,
@@ -369,13 +410,14 @@ class FreqLineNetV3Model(LightningModule):
         h1_mask = ~h0_mask
         hard_logits = logits[h1_mask] if self.hard_negative_exclude_h0 else logits
         hard_target = target[h1_mask] if self.hard_negative_exclude_h0 else target
-        hard_parts = self.hard_negative(hard_logits, hard_target) if self.hard_negative_enable else {
+        hard_valid = valid_mask[h1_mask] if self.hard_negative_exclude_h0 else valid_mask
+        hard_parts = self.hard_negative(hard_logits, hard_target, hard_valid) if self.hard_negative_enable else {
             "loss": logits.sum() * 0.0,
             "hard_negative_k_mean": logits.new_tensor(0.0).detach(),
             "hard_negative_prob_mean": logits.sum().detach() * 0.0,
             "hard_negative_prob_max": logits.sum().detach() * 0.0,
         }
-        h0_parts = self.h0_loss(logits, h0_mask) if self.h0_enable else {
+        h0_parts = self.h0_loss(logits, h0_mask, valid_mask) if self.h0_enable else {
             "loss": logits.sum() * 0.0,
             "h0_fraction": h0_mask.float().mean().detach(),
             "h0_max_probability": logits.sum().detach() * 0.0,
@@ -434,7 +476,9 @@ class FreqLineNetV3Model(LightningModule):
         self.last_loss_logs["primary_loss_type"] = primary_name
         # Keep the hot training path vectorized.  Validation adds the optional
         # per-frame false-alarm geometry diagnostics in the task module.
-        self.last_batch_diagnostics = compute_segmentation_diagnostics(logits, target)
+        self.last_batch_diagnostics = compute_segmentation_diagnostics(
+            logits, target, valid_mask=valid_mask
+        )
         return total, structure
 
     def _forward_loss(
@@ -444,18 +488,22 @@ class FreqLineNetV3Model(LightningModule):
         frame_start: Optional[int] = None,
         crop: bool = True,
         is_noise_only: Optional[Tensor] = None,
+        valid_mask: Optional[Tensor] = None,
     ) -> Tuple[Tensor, Tensor, Tensor, int]:
-        prepared, target, frame_start, _ = self._prepare(
+        prepared, target, valid_mask, frame_start, _ = self._prepare(
             x,
             label,
-            frame_start,
+            valid_mask=valid_mask,
+            frame_start=frame_start,
             crop=crop,
         )
         logits = self.network(prepared)
         self.last_decoder_stats = dict(getattr(self.network.decoder, "last_stats", {}))
         if target is None or logits.shape != target.shape:
             raise ValueError(f"Prediction/target shape mismatch: {logits.shape} vs {None if target is None else target.shape}")
-        total, structure = self._segmentation_loss(logits, target, is_noise_only=is_noise_only)
+        total, structure = self._segmentation_loss(
+            logits, target, is_noise_only=is_noise_only, valid_mask=valid_mask
+        )
         self.last_interaction_stats = {
             f"stage{index}_{name}": value
             for index, block in enumerate(self.network.interactions)
@@ -464,14 +512,28 @@ class FreqLineNetV3Model(LightningModule):
         return logits, target, total, frame_start
 
     def forward(self, x: Tensor) -> Tensor:
-        prepared, _, _, _ = self._prepare(x, crop=False)
+        prepared, _, _, _, _ = self._prepare(x, crop=False)
         return self.network(prepared)
 
-    def forward_train(self, x: Tensor, label: Tensor, is_noise_only: Optional[Tensor] = None):
-        _, _, total, _ = self._forward_loss(x, label, is_noise_only=is_noise_only)
+    def forward_train(
+        self,
+        x: Tensor,
+        label: Tensor,
+        is_noise_only: Optional[Tensor] = None,
+        valid_mask: Optional[Tensor] = None,
+    ):
+        _, _, total, _ = self._forward_loss(
+            x, label, is_noise_only=is_noise_only, valid_mask=valid_mask
+        )
         return self.last_loss_logs["loss_ls"], total
 
-    def forward_val(self, x: Tensor, label: Tensor, is_noise_only: Optional[Tensor] = None):
+    def forward_val(
+        self,
+        x: Tensor,
+        label: Tensor,
+        is_noise_only: Optional[Tensor] = None,
+        valid_mask: Optional[Tensor] = None,
+    ):
         # Validation and inference never use the training random crop.
         logits, target, total, _ = self._forward_loss(
             x,
@@ -479,6 +541,7 @@ class FreqLineNetV3Model(LightningModule):
             frame_start=0,
             crop=False,
             is_noise_only=is_noise_only,
+            valid_mask=valid_mask,
         )
         return self.last_loss_logs["loss_ls"], total, torch.sigmoid(logits[:, 0]), target[:, 0], logits[:, 0]
 
@@ -488,8 +551,11 @@ class FreqLineNetV3Model(LightningModule):
         label: Tensor,
         return_features: bool = False,
         return_logits: bool = False,
+        valid_mask: Optional[Tensor] = None,
     ):
-        prepared, target, _, raw = self._prepare(x, label, crop=False)
+        prepared, target, _, _, raw = self._prepare(
+            x, label, valid_mask=valid_mask, crop=False
+        )
         if return_features:
             logits, features = self.network.forward_with_features(prepared)
             return raw[:, 0], torch.sigmoid(logits[:, 0]), target[:, 0], features
@@ -499,14 +565,26 @@ class FreqLineNetV3Model(LightningModule):
         return raw[:, 0], torch.sigmoid(logits[:, 0]), target[:, 0]
 
     def forward_inference_x(self, x: Tensor):
-        prepared, _, _, raw = self._prepare(x, crop=False)
+        prepared, _, _, _, raw = self._prepare(x, crop=False)
         logits = self.network(prepared)
         return raw[:, 0], torch.sigmoid(logits[:, 0])
 
-    def forward_pair(self, pos_x: Tensor, pos_label: Tensor, neg_x: Tensor, neg_label: Tensor):
-        pos_logits, _, pos_loss, frame_start = self._forward_loss(pos_x, pos_label)
+    def forward_pair(
+        self,
+        pos_x: Tensor,
+        pos_label: Tensor,
+        neg_x: Tensor,
+        neg_label: Tensor,
+        pos_valid_mask: Optional[Tensor] = None,
+        neg_valid_mask: Optional[Tensor] = None,
+    ):
+        pos_logits, _, pos_loss, frame_start = self._forward_loss(
+            pos_x, pos_label, valid_mask=pos_valid_mask
+        )
         pos_logs = dict(self.last_loss_logs)
-        neg_logits, _, neg_loss, _ = self._forward_loss(neg_x, neg_label, frame_start)
+        neg_logits, _, neg_loss, _ = self._forward_loss(
+            neg_x, neg_label, frame_start=frame_start, valid_mask=neg_valid_mask
+        )
         neg_logs = dict(self.last_loss_logs)
         if pos_logits.shape != neg_logits.shape:
             raise ValueError(f"Pair prediction shape mismatch: {pos_logits.shape} != {neg_logits.shape}")
