@@ -25,6 +25,21 @@ def build_line_targets(lines: Iterable[SimLine], n_frames: int, n_freq: int) -> 
     return mask_obs, mask_latent
 
 
+def build_observability_valid_mask(
+    mask_obs: np.ndarray,
+    mask_latent: np.ndarray,
+    base_valid: Optional[np.ndarray] = None,
+) -> np.ndarray:
+    """Ignore latent-but-unobserved pixels instead of treating them as negatives."""
+    valid = (
+        np.ones_like(mask_obs, dtype=np.float32)
+        if base_valid is None
+        else np.asarray(base_valid, dtype=np.float32).copy()
+    )
+    valid[(np.asarray(mask_latent) > 0.5) & (np.asarray(mask_obs) <= 0.5)] = 0.0
+    return valid
+
+
 def build_valid_mask(
     n_frames: int,
     n_freq: int,

@@ -39,7 +39,7 @@ class BiEGPGLGNetLiteConfig:
     frame_num_max: int = 256
     freq_num: int = 256
     pglg: Any = field(default_factory=_default_cfg)
-    loss: Any = field(default_factory=lambda: {"seg": {"type": "asymmetric_focal"}, "local": {"weight": .2, "type": "bce"}, "support": {"weight": .05}})
+    loss: Any = field(default_factory=lambda: {"seg": {"type": "asymmetric_focal"}, "local": {"weight": .2, "type": "bce"}})
 
 
 class BiEGPGLGNetLite(nn.Module):
@@ -58,13 +58,17 @@ class BiEGPGLGNetLite(nn.Module):
         in_channels = int(_cfg_get(cfg, "in_channels", 1)) * self.input_adapter.out_multiplier
         nre_cfg = _cfg_get(pglg, "nre", {})
         self.nre = NarrowbandRidgeEncoder(nre_cfg, in_channels)
-        self.temporal_mixer = ShortLongTemporalMixer(
-            self.nre.channels[-1],
-            temporal_kernel=int(_cfg_get(_cfg_get(pglg, "temporal_mixer", {}), "short_kernel", 7)),
-            reasoner_type=_cfg_get(_cfg_get(pglg, "temporal_mixer", {}), "type", "shared_bi_conv_ssm"),
-            long_kernel=int(_cfg_get(_cfg_get(pglg, "temporal_mixer", {}), "long_kernel", 9)),
-            groups=int(_cfg_get(_cfg_get(pglg, "temporal_mixer", {}), "groups", 4)),
-            norm=_cfg_get(_cfg_get(pglg, "temporal_mixer", {}), "norm", "layer"),
+        temporal_cfg = _cfg_get(pglg, "temporal_mixer", {})
+        self.temporal_mixer = (
+            ShortLongTemporalMixer(
+                self.nre.channels[-1],
+                temporal_kernel=int(_cfg_get(temporal_cfg, "short_kernel", 7)),
+                reasoner_type=_cfg_get(temporal_cfg, "type", "shared_bi_conv_ssm"),
+                long_kernel=int(_cfg_get(temporal_cfg, "long_kernel", 9)),
+                groups=int(_cfg_get(temporal_cfg, "groups", 4)),
+                norm=_cfg_get(temporal_cfg, "norm", "layer"),
+            )
+            if bool(_cfg_get(temporal_cfg, "enable", True)) else nn.Identity()
         )
         fusion_cfg = _cfg_get(pglg, "evidence_fusion", {})
         self.evidence_fusion = EvidenceBoundedResidual(
@@ -110,6 +114,14 @@ class BiEGPGLGNetLite(nn.Module):
             x, target, valid = x[:, :, :, :self.freq_num], target[:, :, :, :self.freq_num], valid[:, :, :, :self.freq_num]
         return x, target, valid, frame_start
 
+    def _prepare_eval_input(self, x, label=None, valid_mask=None):
+        x = self._as_4d(x)[:, :, :, :self.freq_num]
+        if label is not None:
+            label = self._as_4d(label)[:, :1, :, :self.freq_num]
+        if valid_mask is not None:
+            valid_mask = self._as_4d(valid_mask)[:, :1, :, :self.freq_num]
+        return x, label, valid_mask
+
     def forward(self, x):
         x = self._as_4d(x)
         output_size = x.shape[-2:]
@@ -136,25 +148,26 @@ class BiEGPGLGNetLite(nn.Module):
         x, label, valid, _ = self._crop(x, label, valid_mask)
         outputs = self.forward(x)
         loss = self._loss(outputs, label, valid)
-        return outputs["loss_local"] if "loss_local" in outputs else loss.new_zeros(()), loss
+        local_loss = self.last_loss_logs.get("loss_local", loss.new_zeros(()))
+        return local_loss, loss
 
     def forward_val(self, x, label, valid_mask=None, **kwargs):
-        x, label, valid, _ = self._crop(x, label, valid_mask, frame_start=0)
+        x, label, valid = self._prepare_eval_input(x, label, valid_mask)
         outputs = self.forward(x)
         loss = self._loss(outputs, label, valid)
         pred = torch.sigmoid(outputs["seg"]).squeeze(1)
         return loss.new_zeros(()), loss, pred, label.squeeze(1), outputs["seg"]
 
     def forward_inference(self, x, label=None, return_features=False):
-        x = self._as_4d(x)[:, :, :, :self.freq_num]
+        x, label, _ = self._prepare_eval_input(x, label)
         outputs = self.forward(x)
         pred = torch.sigmoid(outputs["seg"]).squeeze(1)
         if return_features:
-            return x.squeeze(1), pred, None if label is None else self._as_4d(label).squeeze(1), outputs
-        return x.squeeze(1), pred, None if label is None else self._as_4d(label).squeeze(1)
+            return x.squeeze(1), pred, None if label is None else label.squeeze(1), outputs
+        return x.squeeze(1), pred, None if label is None else label.squeeze(1)
 
     def forward_inference_x(self, x):
-        x = self._as_4d(x)[:, :, :, :self.freq_num]
+        x, _, _ = self._prepare_eval_input(x)
         outputs = self.forward(x)
         return x.squeeze(1), torch.sigmoid(outputs["seg"]).squeeze(1)
 
@@ -167,4 +180,3 @@ class BiEGPGLGNetLite(nn.Module):
             state = OrderedDict((key[6:] if key.startswith("model.") else key, value) for key, value in state.items())
             print(model.load_state_dict(state, strict=False))
         return model
-

@@ -1,4 +1,3 @@
-import random
 from typing import List, Tuple, Optional
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -16,6 +15,7 @@ from src.data.training_batch import SpecLineDataSample as SLDS
 from src.data.preprocess.base import Preprocessor
 from src.utils import pad_wav
 from src.data.preprocess.spec_augment import generate_structured_noise_only_spec, generate_spec
+from src.data.module.simulate_line_dataset import make_sample_seed
 
 class Dataset:
     def __init__(
@@ -43,7 +43,6 @@ class Dataset:
         return len(self.datalist)
 
     def __getitem__(self, idx):
-
         wav_path, label_path = self.datalist[idx]
         
         # 加载wav和label的npy文件
@@ -84,19 +83,26 @@ class DatasetOnlineGenerate:
 
     def __getitem__(self, idx):
 
-        # seed everything 限制随机数种子
+        sample_rng = np.random.default_rng(
+            make_sample_seed(int(getattr(self.cfg, "seed", 7777)), idx)
+        )
+        # All simulator and augmentation draws use this per-sample stream.
         if self.cfg.random_snr == True:
-            snr = int(torch.randint(self.cfg.snr_range[0], self.cfg.snr_range[1], (1,)).item())
+            snr = int(sample_rng.integers(self.cfg.snr_range[0], self.cfg.snr_range[1] + 1))
         else:
             snr = self.cfg.snr
 
-        is_noise_only = self.cfg.allow_noise_only and random.random() < self.cfg.h0_ratio
+        is_noise_only = self.cfg.allow_noise_only and bool(
+            ((idx + 1) * int(round(self.cfg.len_each_epoch * self.cfg.h0_ratio))) // max(1, self.cfg.len_each_epoch)
+            != (idx * int(round(self.cfg.len_each_epoch * self.cfg.h0_ratio))) // max(1, self.cfg.len_each_epoch)
+        )
         if is_noise_only:
             spec, label, metadata = generate_structured_noise_only_spec(
                 n_freq=self.cfg.n_freq,
                 n_frames=self.cfg.n_frames,
                 sample_rate=self.cfg.sample_rate,
                 return_metadata=True,
+                rng=sample_rng,
             )
         else:
             spec, label, metadata = generate_spec(
@@ -121,21 +127,26 @@ class DatasetOnlineGenerate:
                     variation_ranges=getattr(self.cfg, "track_variation_ranges", None),
                     prevent_crossing=bool(getattr(self.cfg, "prevent_crossing", True)),
                     min_track_gap=float(getattr(self.cfg, "min_track_gap", 1.0)),
+                    rng=sample_rng,
             )
 
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
         p = self.pipeline[0]
-        valid_mask = torch.ones_like(label_tensor)
-        if self.cfg.time_masking:
-            spec_tensor, valid_mask = p.process_spec_time_masking(spec_tensor, return_valid_mask=True)
-            label_tensor = label_tensor * valid_mask
+        valid_mask = torch.tensor(metadata.get("valid_mask", np.ones_like(label)), dtype=torch.float32).unsqueeze(0)
+        if self.cfg.time_masking and not is_noise_only:
+            spec_tensor, time_valid = p.process_spec_time_masking(
+                spec_tensor, return_valid_mask=True, rng=sample_rng
+            )
+            valid_mask = valid_mask * time_valid
+            label_tensor = label_tensor * time_valid
 
         sample = SLDS(
             key=f'random_generate_{idx}',  # 使用文件名+索引作为唯一标识
             ground_truth=label_tensor,  # 使用label作为ground_truth
             network_input=spec_tensor,    # 使用wav作为network_input
             valid_mask=valid_mask,
+            is_noise_only=is_noise_only,
             mask_latent=torch.tensor(metadata.get("mask_latent", label), dtype=torch.float32).unsqueeze_(0),
             metadata=metadata,
         )
@@ -193,6 +204,7 @@ class TestDataset:
 
 @dataclass
 class SimulateConfig:
+    seed: int = 7777
     len_each_epoch: int = 2000
     snr: int = -10, 
     snr_range: list = [-18,-26],

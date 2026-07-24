@@ -49,6 +49,3 @@ loss:
   local:
     type: bce
     weight: 0.2
-  support:
-    weight: 0.05
-

@@ -17,6 +17,7 @@ from src.task.LineSpecDetec import LineSpecDetecTask
 from src.task.ssl_line_detection import SslSpTask
 from src.callbacks.freq_line_curriculum import FreqLineCurriculumCallback
 from src.callbacks.freq_line_checkpoint import FreqLineModelCheckpoint
+from src.callbacks.new_simulation_curriculum import NewSimulationCurriculumCallback
 # from pytorch_lightning.strategies import DDPStrategy, DataParallelStrategy
 from pytorch_lightning.strategies import DDPStrategy
 
@@ -123,6 +124,12 @@ def build_task(cfg: DictConfig) -> BaseTask:
 
 def build_trainer(cfg:DictConfig) -> Trainer:
     callbacks = build_callback(cfg)
+
+    if (
+        bool(cfg.get("new_data_root", ""))
+        and "BiEGPGLGNetLite" in str(cfg.model.get("_target_", ""))
+    ):
+        callbacks.append(NewSimulationCurriculumCallback())
 
     if (
         cfg.model.get("model_name", "") == "FreqLineNetV3"

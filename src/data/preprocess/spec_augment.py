@@ -9,6 +9,10 @@ import numpy as np
 from torch import Tensor
 import torchaudio
 import soundfile as sf
+if __package__ is None or __package__ == "":
+    project_root = Path(__file__).resolve().parents[3]
+    if str(project_root) not in sys.path:
+        sys.path.insert(0, str(project_root))
 from src.data.preprocess.line_scene import (
     SimLine,
     DEFAULT_TRACK_TYPES,
@@ -20,7 +24,7 @@ from src.data.preprocess.line_scene import (
     make_relation_config,
     DEFAULT_VARIATION_RANGES,
 )
-from src.data.preprocess.line_targets import build_line_targets, build_valid_mask
+from src.data.preprocess.line_targets import build_line_targets, build_valid_mask, build_observability_valid_mask
 
 try:
     from src.data.preprocess.base import Preprocessor
@@ -47,9 +51,27 @@ class SimulationConfig:
 DEFAULT_SIMULATION_CONFIG = SimulationConfig()
 
 
+def ensure_rng(rng: Optional[np.random.Generator] = None, seed: Optional[int] = None) -> np.random.Generator:
+    return rng if rng is not None else np.random.default_rng(seed)
+
+
+def sample_background_power(
+    rng: np.random.Generator,
+    snr_range=(-28.0, -18.0),
+    signal_power_log_range=(-2.0, 0.5),
+):
+    reference_snr = float(rng.uniform(*snr_range))
+    reference_signal_power = float(10.0 ** rng.uniform(*signal_power_log_range))
+    noise_power = reference_signal_power / 10.0 ** (reference_snr / 10.0)
+    return noise_power, {
+        "reference_snr_db": reference_snr,
+        "reference_signal_power": reference_signal_power,
+    }
+
+
 def generate_background_noise(size, power: float = 1.0, rng: Optional[np.random.Generator] = None) -> np.ndarray:
     """Shared white-background sampler used by H0 and H1."""
-    rng = rng or np.random.default_rng()
+    rng = ensure_rng(rng)
     return rng.normal(0.0, np.sqrt(max(float(power), 1e-12)), size=size)
 
 
@@ -77,7 +99,7 @@ def extract_spectrogram(
     stft = torch.sqrt(stft_power).numpy()
     return stft[:, :n_freq] if n_freq is not None else stft
 
-def generate_amp_weights(total_lines: int) -> list[float]:
+def generate_amp_weights(total_lines: int, rng: Optional[np.random.Generator] = None) -> list[float]:
     """
     根据特定逻辑生成线谱的幅值权重列表。
     1. 如果 total_lines <= 3，所有线谱的幅值在 [0.5, 1.0] 之间随机。
@@ -92,9 +114,10 @@ def generate_amp_weights(total_lines: int) -> list[float]:
     Returns:
         list[float]: 生成的幅值权重列表。
     """
+    rng = ensure_rng(rng)
     # 当线谱数量不足以应用复杂逻辑时，使用原始逻辑
     if total_lines <= 2:
-        return [round(random.uniform(0.5, 1), 2) for _ in range(total_lines)]
+        return [round(float(rng.uniform(0.5, 1)), 2) for _ in range(total_lines)]
 
     # --- 主要逻辑：total_lines > 3 ---
     # 1. 初始化所有线谱的索引
@@ -102,11 +125,11 @@ def generate_amp_weights(total_lines: int) -> list[float]:
     
     # 2. 随机选出 1-2 条作为“极端弱线谱”
     num_weak_lines = 1
-    weak_indices = random.sample(all_indices, num_weak_lines)
+    weak_indices = rng.choice(all_indices, size=num_weak_lines, replace=False).tolist()
     
     # 3. 从剩余的索引中，选出1条作为“强线谱”
     available_for_strong = [i for i in all_indices if i not in weak_indices]
-    strong_index = random.choice(available_for_strong)
+    strong_index = int(rng.choice(available_for_strong))
     
     # 4. 生成最终的幅值列表
     amp_weights = []
@@ -119,7 +142,7 @@ def generate_amp_weights(total_lines: int) -> list[float]:
             amp_weights.append(1.0)
         else:
             # 这是普通线谱，使用现有逻辑
-            weight = round(random.uniform(0.6, 1), 2)
+            weight = round(float(rng.uniform(0.6, 1)), 2)
             amp_weights.append(weight)
 
     return amp_weights
@@ -610,7 +633,7 @@ class SpectralTimeMaskingAugment(AugmentWrapper):
     def process(self, x: Tensor) -> Tensor:
         return self.process_with_valid_mask(x)[0]
 
-    def process_with_valid_mask(self, x: Tensor) -> Tuple[Tensor, Tensor]:
+    def process_with_valid_mask(self, x: Tensor, rng: Optional[np.random.Generator] = None) -> Tuple[Tensor, Tensor]:
         """Mask time rows and return ``(masked_spec, observed_pixel_mask)``.
 
         The returned mask has the same shape as ``x`` and is one exactly where
@@ -620,31 +643,39 @@ class SpectralTimeMaskingAugment(AugmentWrapper):
         if x.ndim == 2:
             masked = x.clone()
             valid = torch.ones_like(masked, dtype=torch.float32)
-            self._apply_timemasking(masked, valid)
+            self._apply_timemasking(masked, valid, rng)
             return masked, valid
         if x.ndim == 3:
             masked = x.clone()
             valid = torch.ones_like(masked, dtype=torch.float32)
             for b in range(masked.shape[0]):
-                self._apply_timemasking(masked[b].squeeze(0), valid[b].squeeze(0))
+                self._apply_timemasking(masked[b].squeeze(0), valid[b].squeeze(0), rng)
             return masked, valid
         if x.ndim == 4:
             masked = x.clone()
             valid = torch.ones_like(masked, dtype=torch.float32)
             for b in range(masked.shape[0]):
                 for c in range(masked.shape[1]):
-                    self._apply_timemasking(masked[b, c], valid[b, c])
+                    self._apply_timemasking(masked[b, c], valid[b, c], rng)
             return masked, valid
         raise ValueError(f"Time masking expects [T,F], [B,T,F], or [B,C,T,F], got {tuple(x.shape)}")
 
-    def _apply_timemasking(self, spec: Tensor, valid: Optional[Tensor] = None) -> Tensor:
+    def _apply_timemasking(
+        self,
+        spec: Tensor,
+        valid: Optional[Tensor] = None,
+        rng: Optional[np.random.Generator] = None,
+    ) -> Tensor:
 
         time_dim, freq_dim = spec.shape
         mask_length = min(max(0, int(self.masking_length)), time_dim)
         if mask_length == 0:
             return spec
         max_start_frame = time_dim - mask_length
-        start_frame = random.randint(0, max_start_frame)
+        if rng is None:
+            start_frame = random.randint(0, max_start_frame)
+        else:
+            start_frame = int(rng.integers(0, max_start_frame + 1))
         end_frame = start_frame + mask_length
         spec[start_frame:end_frame, :] = self.masking_value
         if valid is not None:
@@ -683,8 +714,13 @@ class SpectralAugmenter(Preprocessor):
         # aumented_spec, label = self.augmenters[2].process(aumented_spec, label)
         return aumented_spec, label
     
-    def process_spec_time_masking(self, spec: Tensor, return_valid_mask: bool = False):
-        masked, valid_mask = self.augmenters[3].process_with_valid_mask(spec)
+    def process_spec_time_masking(
+        self,
+        spec: Tensor,
+        return_valid_mask: bool = False,
+        rng: Optional[np.random.Generator] = None,
+    ):
+        masked, valid_mask = self.augmenters[3].process_with_valid_mask(spec, rng=rng)
         return (masked, valid_mask) if return_valid_mask else masked
 
     def process_spec_TimeMasking_only(self, spec: Tensor) -> Tensor:
@@ -858,21 +894,21 @@ def _generate_base_spec_v2(
     """Create a scene with explicit latent/observed track semantics."""
     M, fs = int(n_frames), int(sample_rate)
     T = int(round(fs * frame_length_ms / 1000.0)) * int(res)
-    rng = rng or np.random.default_rng()
-    config = ({1: random.randint(1, 2), 2: random.randint(1, 2)} if num_lines_type == 'S'
-              else {1: random.randint(4, 6), 2: random.randint(1, 3)})
+    rng = ensure_rng(rng)
+    config = ({1: int(rng.integers(1, 3)), 2: int(rng.integers(1, 3))} if num_lines_type == 'S'
+              else {1: int(rng.integers(4, 7)), 2: int(rng.integers(1, 4))})
     points, intervals = [], []
     for kind, count in config.items():
         for _ in range(count):
-            start = random.randint(10, max(10, n_freq - 5))
+            start = int(rng.integers(10, max(11, n_freq - 4)))
             end = min(n_freq - 1, start + 5)
             intervals.append((start, end))
             if kind == 1:
-                points.append(random.uniform(start, end))
-    if group and random.random() < .5:
-        size = random.randint(2, 4)
-        start = random.randint(10, max(10, n_freq - size * 3 - 1))
-        points.extend(random.sample(list(range(start, start + size * 3 + 1, 3)), size))
+                points.append(float(rng.uniform(start, end)))
+    if group and float(rng.random()) < .5:
+        size = int(rng.integers(2, 5))
+        start = int(rng.integers(10, max(11, n_freq - size * 3)))
+        points.extend(rng.choice(list(range(start, start + size * 3 + 1, 3)), size, replace=False).tolist())
     # The first simulator version is deliberately non-crossing.  Older
     # configs may still mention ``crossing``; discard it rather than silently
     # creating a different training distribution.
@@ -889,7 +925,7 @@ def _generate_base_spec_v2(
                                          variation_range=variation_cfg.get(track_type))
         line_seqs.append((latent, latent.copy()))
     for _ in range(config.get(2, 0)):
-        low, high = random.choice(intervals) if intervals else (10, n_freq - 5)
+        low, high = intervals[int(rng.integers(0, len(intervals)))] if intervals else (10, n_freq - 5)
         track_type = choose_track_type(rng, track_cfg)
         latent = generate_stateful_track(M, rng.uniform(low, high), (2., n_freq - 2.), rng, track_type,
                                          variation_range=variation_cfg.get(track_type))
@@ -897,7 +933,7 @@ def _generate_base_spec_v2(
     if prevent_crossing and line_seqs:
         ordered = enforce_non_crossing_tracks([pair[0] for pair in line_seqs], (2., n_freq - 2.), min_track_gap)
         line_seqs = [(latent, latent.copy()) for latent in ordered]
-    amps = generate_amp_weights(len(line_seqs)) if strong_weak else [random.uniform(.5, 1.) for _ in line_seqs]
+    amps = generate_amp_weights(len(line_seqs), rng) if strong_weak else [float(rng.uniform(.5, 1.)) for _ in line_seqs]
     latent_mask = np.zeros((M, n_freq), dtype=np.float32)
     for latent, _ in line_seqs:
         for frame, frequency in enumerate(latent):
@@ -918,14 +954,14 @@ def _render_spec_from_base_v2(
 ):
     M, T, fs, n_freq = base['M'], base['T'], base['fs'], base['n_freq']
     line_seqs, count = base['line_seqs'], len(base['line_seqs'])
-    rng = rng or np.random.default_rng()
+    rng = ensure_rng(rng)
     visibility = np.ones((M, count), dtype=np.float32)
     if intermittency:
         visibility.fill(0.)
         for k in range(count):
             frame = 0
             while frame < M:
-                end = min(M, frame + random.randint(block_size[0], block_size[1] + 1))
+                end = min(M, frame + int(rng.integers(block_size[0], block_size[1] + 2)))
                 if rng.random() < intermittency_on_prob:
                     visibility[frame:end, k] = rng.uniform(*intermittency_on_variation)
                 elif offscale_as_on:
@@ -956,6 +992,7 @@ def _render_spec_from_base_v2(
         clean += np.repeat(amplitude[:, k], T) * np.cos(phase)
     lines = [SimLine(k, k, latent[k], observed[k], amplitude[:, k], amplitude[:, k], visibility[:, k]) for k in range(count)]
     mask_obs, mask_latent = build_line_targets(lines, M, n_freq)
+    valid_mask = build_observability_valid_mask(mask_obs, mask_latent)
     signal_power = noise_power = measured_snr_db = None
     raw_wav = clean.astype(np.float32)
     if noise_type == 'white':
@@ -971,7 +1008,7 @@ def _render_spec_from_base_v2(
     metadata = {'requested_snr_db': float(snr), 'measured_snr_db': measured_snr_db,
                 'signal_power': signal_power, 'noise_power': noise_power, 'num_lines': count,
                 'sample_rate': fs, 'frame_length_ms': base['frame_length_ms'], 'frame_shift_ms': base['frame_shift_ms'],
-                'mask_obs': mask_obs, 'mask_latent': mask_latent, 'valid_mask': np.ones_like(mask_obs),
+                'mask_obs': mask_obs, 'mask_latent': mask_latent, 'valid_mask': valid_mask,
                 'is_noise_only': False, 'background_type': 'shared_white' if noise_type == 'white' else str(noise_type),
                 'relation': base.get('sampled_relation', 'separated'), 'visibility_mean': float(visibility.mean()) if count else 0.}
     if return_wav:
@@ -1012,10 +1049,11 @@ def generate_structured_noise_only_spec(
     rng=None, return_wav=False, return_metadata=False,
 ):
     """Generate H0 with the same background path as H1 plus structured artifacts."""
-    rng = rng or np.random.default_rng()
+    rng = ensure_rng(rng)
     fs = int(sample_rate)
     samples = int(n_frames * fs * frame_length_ms / 1000. * res)
-    wav = generate_background_noise(samples, 1.0, rng).astype(np.float32)
+    noise_power, background_meta = sample_background_power(rng)
+    wav = generate_background_noise(samples, noise_power, rng).astype(np.float32)
     background_type = 'white'
     if rng.random() < float(structured_ratio):
         background_type = str(rng.choice(['structured_tonal', 'structured_drift', 'structured_transient']))
@@ -1041,7 +1079,9 @@ def generate_structured_noise_only_spec(
                 'noise_power': float(np.mean(wav.astype(np.float64) ** 2)), 'num_lines': 0,
                 'sample_rate': fs, 'frame_length_ms': frame_length_ms, 'frame_shift_ms': frame_shift_ms,
                 'mask_obs': label.copy(), 'mask_latent': label.copy(), 'valid_mask': np.ones_like(label),
-                'is_noise_only': True, 'background_type': background_type}
+                'is_noise_only': True, 'background_type': background_type,
+                'background_power': float(noise_power), 'background_rms': float(np.sqrt(noise_power)),
+                'background_scale_source': 'matched_h1_prior', **background_meta}
     if return_wav:
         return (spec, label, wav, fs, metadata) if return_metadata else (spec, label, wav, fs)
     return (spec, label, metadata) if return_metadata else (spec, label)

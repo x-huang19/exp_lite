@@ -1,13 +1,13 @@
 defaults:
-  - _self_
   - data/dataloader: default
-  - data/dataset: line_dataset
-  - data/pipeline: default
+  - data/dataset: line_dataset_bi_eg_online
+  - data/pipeline: default_serial_spec
   - model: bi_eg_pglg_lite
   - optim/algo: adam
   - optim/schedule: constant
   - callback: default
   - trainer: trainer
+  - _self_
 
 git_commit: None
 seed: 7777
@@ -34,3 +34,9 @@ mix_train: false
 train_type: pglg_lite
 pseudo: false
 save_flag: false
+
+callback:
+  checkpoint:
+    monitor: val_anchor_f1
+    mode: max
+    filename: '{epoch:03d}-{step}-{val_anchor_f1:.4f}'

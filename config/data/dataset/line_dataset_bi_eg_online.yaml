@@ -1,0 +1,63 @@
+_target_: src.data.module.simulate_line_dataset.WavDataModuleConfig
+
+name: []
+ground_truths: []
+name_val: [snr_-20_val, snr_-22_val, snr_-24_val, snr_-26_val, snr_-28_val]
+ground_truths_val:
+  - /workplace/exp_lite/data/simulate_data_test_frame256/snr_-20_val.txt
+  - /workplace/exp_lite/data/simulate_data_test_frame256/snr_-22_val.txt
+  - /workplace/exp_lite/data/simulate_data_test_frame256/snr_-24_val.txt
+  - /workplace/exp_lite/data/simulate_data_test_frame256/snr_-26_val.txt
+  - /workplace/exp_lite/data/simulate_data_test_frame256/snr_-28_val.txt
+has_valid: true
+
+Online: true
+Generate: true
+RandomLenth: false
+len_each_epoch: 5400
+sample_rate: 2000
+frame_length_ms: 1000
+frame_shift_ms: 1000
+n_freq: 256
+n_frames: 256
+frame_num: 256
+res: 1
+seed: ${seed}
+
+random_snr: true
+snr_range: [-28, -18]
+snr: -20
+num_lines_type: L
+intermittency: true
+freq_shift: true
+group: true
+strong_weak: true
+time_masking: true
+block_size: [6, 48]
+intermittency_on_prob: 0.7
+intermittency_on_variation: [0.7, 1.3]
+intermittency_offscale: 0.2
+jitter_prob: 0.05
+jitter_range: 2
+noise_type: white
+mix_noise: false
+allow_noise_only: true
+h0_ratio: 0.10
+structured_h0_ratio: 0.50
+
+track_variation_ranges:
+  constant: [0.0, 0.0]
+  linear: [2.0, 5.0]
+  smooth_random_walk: [2.0, 5.0]
+  piecewise_linear: [2.0, 5.0]
+  low_rate_modulation: [2.0, 5.0]
+prevent_crossing: true
+min_track_gap: 1.0
+
+robust_validation: true
+robust_val_samples: 600
+robust_snr_range: [-28, -18]
+robust_val_seed: 1729
+robust_time_masking: false
+robust_intermittency: true
+robust_freq_shift: true

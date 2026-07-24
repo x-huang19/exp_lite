@@ -149,15 +149,26 @@ def enforce_non_crossing_tracks(
     if minimum < low:
         shift = low - minimum
         ordered = [track + shift for track in ordered]
-    # If an unusually dense scene cannot fit with the requested gap, compress
-    # all tracks together rather than allowing an accidental crossing.
-    span = max(float(track.max()) for track in ordered) - min(float(track.min()) for track in ordered)
-    available = high - low
-    if span > available:
-        scale = available / max(span, 1e-8)
-        origin = min(float(track.min()) for track in ordered)
-        ordered = [low + (track - origin) * scale for track in ordered]
-    return [np.clip(track, low, high) for track in ordered]
+    clipped = [np.clip(track, low, high) for track in ordered]
+    if not validate_non_crossing_tracks(clipped, (low, high), min_gap):
+        raise ValueError("unable to place non-crossing tracks within frequency bounds")
+    return clipped
+
+
+def validate_non_crossing_tracks(
+    tracks: Sequence[np.ndarray], frequency_bounds: Tuple[float, float], min_gap: float = 1.0
+) -> bool:
+    """Check bounds and pairwise separation without modifying the tracks."""
+    if not tracks:
+        return True
+    low, high = map(float, frequency_bounds)
+    ordered = sorted((np.asarray(track) for track in tracks), key=lambda value: value[0])
+    if any(float(track.min()) < low or float(track.max()) > high for track in ordered):
+        return False
+    for first, second in zip(ordered, ordered[1:]):
+        if float(np.min(second - first)) < float(min_gap) - 1e-6:
+            return False
+    return True
 
 
 def generate_markov_visibility(
@@ -169,12 +180,20 @@ def generate_markov_visibility(
     """Return smooth visibility amplitudes: visible, weak, or occluded."""
     rng = rng or np.random.default_rng()
     states = np.empty(max(1, int(n_frames)), dtype=np.int64)
-    state = 0 if rng.random() < visible_prob else (1 if rng.random() < weak_prob else 2)
+    occluded_prob = 1.0 - float(visible_prob) - float(weak_prob)
+    if min(float(visible_prob), float(weak_prob), occluded_prob) < 0.0:
+        raise ValueError("visibility probabilities must be non-negative and sum to <= 1")
+    state = int(rng.choice([0, 1, 2], p=[visible_prob, weak_prob, occluded_prob]))
+    transition = np.asarray([[0.94, 0.05, 0.01], [0.15, 0.75, 0.10], [0.08, 0.17, 0.75]], dtype=np.float64)
     for idx in range(states.size):
-        if idx and rng.random() < 0.08:
-            state = int(rng.choice([0, 1, 2], p=[0.70, 0.20, 0.10]))
+        if idx:
+            state = int(rng.choice([0, 1, 2], p=transition[state]))
         states[idx] = state
-    return np.select([states == 0, states == 1], [rng.uniform(0.7, 1.0, states.size), rng.uniform(0.2, 0.7, states.size)], default=0.0).astype(np.float32)
+    return np.select(
+        [states == 0, states == 1],
+        [rng.uniform(0.7, 1.3, states.size), rng.uniform(0.1, 0.3, states.size)],
+        default=0.0,
+    ).astype(np.float32)
 
 
 def generate_smooth_log_ar(
@@ -194,6 +213,9 @@ def generate_smooth_log_ar(
 
 def make_relation_config(config: Optional[Dict[str, float]] = None) -> Dict[str, float]:
     config = config or {"separated": 1.0}
+    unsupported = set(config) - {"separated"}
+    if unsupported:
+        raise ValueError(f"relations are not implemented in the non-crossing v1 simulator: {sorted(unsupported)}")
     config = {str(k): max(0.0, float(v)) for k, v in config.items()}
     total = sum(config.values()) or 1.0
     return {key: value / total for key, value in config.items()}

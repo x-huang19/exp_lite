@@ -1,0 +1,114 @@
+defaults:
+  - data/dataloader: default
+  - data/dataset: line_dataset
+  - data/pipeline: default_serial_spec
+  - model: bi_eg_pglg_lite
+  - optim/algo: adamw
+  - optim/schedule: constant
+  - callback: default
+  - trainer: trainer
+  - _self_
+
+git_commit: null
+seed: 7777
+gpus: 2
+find_unused_parameters: false
+strategy: ddp
+
+project_name: bi_eg_pglg_lite_new
+experiment_name: BiEGPGLGNetLite
+mod: line_dataset_new_0724
+stage: train
+task: LineSpecDetec
+checkpoint: null
+load_optim: false
+resume: false
+spk_offset: -1
+trials: no_trials
+threshold: 0.5
+sample_rate: 2000
+logdir: null
+version: version_0
+tag: ${now:%Y-%m-%d_%H-%M-%S}
+label_exist: true
+mix_train: false
+train_type: online_ger
+pseudo: false
+save_flag: false
+save_best_manifest: true
+best_manifest_path: null
+
+new_data_root: /data/gpfs/panguanglin/cds/huangxian/freq_line_new_0724
+new_snrs: [20, 22, 24, 26, 28]
+new_epochs_per_snr: 10
+new_mixed_epochs: 10
+
+data:
+  dataloader:
+    batch_size: 4
+    val_batch_size: 4
+    num_workers: 40
+  dataset:
+    seed: ${seed}
+    Online: true
+    Generate: true
+    RandomLenth: false
+    has_valid: true
+    len_each_epoch: 5400
+    snr: -20
+    snr_range: [-28, -18]
+    random_snr: false
+    num_lines_type: L
+    intermittency: true
+    freq_shift: true
+    group: true
+    strong_weak: false
+    time_masking: true
+    block_size: [6, 48]
+    intermittency_on_prob: 0.8
+    intermittency_on_variation: [0.7, 1.3]
+    intermittency_offscale: 0.2
+    jitter_prob: 0.1
+    jitter_range: 2
+    n_freq: 256
+    n_frames: 256
+    frame_num: 256
+    res: 1
+    noise_type: white
+    h0_ratio: 0.10
+    allow_noise_only: true
+    structured_h0_ratio: 0.5
+    robust_validation: false
+    sample_rate: 2000
+    frame_length_ms: 1000
+    frame_shift_ms: 1000
+    track_variation_ranges:
+      constant: [0.0, 0.0]
+      linear: [2.0, 5.0]
+      smooth_random_walk: [2.0, 5.0]
+      piecewise_linear: [2.0, 5.0]
+      low_rate_modulation: [2.0, 5.0]
+    prevent_crossing: true
+    min_track_gap: 1.0
+
+optim:
+  algo:
+    lr: 3.0e-5
+    weight_decay: 1.0e-4
+
+callback:
+  checkpoint:
+    monitor: val_anchor_f1
+    mode: max
+    filename: '{epoch:03d}-{step}-{val_anchor_f1:.4f}'
+    save_top_k: 1
+    save_last: true
+    every_n_epochs: 1
+    every_n_train_steps: null
+
+trainer:
+  max_epochs: 60
+  limit_train_batches: 1.0
+  limit_val_batches: 1.0
+  check_val_every_n_epoch: 1
+  num_sanity_val_steps: 0

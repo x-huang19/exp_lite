@@ -90,6 +90,8 @@ class LineSpecDetecTask(BaseTask):
         self.metric_val_line_precision = torchmetrics.MeanMetric()
         self.metric_val_line_recall = torchmetrics.MeanMetric()
         self.metric_robust_LLA = torchmetrics.MeanMetric()
+        self.metric_robust_loss = torchmetrics.MeanMetric()
+        self._bi_eg_robust_updated = False
         self._val_auc_updated = False
         self._val_rec_updated = False
 
@@ -597,6 +599,59 @@ class LineSpecDetecTask(BaseTask):
             )
         return valid_mask[:, :1, :target_frames, :target_freqs]
 
+    def _validation_step_bi_eg(self, audio_input, label, valid_mask, dataloader_idx):
+        """Run the complete masked metric path for the evidence-guided model."""
+        with torch.no_grad():
+            _, loss, prediction, target, logits = self.model.forward_val(
+                audio_input, label, valid_mask=valid_mask
+            )
+        aligned_valid = self._align_valid_mask(valid_mask, prediction)
+        prefix = "robust" if dataloader_idx > 0 else "val"
+        if prefix == "val":
+            self.metric_val_loss(loss.detach())
+            self.metric_val_line_precision.update(
+                self._compute_line_point_metrics(prediction, target, self.threshold, aligned_valid)[0]
+            )
+            self.metric_val_line_recall.update(
+                self._compute_line_point_metrics(prediction, target, self.threshold, aligned_valid)[1]
+            )
+        else:
+            self.metric_robust_loss.update(loss.detach())
+            self._bi_eg_robust_updated = True
+
+        metric_valid = aligned_valid[:, 0] if aligned_valid is not None else None
+        final = prediction > self.threshold
+        truth = target > 0.5
+        if metric_valid is not None:
+            valid_bool = metric_valid > 0.5
+            final = final & valid_bool
+            truth = truth & valid_bool
+        tp = (final & truth).float().sum()
+        fp = (final & ~truth).float().sum()
+        fn = (~final & truth).float().sum()
+        precision = tp / (tp + fp).clamp_min(1.0)
+        recall = tp / (tp + fn).clamp_min(1.0)
+        self.log(f"{prefix}/final_precision", precision, on_step=False, on_epoch=True, sync_dist=True)
+        self.log(f"{prefix}/final_recall", recall, on_step=False, on_epoch=True, sync_dist=True)
+        for name, value in getattr(self.model, "last_loss_logs", {}).items():
+            if name.startswith("loss_") and isinstance(value, torch.Tensor):
+                self.log(f"{prefix}/{name}", value.detach(), on_step=False, on_epoch=True, sync_dist=True)
+        for name, value in getattr(self.model, "last_batch_diagnostics", {}).items():
+            if isinstance(value, torch.Tensor):
+                self.log(f"{prefix}/{name}", value.detach(), on_step=False, on_epoch=True, sync_dist=True)
+        for index in range(prediction.shape[0]):
+            pred_for_lla = prediction[index]
+            target_for_lla = target[index]
+            if metric_valid is not None:
+                mask = metric_valid[index].to(pred_for_lla.dtype)
+                pred_for_lla = pred_for_lla * mask
+                target_for_lla = target_for_lla * mask
+            value = LLA_metric(pred_for_lla.squeeze(), target_for_lla.squeeze(), self.threshold, 1.0)
+            if prefix == "val":
+                self.metric_val_LLA.update(value)
+            else:
+                self.metric_robust_LLA.update(value)
+
     def training_step(
         self,
         batch: SLDB,
@@ -646,6 +701,16 @@ class LineSpecDetecTask(BaseTask):
             )
             self._log_train_loss(loss, batch_idx)
             self._log_model_loss_components(batch_idx)
+            metadata = getattr(batch, "metadata", None) or []
+            for field in ("requested_snr_db", "measured_snr_db", "num_lines", "visibility_mean", "background_power"):
+                values = [item.get(field) for item in metadata if item.get(field) is not None]
+                if values:
+                    self.log(f"train/sim_{field}_mean", torch.as_tensor(values, device=loss.device, dtype=loss.dtype).mean(), on_step=True, on_epoch=False, sync_dist=True)
+            if metadata:
+                h0_values = [float(bool(item.get("is_noise_only", False))) for item in metadata]
+                self.log("train/sim_h0_ratio", torch.as_tensor(h0_values, device=loss.device, dtype=loss.dtype).mean(), on_step=True, on_epoch=False, sync_dist=True)
+            if valid_mask is not None:
+                self.log("train/valid_pixel_ratio", valid_mask.float().mean(), on_step=True, on_epoch=False, sync_dist=True)
             for name, value in getattr(self.model, "last_loss_logs", {}).items():
                 if name != "loss_total" and isinstance(value, torch.Tensor):
                     self.log(f"train/{name}", value.detach(), on_step=True, on_epoch=False, sync_dist=True)
@@ -767,22 +832,7 @@ class LineSpecDetecTask(BaseTask):
                 self._val_rec_updated = True
         else:
             if self.is_bi_eg:
-                with torch.no_grad():
-                    _, loss, pred_sigmoid, label, logits = self.model.forward_val(
-                        audio_input, label, valid_mask=valid_mask
-                    )
-                self.metric_val_loss(loss.detach())
-                self.log("val/loss_seg", self.model.last_loss_logs.get("loss_seg", loss).detach(), on_step=False, on_epoch=True, sync_dist=True)
-                self.log("val/loss_local", self.model.last_loss_logs.get("loss_local", loss).detach(), on_step=False, on_epoch=True, sync_dist=True)
-                self.log("val/loss_support", self.model.last_loss_logs.get("loss_support", loss).detach(), on_step=False, on_epoch=True, sync_dist=True)
-                final = pred_sigmoid > self.threshold
-                target = label > .5
-                tp = (final & target).float().sum()
-                self.log("val/final_precision", tp / final.float().sum().clamp_min(1.), on_step=False, on_epoch=True, sync_dist=True)
-                self.log("val/final_recall", tp / target.float().sum().clamp_min(1.), on_step=False, on_epoch=True, sync_dist=True)
-                for name, value in getattr(self.model, "last_batch_diagnostics", {}).items():
-                    if isinstance(value, torch.Tensor):
-                        self.log(f"val/{name}", value.detach(), on_step=False, on_epoch=True, sync_dist=True)
+                self._validation_step_bi_eg(audio_input, label, valid_mask, dataloader_idx)
                 return
             batch_size_val = audio_input.shape[0]
             if getattr(self.model, "requires_input_grad", False):
@@ -928,6 +978,37 @@ class LineSpecDetecTask(BaseTask):
             self.metric_val_line_recall.reset()
             self.metric_val_LLA.reset()
             self.metric_robust_LLA.reset()
+            self.my_epoch += 1
+            return
+
+        if self.is_bi_eg:
+            val_precision = self.metric_val_line_precision.compute()
+            val_recall = self.metric_val_line_recall.compute()
+            val_f1 = 2.0 * val_precision * val_recall / (val_precision + val_recall).clamp_min(1e-9)
+            val_loss = self.metric_val_loss.compute()
+            val_lla = self.metric_val_LLA.compute()
+            self.log("val_loss", val_loss, on_epoch=True, prog_bar=True, sync_dist=True)
+            for name, value in (
+                ("precision", val_precision), ("recall", val_recall),
+                ("f1", val_f1), ("LLA", val_lla), ("loss", val_loss),
+            ):
+                self.log(f"val_anchor_{name}", value, on_epoch=True, sync_dist=True)
+            self.log("val_line_precision", val_precision, on_epoch=True, sync_dist=True)
+            self.log("val_line_recall", val_recall, on_epoch=True, sync_dist=True)
+            self.log("val_line_f1", val_f1, on_epoch=True, sync_dist=True)
+            self.log("val_LLA", val_lla, on_epoch=True, prog_bar=True, sync_dist=True)
+            if self._bi_eg_robust_updated:
+                robust_loss = self.metric_robust_loss.compute()
+                robust_lla = self.metric_robust_LLA.compute()
+                self.log("val_robust_loss", robust_loss, on_epoch=True, sync_dist=True)
+                self.log("val_robust_LLA", robust_lla, on_epoch=True, sync_dist=True)
+            self.metric_val_loss.reset()
+            self.metric_val_line_precision.reset()
+            self.metric_val_line_recall.reset()
+            self.metric_val_LLA.reset()
+            self.metric_robust_loss.reset()
+            self.metric_robust_LLA.reset()
+            self._bi_eg_robust_updated = False
             self.my_epoch += 1
             return
 

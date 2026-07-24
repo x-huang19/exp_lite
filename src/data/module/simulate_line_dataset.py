@@ -26,6 +26,12 @@ import scipy.io
 import scipy
 
 
+def make_sample_seed(base_seed: int, idx: int, epoch: int = 0, worker_id: int = 0, role: str = "train") -> int:
+    role_code = {"train": 11, "anchor": 23, "robust": 37, "test": 53}[role]
+    value = int(base_seed) * 1000003 + int(idx) * 9176 + int(epoch) * 131 + int(worker_id) * 17 + role_code
+    return value & 0xFFFFFFFF
+
+
 def _is_h0_index(index: int, length: int, ratio: float) -> bool:
     """Select exactly ``round(length * ratio)`` indices, evenly spaced."""
     length = max(0, int(length))
@@ -61,14 +67,18 @@ class Dataset:
                 data = line.split()
                 wav, label = data[0], data[1]
                 explicit_h0 = None if len(data) < 3 else bool(int(data[2]))
-                self.datalist.append([wav, label, explicit_h0])
+                valid_path = data[3] if len(data) >= 4 else None
+                latent_path = data[4] if len(data) >= 5 else None
+                self.datalist.append([wav, label, explicit_h0, valid_path, latent_path])
         for ground_truth in h0_ground_truths or []:
             lines = self.load_one_dataset(ground_truth)
             print(f'{ground_truth}: {len(lines)} H0 samples')
             for line in lines:
                 data = line.split()
                 wav, label = data[0], data[1]
-                self.datalist.append([wav, label, True])
+                valid_path = data[3] if len(data) >= 4 else None
+                latent_path = data[4] if len(data) >= 5 else None
+                self.datalist.append([wav, label, True, valid_path, latent_path])
         self.normal_sample_count = sum(item[2] is not True for item in self.datalist)
         self.h0_sample_count = sum(item[2] is True for item in self.datalist)
 
@@ -82,13 +92,23 @@ class Dataset:
 
     def __getitem__(self, idx):
 
-        spec_path, label_path, explicit_h0 = self.datalist[idx]
+        spec_path, label_path, explicit_h0, valid_path, latent_path = self.datalist[idx]
         
         # 加载wav和label的npy文件
         spec = np.load(spec_path) # [150, 300]
         label = np.load(label_path) # [150, 300]
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0) 
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
+        valid_mask = (
+            torch.tensor(np.load(valid_path), dtype=torch.float32).unsqueeze_(0)
+            if valid_path is not None
+            else torch.ones_like(label_tensor)
+        )
+        mask_latent = (
+            torch.tensor(np.load(latent_path), dtype=torch.float32).unsqueeze_(0)
+            if latent_path is not None
+            else label_tensor.clone()
+        )
         is_noise_only = (
             bool(explicit_h0)
             if explicit_h0 is not None
@@ -103,8 +123,8 @@ class Dataset:
             ground_truth=label_tensor,  # 使用label作为ground_truth
             network_input=spec_tensor,    # 使用wav作为network_input
             is_noise_only=is_noise_only,
-            valid_mask=torch.ones_like(label_tensor),
-            mask_latent=label_tensor.clone(),
+            valid_mask=valid_mask,
+            mask_latent=mask_latent,
             metadata={"is_noise_only": is_noise_only, "background_type": "offline"},
         )
 
@@ -211,14 +231,22 @@ class DatasetOnlineGenerate:
 
     def __getitem__(self, idx):
 
-        # seed everything 限制随机数种子
+        worker = torch.utils.data.get_worker_info()
+        worker_id = 0 if worker is None else worker.id
+        sample_seed = make_sample_seed(
+            int(getattr(self.cfg, "seed", 7777)), idx, 0, worker_id,
+            "robust" if bool(getattr(self.cfg, "robust_validation", False)) else "train",
+        )
+        sample_rng = np.random.default_rng(sample_seed)
+
+        # Draw every stochastic choice from the per-sample stream.
         if self.cfg.random_snr == True:
-            snr = int(torch.randint(self.cfg.snr_range[0], self.cfg.snr_range[1], (1,)).item())
+            snr = int(sample_rng.integers(self.cfg.snr_range[0], self.cfg.snr_range[1] + 1))
         else:
             snr = self.cfg.snr
 
         if self.cfg.mix_noise:
-            choose_noise_type = random.choice(self.noise_type_list)
+            choose_noise_type = str(sample_rng.choice(self.noise_type_list))
         else:
             choose_noise_type = self.cfg.noise_type
 
@@ -233,6 +261,7 @@ class DatasetOnlineGenerate:
                 structured_ratio=float(getattr(self.cfg, "structured_h0_ratio", 0.5)),
                 sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
                 return_metadata=True,
+                rng=sample_rng,
             )
         else:
             spec, label, metadata = generate_spec(
@@ -260,19 +289,22 @@ class DatasetOnlineGenerate:
                     variation_ranges=getattr(self.cfg, "track_variation_ranges", None),
                     prevent_crossing=bool(getattr(self.cfg, "prevent_crossing", True)),
                     min_track_gap=float(getattr(self.cfg, "min_track_gap", 1.0)),
+                    rng=sample_rng,
             )
 
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
         p = self.pipeline[0]
         mask_latent_tensor = torch.tensor(metadata.get("mask_latent", label), dtype=torch.float32).unsqueeze_(0)
+        base_valid = torch.tensor(metadata.get("valid_mask", np.ones_like(label)), dtype=torch.float32).unsqueeze_(0)
         if self.cfg.time_masking and not is_noise_only:
-            spec_tensor, valid_mask = p.process_spec_time_masking(
-                spec_tensor, return_valid_mask=True
+            spec_tensor, time_valid = p.process_spec_time_masking(
+                spec_tensor, return_valid_mask=True, rng=sample_rng
             )
-            label_tensor = label_tensor * valid_mask
+            valid_mask = base_valid * time_valid
+            label_tensor = label_tensor * time_valid
         else:
-            valid_mask = torch.tensor(metadata.get("valid_mask", np.ones_like(label)), dtype=torch.float32).unsqueeze_(0)
+            valid_mask = base_valid
         metadata["mask_obs"] = label_tensor.squeeze(0).detach().cpu().numpy()
         metadata["valid_mask"] = valid_mask.squeeze(0).detach().cpu().numpy()
 
@@ -339,7 +371,9 @@ class TestDataset:
                 data = line.split() 
                 wav, label = data[0], data[1]
                 explicit_h0 = None if len(data) < 3 else bool(int(data[2]))
-                self.datalist.append([name, wav, label, explicit_h0])
+                valid_path = data[3] if len(data) >= 4 else None
+                latent_path = data[4] if len(data) >= 5 else None
+                self.datalist.append([name, wav, label, explicit_h0, valid_path, latent_path])
 
     @staticmethod
     def load_one_dataset(spk2wav):
@@ -351,13 +385,23 @@ class TestDataset:
 
     def __getitem__(self, idx):
 
-        name, spec_path, label_path, explicit_h0 = self.datalist[idx]
+        name, spec_path, label_path, explicit_h0, valid_path, latent_path = self.datalist[idx]
         
         # 加载wav和label的npy文件
         spec = np.load(spec_path) # [150, 300]
         label = np.load(label_path) # [150, 300]
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
+        valid_mask = (
+            torch.tensor(np.load(valid_path), dtype=torch.float32).unsqueeze_(0)
+            if valid_path is not None
+            else torch.ones_like(label_tensor)
+        )
+        mask_latent = (
+            torch.tensor(np.load(latent_path), dtype=torch.float32).unsqueeze_(0)
+            if latent_path is not None
+            else label_tensor.clone()
+        )
         is_noise_only = (
             bool(explicit_h0)
             if explicit_h0 is not None
@@ -369,7 +413,8 @@ class TestDataset:
             ground_truth=label_tensor,  # 使用label作为ground_truth
             network_input=spec_tensor,    # 使用wav作为network_input
             is_noise_only=is_noise_only,
-            valid_mask=torch.ones_like(label_tensor),
+            valid_mask=valid_mask,
+            mask_latent=mask_latent,
         )
 
         return sample
@@ -380,6 +425,7 @@ class TestDataset:
 
 @dataclass
 class SimulateConfig:
+    seed: int = 7777
     len_each_epoch: int = 2000
     snr: int = -10, 
     snr_range: list = [-18,-26],
@@ -440,8 +486,9 @@ class RandomLengthCollate:
     def __call__(self, batch_indices: list):
 
         batch_size = len(batch_indices)
+        batch_rng = np.random.default_rng(make_sample_seed(int(getattr(self.cfg, "seed", 7777)), int(batch_indices[0]), 0, 0, "train"))
         if self.cfg.random_snr == True:
-            snr = int(torch.randint(self.cfg.snr_range[0], self.cfg.snr_range[1], (1,)).item())
+            snr = int(batch_rng.integers(self.cfg.snr_range[0], self.cfg.snr_range[1] + 1))
         else:
             snr = self.cfg.snr
         length2blocksize = {
@@ -453,7 +500,7 @@ class RandomLengthCollate:
             224:[6, 48],
             256:[6, 48],
         }
-        length = random.choice(list(length2blocksize.keys()))
+        length = int(batch_rng.choice(list(length2blocksize.keys())))
         block_size = length2blocksize[length]
 
         spec_list = []
@@ -464,6 +511,7 @@ class RandomLengthCollate:
         mask_latent_list = []
         metadata_list = []
         for idx in batch_indices:
+            sample_rng = np.random.default_rng(make_sample_seed(int(getattr(self.cfg, "seed", 7777)), int(idx), 0, 0, "train"))
             is_noise_only = _is_h0_index(
                 idx,
                 int(getattr(self.cfg, "len_each_epoch", len(batch_indices))),
@@ -478,6 +526,7 @@ class RandomLengthCollate:
                     sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
                     structured_ratio=float(getattr(self.cfg, "structured_h0_ratio", 0.5)),
                     return_metadata=True,
+                    rng=sample_rng,
                 )
             else:
                 spec, label, metadata = generate_spec(
@@ -502,17 +551,23 @@ class RandomLengthCollate:
                         variation_ranges=getattr(self.cfg, "track_variation_ranges", None),
                         prevent_crossing=bool(getattr(self.cfg, "prevent_crossing", True)),
                         min_track_gap=float(getattr(self.cfg, "min_track_gap", 1.0)),
+                        rng=sample_rng,
                 )
             spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
             label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
             p = self.pipeline[0]
+            base_valid = torch.tensor(
+                metadata.get("valid_mask", np.ones_like(label)),
+                dtype=torch.float32,
+            ).unsqueeze(0)
             if self.cfg.time_masking and not is_noise_only:
-                spec_tensor, valid_mask = p.process_spec_time_masking(
-                    spec_tensor, return_valid_mask=True
+                spec_tensor, time_valid = p.process_spec_time_masking(
+                    spec_tensor, return_valid_mask=True, rng=sample_rng
                 )
-                label_tensor = label_tensor * valid_mask
+                valid_mask = base_valid * time_valid
+                label_tensor = label_tensor * time_valid
             else:
-                valid_mask = torch.ones_like(label_tensor)
+                valid_mask = base_valid
             metadata["mask_obs"] = label_tensor.squeeze(0).detach().cpu().numpy()
             metadata["valid_mask"] = valid_mask.squeeze(0).detach().cpu().numpy()
 
@@ -627,6 +682,7 @@ class WavDataModule(LightningDataModule):
             self.robust_cfg.jitter_prob = 0.2
             self.robust_cfg.snr_range = list(getattr(self.cfg, "robust_snr_range", [-28, -18]))
             self.robust_cfg.len_each_epoch = int(getattr(self.cfg, "robust_val_samples", 600))
+            self.robust_cfg.seed = int(getattr(self.cfg, "robust_val_seed", 1729))
             self.robust_set = DatasetOnlineGenerate(self.robust_cfg, self.pipeline)
     
     def summary(self):

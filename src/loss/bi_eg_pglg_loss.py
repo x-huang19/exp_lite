@@ -50,7 +50,6 @@ class BiEGPGLGLoss(nn.Module):
         cfg = cfg or {}
         self.seg_weight = float(cfg.get("seg", {}).get("weight", 1.0))
         self.local_weight = float(cfg.get("local", {}).get("weight", .2))
-        self.support_weight = float(cfg.get("support", {}).get("weight", .05))
 
     def forward(self, outputs: Dict[str, torch.Tensor], mask_obs: torch.Tensor, valid_mask=None):
         target = mask_obs
@@ -64,12 +63,6 @@ class BiEGPGLGLoss(nn.Module):
         local_target = target if target.shape[-2:] == outputs["local"].shape[-2:] else F.interpolate(target, size=outputs["local"].shape[-2:], mode="nearest")
         local_valid = valid if valid.shape[-2:] == outputs["local"].shape[-2:] else F.interpolate(valid, size=outputs["local"].shape[-2:], mode="nearest")
         loss_local = masked_bce(outputs["local"], local_target, local_valid)
-        local_prob = torch.sigmoid(F.interpolate(outputs["local"], size=outputs["seg"].shape[-2:], mode="bilinear", align_corners=False))
-        final_prob = torch.sigmoid(outputs["seg"])
-        support = F.interpolate(outputs["support"], size=outputs["seg"].shape[-2:], mode="bilinear", align_corners=False)
-        bg = (seg_target <= .5).to(final_prob.dtype)
-        weight = seg_valid * bg * (1. - support).clamp_min(0.)
-        loss_support = (F.relu(final_prob - local_prob) * weight).sum() / weight.sum().clamp_min(1.)
-        total = self.seg_weight * loss_seg + self.local_weight * loss_local + self.support_weight * loss_support
-        logs = {"loss_seg": loss_seg.detach(), "loss_local": loss_local.detach(), "loss_support": loss_support.detach(), "loss_total": total.detach()}
+        total = self.seg_weight * loss_seg + self.local_weight * loss_local
+        logs = {"loss_seg": loss_seg.detach(), "loss_local": loss_local.detach(), "loss_total": total.detach()}
         return total, logs

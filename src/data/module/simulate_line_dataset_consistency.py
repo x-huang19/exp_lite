@@ -1,4 +1,3 @@
-import random
 from typing import List, Optional
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -17,6 +16,7 @@ from src.data.training_batch import SpecLinePairDataSample as SLPDS
 from src.data.training_batch import SpecLinePairDataBatch as SLPDB
 from src.data.training_batch import SpecLineDataSample as SLDS
 from src.data.training_batch import SpecLineDataBatch as SLDB
+from src.data.module.simulate_line_dataset import make_sample_seed
 
 
 class DatasetOnlineGenerateConsistency:
@@ -60,13 +60,14 @@ class DatasetOnlineGenerateConsistency:
 
     def _choose_noise_type(self, mix_noise: bool, noise_type: str):
         if mix_noise:
-            return random.choice(self.noise_type_list)
+            return str(self._sample_rng.choice(self.noise_type_list))
         return noise_type
 
     def __getitem__(self, idx):
+        self._sample_rng = np.random.default_rng(make_sample_seed(int(getattr(self.cfg, "seed", 7777)), idx))
         # snr
         if self.cfg.random_snr:
-            base_snr = int(torch.randint(self.cfg.snr_range[0], self.cfg.snr_range[1], (1,)).item())
+            base_snr = int(self._sample_rng.integers(self.cfg.snr_range[0], self.cfg.snr_range[1] + 1))
             pos_snr = base_snr
             neg_snr = max(base_snr - 2, -28)
         else:
@@ -96,6 +97,7 @@ class DatasetOnlineGenerateConsistency:
             variation_ranges=getattr(self.cfg, "track_variation_ranges", None),
             prevent_crossing=bool(getattr(self.cfg, "prevent_crossing", True)),
             min_track_gap=float(getattr(self.cfg, "min_track_gap", 1.0)),
+            rng=self._sample_rng,
         )
 
         # force pos/neg intermittency modes
@@ -112,13 +114,13 @@ class DatasetOnlineGenerateConsistency:
             intermittency_on_variation=self._pick(
                 self.cfg.pos_intermittency_on_variation, self.cfg.intermittency_on_variation
             ),
-            intermittency_offscale=self._pick(self.cfg.pos_intermittency_offscale, self.cfg.intermittency_offscale),
             jitter_prob=self._pick(self.cfg.pos_jitter_prob, self.cfg.jitter_prob),
             jitter_range=self._pick(self.cfg.pos_jitter_range, self.cfg.jitter_range),
             noise_type=choose_pos_noise,
             jtc_noise=self.jtc_noise,
             label_from_base=True,
             offscale_as_on=True,
+            rng=self._sample_rng,
         )
 
         neg_spec, neg_label = render_spec_from_base(
@@ -137,6 +139,7 @@ class DatasetOnlineGenerateConsistency:
             noise_type=choose_neg_noise,
             jtc_noise=self.jtc_noise,
             label_from_base=True,
+            rng=self._sample_rng,
         )
 
         pos_tensor = torch.tensor(pos_spec, dtype=torch.float32).unsqueeze_(0)
@@ -149,11 +152,11 @@ class DatasetOnlineGenerateConsistency:
         neg_valid_mask = torch.ones_like(neg_label_tensor)
         if self._pick(self.cfg.pos_time_masking, self.cfg.time_masking):
             pos_tensor, pos_valid_mask = p.process_spec_time_masking(
-                pos_tensor, return_valid_mask=True
+                pos_tensor, return_valid_mask=True, rng=self._sample_rng
             )
         if self._pick(self.cfg.neg_time_masking, self.cfg.time_masking):
             neg_tensor, neg_valid_mask = p.process_spec_time_masking(
-                neg_tensor, return_valid_mask=True
+                neg_tensor, return_valid_mask=True, rng=self._sample_rng
             )
 
         sample = SLPDS(
@@ -186,7 +189,9 @@ class TestDataset:
                 data = line.split()
                 wav, label = data[0], data[1]
                 explicit_h0 = None if len(data) < 3 else bool(int(data[2]))
-                self.datalist.append([wav, label, explicit_h0])
+                valid_path = data[3] if len(data) >= 4 else None
+                latent_path = data[4] if len(data) >= 5 else None
+                self.datalist.append([wav, label, explicit_h0, valid_path, latent_path])
 
     @staticmethod
     def load_one_dataset(spk2wav):
@@ -197,11 +202,21 @@ class TestDataset:
         return len(self.datalist)
 
     def __getitem__(self, idx):
-        spec_path, label_path, explicit_h0 = self.datalist[idx]
+        spec_path, label_path, explicit_h0, valid_path, latent_path = self.datalist[idx]
         spec = np.load(spec_path)
         label = np.load(label_path)
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
+        valid_mask = (
+            torch.tensor(np.load(valid_path), dtype=torch.float32).unsqueeze_(0)
+            if valid_path is not None
+            else torch.ones_like(label_tensor)
+        )
+        mask_latent = (
+            torch.tensor(np.load(latent_path), dtype=torch.float32).unsqueeze_(0)
+            if latent_path is not None
+            else label_tensor.clone()
+        )
         is_noise_only = (
             bool(explicit_h0)
             if explicit_h0 is not None
@@ -213,7 +228,8 @@ class TestDataset:
             ground_truth=label_tensor,
             network_input=spec_tensor,
             is_noise_only=is_noise_only,
-            valid_mask=torch.ones_like(label_tensor),
+            valid_mask=valid_mask,
+            mask_latent=mask_latent,
         )
         return sample
 
@@ -278,6 +294,7 @@ class WavDataModuleConsistencyConfig:
     name_val: List[str] = field(default_factory=list)
     ground_truths_val: List[str] = field(default_factory=list)
     has_valid: bool = False
+    seed: int = 7777
     sample_rate: int = 2000
     frame_length_ms: int = 1000
     frame_shift_ms: int = 1000
