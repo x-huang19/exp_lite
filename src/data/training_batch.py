@@ -10,7 +10,7 @@ from torch.utils.data._utils.collate import default_collate
 
 ################################################################################
 # data sample and data batch classes
-@dataclasses.dataclass
+@dataclasses.dataclass(init=False)
 class SpecLineDataSample:
     # a unique identifier for this ground_truth and input tensor pairing
     key: str
@@ -21,6 +21,35 @@ class SpecLineDataSample:
     is_noise_only: bool = False
     # 1 for observed pixels and 0 for pixels hidden by an input augmentation.
     valid_mask: Optional[Tensor] = None
+    mask_latent: Optional[Tensor] = None
+    metadata: Optional[dict] = None
+
+    def __init__(self, key=None, ground_truth=None, network_input=None,
+                 is_noise_only=False, valid_mask=None, mask_latent=None,
+                 metadata=None, *, spec=None, label=None):
+        # ``spec``/``label`` are the new semantic names; old callers keep the
+        # positional ground_truth/network_input contract.
+        if label is not None and ground_truth is None:
+            ground_truth = label
+        if spec is not None and network_input is None:
+            network_input = spec
+        if ground_truth is None or network_input is None:
+            raise TypeError("SpecLineDataSample needs spec/label or network_input/ground_truth")
+        self.key = key
+        self.ground_truth = ground_truth
+        self.network_input = network_input
+        self.is_noise_only = bool(is_noise_only)
+        self.valid_mask = valid_mask
+        self.mask_latent = mask_latent if isinstance(mask_latent, Tensor) else ground_truth.clone()
+        self.metadata = metadata
+
+    @property
+    def spec(self) -> Tensor:
+        return self.network_input
+
+    @property
+    def label(self) -> Tensor:
+        return self.ground_truth
 
 @dataclasses.dataclass
 class SpecLineDataBatch:
@@ -32,9 +61,19 @@ class SpecLineDataBatch:
     valid: bool = True
     is_noise_only: Optional[Tensor] = None
     valid_mask: Optional[Tensor] = None
+    mask_latent: Optional[Tensor] = None
+    metadata: Optional[List[dict]] = None
 
     def __len__(self):
         return self.batch_size
+
+    @property
+    def spec(self) -> Tensor:
+        return self.network_input
+
+    @property
+    def label(self) -> Tensor:
+        return self.ground_truth
 
     def to(self, device: torch.device) -> "SpecLineDataBatch":
         if self.valid:
@@ -46,6 +85,8 @@ class SpecLineDataBatch:
                 self.valid,
                 self.is_noise_only.to(device) if isinstance(self.is_noise_only, Tensor) else self.is_noise_only,
                 self.valid_mask.to(device) if isinstance(self.valid_mask, Tensor) else self.valid_mask,
+                self.mask_latent.to(device) if isinstance(self.mask_latent, Tensor) else self.mask_latent,
+                self.metadata,
             )
         else:
             return self
@@ -66,6 +107,12 @@ class SpecLineDataBatch:
             else torch.ones_like(sample.ground_truth, dtype=torch.float32)
             for sample in lst
         ]).to(dtype=torch.float32)
+        mask_latent = default_collate([
+            sample.mask_latent if isinstance(sample.mask_latent, Tensor)
+            else sample.ground_truth.clone()
+            for sample in lst
+        ]).to(dtype=torch.float32)
+        metadata = [sample.metadata or {} for sample in lst]
 
         return SpecLineDataBatch(
             batch_size=batch_size,
@@ -74,6 +121,8 @@ class SpecLineDataBatch:
             ground_truth=ground_truth,
             is_noise_only=is_noise_only,
             valid_mask=valid_mask,
+            mask_latent=mask_latent,
+            metadata=metadata,
         )
     
 @dataclasses.dataclass

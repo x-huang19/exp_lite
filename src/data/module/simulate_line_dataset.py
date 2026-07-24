@@ -17,7 +17,11 @@ from src.data.training_batch import SpecLineDataBatch as SLDB
 from src.data.training_batch import SpecLineDataSample as SLDS
 from src.data.preprocess.base import Preprocessor
 from src.utils import pad_wav
-from src.data.preprocess.spec_augment import generate_noise_only_spec, generate_spec
+from src.data.preprocess.spec_augment import (
+    generate_noise_only_spec,
+    generate_structured_noise_only_spec,
+    generate_spec,
+)
 import scipy.io
 import scipy
 
@@ -100,6 +104,8 @@ class Dataset:
             network_input=spec_tensor,    # 使用wav作为network_input
             is_noise_only=is_noise_only,
             valid_mask=torch.ones_like(label_tensor),
+            mask_latent=label_tensor.clone(),
+            metadata={"is_noise_only": is_noise_only, "background_type": "offline"},
         )
 
         return sample
@@ -158,6 +164,8 @@ class DatasetOnline:
             network_input=network_input.unsqueeze_(0),    # 使用wav作为network_input
             is_noise_only=False,
             valid_mask=torch.ones_like(label_tensor.squeeze(0)),
+            mask_latent=label_tensor.squeeze(0).clone(),
+            metadata={"is_noise_only": False, "background_type": "offline_online"},
         )
 
         return sample
@@ -216,15 +224,18 @@ class DatasetOnlineGenerate:
 
         is_noise_only = self._is_noise_only(idx)
         if is_noise_only:
-            spec, label = generate_noise_only_spec(
+            spec, label, metadata = generate_structured_noise_only_spec(
                 n_freq=self.cfg.n_freq,
                 n_frames=self.cfg.n_frames,
                 res=self.cfg.res,
                 noise_type=choose_noise_type,
                 jtc_noise=self.jtc_noise,
+                structured_ratio=float(getattr(self.cfg, "structured_h0_ratio", 0.5)),
+                sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
+                return_metadata=True,
             )
         else:
-            spec, label = generate_spec(
+            spec, label, metadata = generate_spec(
                     snr, 
                     self.cfg.num_lines_type, 
                     self.cfg.intermittency, 
@@ -241,18 +252,26 @@ class DatasetOnlineGenerate:
                     self.cfg.n_frames,
                     self.cfg.res,
                     choose_noise_type,
-                    self.jtc_noise
+                    self.jtc_noise,
+                    return_metadata=True,
+                    sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
+                    frame_length_ms=int(getattr(self.cfg, "frame_length_ms", 1000)),
+                    frame_shift_ms=int(getattr(self.cfg, "frame_shift_ms", 1000)),
             )
 
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
         p = self.pipeline[0]
+        mask_latent_tensor = torch.tensor(metadata.get("mask_latent", label), dtype=torch.float32).unsqueeze_(0)
         if self.cfg.time_masking and not is_noise_only:
             spec_tensor, valid_mask = p.process_spec_time_masking(
                 spec_tensor, return_valid_mask=True
             )
+            label_tensor = label_tensor * valid_mask
         else:
-            valid_mask = torch.ones_like(label_tensor)
+            valid_mask = torch.tensor(metadata.get("valid_mask", np.ones_like(label)), dtype=torch.float32).unsqueeze_(0)
+        metadata["mask_obs"] = label_tensor.squeeze(0).detach().cpu().numpy()
+        metadata["valid_mask"] = valid_mask.squeeze(0).detach().cpu().numpy()
 
         sample = SLDS(
             key=f'random_generate_{idx}',  # 使用文件名+索引作为唯一标识
@@ -260,6 +279,8 @@ class DatasetOnlineGenerate:
             network_input=spec_tensor,    # 使用wav作为network_input
             is_noise_only=is_noise_only,
             valid_mask=valid_mask,
+            mask_latent=mask_latent_tensor,
+            metadata=metadata,
         )
 
         return sample
@@ -390,6 +411,10 @@ class SimulateConfig:
     robust_time_masking: bool = False
     robust_intermittency: bool = True
     robust_freq_shift: bool = True
+    sample_rate: int = 2000
+    frame_length_ms: int = 1000
+    frame_shift_ms: int = 1000
+    structured_h0_ratio: float = 0.5
 
 class RandomLengthCollate:
     '''
@@ -424,6 +449,8 @@ class RandomLengthCollate:
         keys = []
         is_noise_only_list = []
         valid_mask_list = []
+        mask_latent_list = []
+        metadata_list = []
         for idx in batch_indices:
             is_noise_only = _is_h0_index(
                 idx,
@@ -431,14 +458,17 @@ class RandomLengthCollate:
                 float(getattr(self.cfg, "h0_ratio", 0.0)),
             ) and bool(getattr(self.cfg, "allow_noise_only", False))
             if is_noise_only:
-                spec, label = generate_noise_only_spec(
+                spec, label, metadata = generate_structured_noise_only_spec(
                     n_freq=self.cfg.n_freq,
                     n_frames=length,
                     res=self.cfg.res,
                     noise_type=self.cfg.noise_type,
+                    sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
+                    structured_ratio=float(getattr(self.cfg, "structured_h0_ratio", 0.5)),
+                    return_metadata=True,
                 )
             else:
-                spec, label = generate_spec(
+                spec, label, metadata = generate_spec(
                         snr, 
                         self.cfg.num_lines_type, 
                         self.cfg.intermittency, 
@@ -452,7 +482,11 @@ class RandomLengthCollate:
                         self.cfg.jitter_prob,
                         self.cfg.jitter_range,
                         self.cfg.n_freq,
-                        length
+                        length,
+                        return_metadata=True,
+                        sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
+                        frame_length_ms=int(getattr(self.cfg, "frame_length_ms", 1000)),
+                        frame_shift_ms=int(getattr(self.cfg, "frame_shift_ms", 1000)),
                 )
             spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
             label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
@@ -461,14 +495,19 @@ class RandomLengthCollate:
                 spec_tensor, valid_mask = p.process_spec_time_masking(
                     spec_tensor, return_valid_mask=True
                 )
+                label_tensor = label_tensor * valid_mask
             else:
                 valid_mask = torch.ones_like(label_tensor)
+            metadata["mask_obs"] = label_tensor.squeeze(0).detach().cpu().numpy()
+            metadata["valid_mask"] = valid_mask.squeeze(0).detach().cpu().numpy()
 
             spec_list.append(spec_tensor)
             label_list.append(label_tensor)
             keys.append(f'random_generate_{idx}_frame_{length}')
             is_noise_only_list.append(is_noise_only)
             valid_mask_list.append(valid_mask)
+            mask_latent_list.append(torch.tensor(metadata.get("mask_latent", label), dtype=torch.float32).unsqueeze(0))
+            metadata_list.append(metadata)
 
         network_input = torch.stack(spec_list, dim=0)
         ground_truth = torch.stack(label_list, dim=0)
@@ -480,6 +519,8 @@ class RandomLengthCollate:
             ground_truth=ground_truth,
             is_noise_only=torch.tensor(is_noise_only_list, dtype=torch.bool),
             valid_mask=torch.stack(valid_mask_list, dim=0),
+            mask_latent=torch.stack(mask_latent_list, dim=0),
+            metadata=metadata_list,
         )
 
 @dataclass
@@ -491,7 +532,7 @@ class WavDataModuleConfig(
     name_val: List[str] = field(default_factory=list)
     ground_truths_val: List[str] = field(default_factory=list)
     has_valid: bool = False
-    sample_rate: int = 16000
+    sample_rate: int = 2000
     Online: bool = False
     Generate: bool = False
     RandomLenth: bool = False

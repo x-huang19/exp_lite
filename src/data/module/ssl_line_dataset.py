@@ -64,7 +64,9 @@ class WavDataModuleConfig:
     name_val: List[str]
     ground_truths_val: List[str]
     has_valid: bool = False
-    sample_rate: int = 16000
+    sample_rate: int = 2000
+    frame_length_ms: int = 1000
+    frame_shift_ms: int = 1000
 
 class WavDataModule(LightningDataModule):
     def __init__(

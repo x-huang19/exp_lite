@@ -2,12 +2,23 @@ import argparse
 import random
 from pathlib import Path
 import sys
-from typing import List, Tuple, Optional
+from typing import Dict, List, Tuple, Optional
+from dataclasses import dataclass
 import torch
 import numpy as np
 from torch import Tensor
 import torchaudio
 import soundfile as sf
+from src.data.preprocess.line_scene import (
+    SimLine,
+    DEFAULT_TRACK_TYPES,
+    choose_track_type,
+    generate_markov_visibility,
+    generate_smooth_log_ar,
+    generate_stateful_track,
+    make_relation_config,
+)
+from src.data.preprocess.line_targets import build_line_targets, build_valid_mask
 
 try:
     from src.data.preprocess.base import Preprocessor
@@ -22,13 +33,37 @@ except ModuleNotFoundError:
     from src.data.preprocess.augment import AugmentWrapper
     from src.data.training_batch import SpecLineDataSample, SpecLineDataBatch
 
-def extract_spectrogram(y, sr):
+@dataclass(frozen=True)
+class SimulationConfig:
+    sample_rate: int = 2000
+    frame_length_ms: int = 1000
+    frame_shift_ms: int = 1000
+    n_freq: int = 256
+    n_frames: int = 256
+
+
+DEFAULT_SIMULATION_CONFIG = SimulationConfig()
+
+
+def generate_background_noise(size, power: float = 1.0, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+    """Shared white-background sampler used by H0 and H1."""
+    rng = rng or np.random.default_rng()
+    return rng.normal(0.0, np.sqrt(max(float(power), 1e-12)), size=size)
+
+
+def extract_spectrogram(
+    y,
+    sr: int,
+    frame_length_ms: int = 1000,
+    frame_shift_ms: int = 1000,
+    n_freq: Optional[int] = None,
+):
 
     y = torch.from_numpy(y).view(1,-1)
     stft_power_log = torchaudio.compliance.kaldi.spectrogram(y,
                                                    sample_frequency=sr,
-                                                   frame_length=1000, # 帧长为时间计数，单位毫秒
-                                                   frame_shift=1000, # 帧移动为时间计数，单位毫秒
+                                                   frame_length=frame_length_ms,
+                                                   frame_shift=frame_shift_ms,
                                                    round_to_power_of_two=False, # 避免基2-fft，直接使用dft
                                                    preemphasis_coefficient=0.0, # 移除预加重操作
                                                    remove_dc_offset=False, # 移除去直流操作
@@ -38,7 +73,7 @@ def extract_spectrogram(y, sr):
                                                    window_type="hanning")
     stft_power = torch.exp(stft_power_log)
     stft = torch.sqrt(stft_power).numpy()
-    return stft
+    return stft[:, :n_freq] if n_freq is not None else stft
 
 def generate_amp_weights(total_lines: int) -> list[float]:
     """
@@ -119,7 +154,7 @@ def generate_base_spec(
     res: int = 1,
 ):
     M = n_frames
-    fs = 2000
+    fs = DEFAULT_SIMULATION_CONFIG.sample_rate
     T = fs * res
 
     if num_lines_type == 'S':
@@ -368,7 +403,7 @@ def generate_noise_only_spec(
     jtc_noise=None,
     return_wav: bool = False,
 ):
-    fs = 2000
+    fs = DEFAULT_SIMULATION_CONFIG.sample_rate
     T = fs * res
     label = np.zeros((n_frames, n_freq), dtype=np.float32)
 
@@ -808,6 +843,189 @@ def _load_jtc_noise(noise_path: Optional[str]) -> Optional[np.ndarray]:
     if "noise" not in loaded:
         raise ValueError("jtc noise npz must contain key 'noise'.")
     return loaded["noise"]
+
+
+def _generate_base_spec_v2(
+    num_lines_type='S', group=True, strong_weak=True, n_freq=256, n_frames=150,
+    res=1, sample_rate=DEFAULT_SIMULATION_CONFIG.sample_rate,
+    frame_length_ms=DEFAULT_SIMULATION_CONFIG.frame_length_ms,
+    frame_shift_ms=DEFAULT_SIMULATION_CONFIG.frame_shift_ms,
+    track_types=None, line_relation=None, rng=None,
+):
+    """Create a scene with explicit latent/observed track semantics."""
+    M, fs = int(n_frames), int(sample_rate)
+    T = int(round(fs * frame_length_ms / 1000.0)) * int(res)
+    rng = rng or np.random.default_rng()
+    config = ({1: random.randint(1, 2), 2: random.randint(1, 2)} if num_lines_type == 'S'
+              else {1: random.randint(4, 6), 2: random.randint(1, 3)})
+    points, intervals = [], []
+    for kind, count in config.items():
+        for _ in range(count):
+            start = random.randint(10, max(10, n_freq - 5))
+            end = min(n_freq - 1, start + 5)
+            intervals.append((start, end))
+            if kind == 1:
+                points.append(random.uniform(start, end))
+    if group and random.random() < .5:
+        size = random.randint(2, 4)
+        start = random.randint(10, max(10, n_freq - size * 3 - 1))
+        points.extend(random.sample(list(range(start, start + size * 3 + 1, 3)), size))
+    relation_probs = make_relation_config(line_relation or {'separated': .5, 'close_parallel': .2, 'approach_separate': .1, 'crossing': .1, 'harmonic_group': .1})
+    relation = str(rng.choice(list(relation_probs), p=list(relation_probs.values())))
+    track_cfg = track_types or DEFAULT_TRACK_TYPES
+    line_seqs = []
+    for point in points:
+        latent = generate_stateful_track(M, point, (2., n_freq - 2.), rng, choose_track_type(rng, track_cfg))
+        line_seqs.append((latent, latent.copy()))
+    for _ in range(config.get(2, 0)):
+        low, high = random.choice(intervals) if intervals else (10, n_freq - 5)
+        latent = generate_stateful_track(M, rng.uniform(low, high), (2., n_freq - 2.), rng, 'linear')
+        line_seqs.append((latent, latent.copy()))
+    if len(line_seqs) >= 2 and relation in {'close_parallel', 'approach_separate', 'crossing', 'harmonic_group'}:
+        first = line_seqs[0][0]
+        second = (first + np.linspace(4., -4., M) if relation == 'crossing' else
+                  first + np.linspace(1., 4., M) if relation == 'approach_separate' else
+                  first * 2. if relation == 'harmonic_group' else first + 1.)
+        line_seqs[1] = (line_seqs[1][0], np.clip(second, 2., n_freq - 2.))
+    amps = generate_amp_weights(len(line_seqs)) if strong_weak else [random.uniform(.5, 1.) for _ in line_seqs]
+    latent_mask = np.zeros((M, n_freq), dtype=np.float32)
+    for latent, _ in line_seqs:
+        for frame, frequency in enumerate(latent):
+            latent_mask[frame, min(max(int(np.floor(frequency)), 0), n_freq - 1)] = 1.
+    return {'M': M, 'T': T, 'fs': fs, 'n_freq': n_freq, 'n_frames': M,
+            'frame_length_ms': frame_length_ms, 'frame_shift_ms': frame_shift_ms,
+            'line_seqs': line_seqs, 'base_amps': amps, 'label_template': latent_mask,
+            'sampled_relation': relation, 'track_types': track_cfg}
+
+
+def _render_spec_from_base_v2(
+    base, snr=-10, intermittency=True, freq_shift=True, block_size=[2, 5],
+    intermittency_on_prob=.7, intermittency_on_variation=[.7, 1.3], intermittency_offscale=.2,
+    jitter_prob=.05, jitter_range=2, noise_type='white', jtc_noise=None,
+    label_from_base=False, offscale_as_on=False, return_wav=False, return_metadata=False, rng=None,
+):
+    M, T, fs, n_freq = base['M'], base['T'], base['fs'], base['n_freq']
+    line_seqs, count = base['line_seqs'], len(base['line_seqs'])
+    rng = rng or np.random.default_rng()
+    visibility = np.ones((M, count), dtype=np.float32)
+    if intermittency:
+        visibility.fill(0.)
+        for k in range(count):
+            frame = 0
+            while frame < M:
+                end = min(M, frame + random.randint(block_size[0], block_size[1] + 1))
+                if rng.random() < intermittency_on_prob:
+                    visibility[frame:end, k] = rng.uniform(*intermittency_on_variation)
+                elif offscale_as_on:
+                    visibility[frame:end, k] = intermittency_offscale
+                frame = end
+    for k in range(count):
+        visibility[:, k] *= generate_markov_visibility(M, rng)
+    target_env = generate_smooth_log_ar(M, rng)
+    line_env = np.stack([generate_smooth_log_ar(M, rng) for _ in range(count)], axis=1) if count else np.zeros((M, 0))
+    amplitude = np.asarray(base['base_amps'], dtype=np.float64)[None, :] * target_env[:, None] * line_env * visibility
+    latent = [np.asarray(pair[0], dtype=np.float64) for pair in line_seqs]
+    base_observed = [np.asarray(pair[1], dtype=np.float64) for pair in line_seqs]
+    observed = []
+    for track in base_observed:
+        current = track.copy()
+        if freq_shift and jitter_prob:
+            current += rng.uniform(-jitter_range, jitter_range, M) * (rng.random(M) < jitter_prob)
+        observed.append(np.clip(current, 0., n_freq - 1.))
+    clean = np.zeros(M * T, dtype=np.float64)
+    for k, track in enumerate(observed):
+        inst = np.repeat(track, T)
+        phase = np.empty_like(inst)
+        phase[0] = rng.uniform(0., 2. * np.pi)
+        phase[1:] = phase[0] + 2. * np.pi * np.cumsum(inst[:-1] / fs)
+        clean += np.repeat(amplitude[:, k], T) * np.cos(phase)
+    lines = [SimLine(k, k, latent[k], observed[k], amplitude[:, k], amplitude[:, k], visibility[:, k]) for k in range(count)]
+    mask_obs, mask_latent = build_line_targets(lines, M, n_freq)
+    signal_power = noise_power = measured_snr_db = None
+    raw_wav = clean.astype(np.float32)
+    if noise_type == 'white':
+        signal_power = float(np.mean(clean.astype(np.float64) ** 2))
+        noise_power = signal_power / max(10. ** (float(snr) / 10.), 1e-12)
+        noise = generate_background_noise(clean.shape, noise_power, rng)
+        spec = extract_spectrogram((clean + noise).astype(np.float32), fs, base['frame_length_ms'], base['frame_shift_ms'], n_freq)[:M, :n_freq]
+        measured_snr_db = float(10. * np.log10(max(signal_power, 1e-12) / max(float(np.mean(noise ** 2)), 1e-12)))
+    else:
+        clean_spec = extract_spectrogram(raw_wav, fs, base['frame_length_ms'], base['frame_shift_ms'], n_freq)[:M, :n_freq]
+        spec, _ = add_noise_jtc(clean_spec, snr, M, jtc_noise)
+    output_label = mask_latent if label_from_base else mask_obs
+    metadata = {'requested_snr_db': float(snr), 'measured_snr_db': measured_snr_db,
+                'signal_power': signal_power, 'noise_power': noise_power, 'num_lines': count,
+                'sample_rate': fs, 'frame_length_ms': base['frame_length_ms'], 'frame_shift_ms': base['frame_shift_ms'],
+                'mask_obs': mask_obs, 'mask_latent': mask_latent, 'valid_mask': np.ones_like(mask_obs),
+                'is_noise_only': False, 'background_type': 'shared_white' if noise_type == 'white' else str(noise_type),
+                'relation': base.get('sampled_relation', 'separated'), 'visibility_mean': float(visibility.mean()) if count else 0.}
+    if return_wav:
+        return (spec, output_label, raw_wav, fs, metadata) if return_metadata else (spec, output_label, raw_wav, fs)
+    return (spec, output_label, metadata) if return_metadata else (spec, output_label)
+
+
+def _generate_spec_v2(snr=-10, num_lines_type='S', intermittency=True, freq_shift=True, group=True,
+                      strong_weak=True, block_size=[2, 5], intermittency_on_prob=.7,
+                      intermittency_on_variation=[.7, 1.3], intermittency_offscale=.2, jitter_prob=.05,
+                      jitter_range=2, n_freq=256, n_frames=150, res=1, noise_type='white', jtc_noise=None,
+                      return_wav=False, return_metadata=False, sample_rate=DEFAULT_SIMULATION_CONFIG.sample_rate, frame_length_ms=1000,
+                      frame_shift_ms=1000, rng=None, **kwargs):
+    base = _generate_base_spec_v2(num_lines_type, group, strong_weak, n_freq, n_frames, res,
+                                  sample_rate, frame_length_ms, frame_shift_ms, rng=rng)
+    return _render_spec_from_base_v2(base, snr, intermittency, freq_shift, block_size,
+                                     intermittency_on_prob, intermittency_on_variation, intermittency_offscale,
+                                     jitter_prob, jitter_range, noise_type, jtc_noise,
+                                     return_wav=return_wav, return_metadata=return_metadata, rng=rng)
+
+
+# Public names now point at the P0-correct implementation.  Keeping the old
+# definitions above allows old checkpoints/scripts to import the module while
+# giving new callers a single, explicit simulation path.
+generate_base_spec = _generate_base_spec_v2
+render_spec_from_base = _render_spec_from_base_v2
+generate_spec = _generate_spec_v2
+
+
+def generate_structured_noise_only_spec(
+    n_freq=256, n_frames=150, res=1, noise_type='white', jtc_noise=None,
+    structured_ratio=.5, sample_rate=DEFAULT_SIMULATION_CONFIG.sample_rate,
+    frame_length_ms=DEFAULT_SIMULATION_CONFIG.frame_length_ms, frame_shift_ms=DEFAULT_SIMULATION_CONFIG.frame_shift_ms,
+    rng=None, return_wav=False, return_metadata=False,
+):
+    """Generate H0 with the same background path as H1 plus structured artifacts."""
+    rng = rng or np.random.default_rng()
+    fs = int(sample_rate)
+    samples = int(n_frames * fs * frame_length_ms / 1000. * res)
+    wav = generate_background_noise(samples, 1.0, rng).astype(np.float32)
+    background_type = 'white'
+    if rng.random() < float(structured_ratio):
+        background_type = str(rng.choice(['structured_tonal', 'structured_drift', 'structured_transient']))
+        t = np.arange(samples, dtype=np.float64) / fs
+        if background_type == 'structured_tonal':
+            wav += .35 * np.sin(2. * np.pi * float(rng.uniform(20., n_freq - 2.)) * t).astype(np.float32)
+        elif background_type == 'structured_drift':
+            drift = np.linspace(20., n_freq - 2., samples)
+            wav += .25 * np.sin(2. * np.pi * np.cumsum(drift / fs)).astype(np.float32)
+        else:
+            start = int(rng.integers(0, max(1, samples - fs)))
+            wav[start:start + min(fs, samples - start)] += rng.normal(0., 2., min(fs, samples - start)).astype(np.float32)
+    if noise_type != 'white' and jtc_noise is not None:
+        total_frames, total_freq = jtc_noise.shape
+        start_t = int(rng.integers(0, max(1, total_frames - n_frames + 1)))
+        start_f = int(rng.integers(0, max(1, total_freq - n_freq + 1)))
+        spec = jtc_noise[start_t:start_t + n_frames, start_f:start_f + n_freq].astype(np.float32)
+        background_type = 'jtc_noise'
+    else:
+        spec = extract_spectrogram(wav, fs, frame_length_ms, frame_shift_ms, n_freq)[:n_frames, :n_freq].astype(np.float32)
+    label = np.zeros_like(spec, dtype=np.float32)
+    metadata = {'requested_snr_db': None, 'measured_snr_db': None, 'signal_power': None,
+                'noise_power': float(np.mean(wav.astype(np.float64) ** 2)), 'num_lines': 0,
+                'sample_rate': fs, 'frame_length_ms': frame_length_ms, 'frame_shift_ms': frame_shift_ms,
+                'mask_obs': label.copy(), 'mask_latent': label.copy(), 'valid_mask': np.ones_like(label),
+                'is_noise_only': True, 'background_type': background_type}
+    if return_wav:
+        return (spec, label, wav, fs, metadata) if return_metadata else (spec, label, wav, fs)
+    return (spec, label, metadata) if return_metadata else (spec, label)
 
 
 def main() -> None:
