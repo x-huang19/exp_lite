@@ -17,19 +17,23 @@ from src.data.training_batch import SpecLineDataBatch as SLDB
 from src.data.training_batch import SpecLineDataSample as SLDS
 from src.data.preprocess.base import Preprocessor
 from src.utils import pad_wav
+from src.data.preprocess.line_scene import make_seed
 from src.data.preprocess.spec_augment import (
     generate_noise_only_spec,
     generate_structured_noise_only_spec,
     generate_spec,
+    generate_base_spec,
+    render_spec_from_base,
 )
 import scipy.io
 import scipy
 
 
 def make_sample_seed(base_seed: int, idx: int, epoch: int = 0, worker_id: int = 0, role: str = "train") -> int:
-    role_code = {"train": 11, "anchor": 23, "robust": 37, "test": 53}[role]
-    value = int(base_seed) * 1000003 + int(idx) * 9176 + int(epoch) * 131 + int(worker_id) * 17 + role_code
-    return value & 0xFFFFFFFF
+    # Backward-compatible adapter. Worker identity is deliberately ignored:
+    # the same logical sample must not change when num_workers changes.
+    stream = "robust" if role == "robust" else "render"
+    return make_seed(base_seed, idx, epoch, stream)
 
 
 def _is_h0_index(index: int, length: int, ratio: float) -> bool:
@@ -69,7 +73,8 @@ class Dataset:
                 explicit_h0 = None if len(data) < 3 else bool(int(data[2]))
                 valid_path = data[3] if len(data) >= 4 else None
                 latent_path = data[4] if len(data) >= 5 else None
-                self.datalist.append([wav, label, explicit_h0, valid_path, latent_path])
+                tracks_path = data[5] if len(data) >= 6 else None
+                self.datalist.append([wav, label, explicit_h0, valid_path, latent_path, tracks_path])
         for ground_truth in h0_ground_truths or []:
             lines = self.load_one_dataset(ground_truth)
             print(f'{ground_truth}: {len(lines)} H0 samples')
@@ -78,7 +83,8 @@ class Dataset:
                 wav, label = data[0], data[1]
                 valid_path = data[3] if len(data) >= 4 else None
                 latent_path = data[4] if len(data) >= 5 else None
-                self.datalist.append([wav, label, True, valid_path, latent_path])
+                tracks_path = data[5] if len(data) >= 6 else None
+                self.datalist.append([wav, label, True, valid_path, latent_path, tracks_path])
         self.normal_sample_count = sum(item[2] is not True for item in self.datalist)
         self.h0_sample_count = sum(item[2] is True for item in self.datalist)
 
@@ -92,7 +98,7 @@ class Dataset:
 
     def __getitem__(self, idx):
 
-        spec_path, label_path, explicit_h0, valid_path, latent_path = self.datalist[idx]
+        spec_path, label_path, explicit_h0, valid_path, latent_path, tracks_path = self.datalist[idx]
         
         # 加载wav和label的npy文件
         spec = np.load(spec_path) # [150, 300]
@@ -125,7 +131,7 @@ class Dataset:
             is_noise_only=is_noise_only,
             valid_mask=valid_mask,
             mask_latent=mask_latent,
-            metadata={"is_noise_only": is_noise_only, "background_type": "offline"},
+            metadata={"is_noise_only": is_noise_only, "background_type": "offline", "tracks_path": tracks_path},
         )
 
         return sample
@@ -203,6 +209,7 @@ class DatasetOnlineGenerate:
         self.pipeline = pipeline
         print(f'len_each_epoch: {cfg.len_each_epoch}\nnoise_type: {cfg.noise_type}\ncfg.len_each_epoch: {cfg.len_each_epoch}\n')
         self.datalist = [i for i in range(cfg.len_each_epoch)] # 用于传递给dotaloader
+        self.current_epoch = 0
         self.h0_sample_count = (
             int(round(len(self.datalist) * float(getattr(cfg, "h0_ratio", 0.0))))
             if bool(getattr(cfg, "allow_noise_only", False)) else 0
@@ -215,6 +222,9 @@ class DatasetOnlineGenerate:
             self.jtc_noise = None
 
         self.noise_type_list = ['white', 'jtc_noise']
+
+    def set_epoch(self, epoch: int):
+        self.current_epoch = int(epoch)
 
     def __len__(self):
         return len(self.datalist)                       
@@ -231,13 +241,13 @@ class DatasetOnlineGenerate:
 
     def __getitem__(self, idx):
 
-        worker = torch.utils.data.get_worker_info()
-        worker_id = 0 if worker is None else worker.id
-        sample_seed = make_sample_seed(
-            int(getattr(self.cfg, "seed", 7777)), idx, 0, worker_id,
-            "robust" if bool(getattr(self.cfg, "robust_validation", False)) else "train",
-        )
-        sample_rng = np.random.default_rng(sample_seed)
+        base_seed = int(getattr(self.cfg, "robust_val_seed", getattr(self.cfg, "seed", 7777))) if bool(getattr(self.cfg, "robust_validation", False)) else int(getattr(self.cfg, "seed", 7777))
+        mode = str(getattr(self.cfg, "data_mode", "dynamic_online"))
+        scene_epoch = self.current_epoch if mode == "dynamic_online" else 0
+        render_epoch = 0 if bool(getattr(self.cfg, "robust_validation", False)) else self.current_epoch
+        scene_rng = np.random.default_rng(make_seed(base_seed, idx, scene_epoch, "scene"))
+        render_rng = np.random.default_rng(make_seed(base_seed, idx, render_epoch, "robust" if bool(getattr(self.cfg, "robust_validation", False)) else "render"))
+        sample_rng = render_rng
 
         # Draw every stochastic choice from the per-sample stream.
         if self.cfg.random_snr == True:
@@ -264,33 +274,66 @@ class DatasetOnlineGenerate:
                 rng=sample_rng,
             )
         else:
-            spec, label, metadata = generate_spec(
-                    snr, 
-                    self.cfg.num_lines_type, 
-                    self.cfg.intermittency, 
-                    self.cfg.freq_shift,
-                    self.cfg.group,
-                    self.cfg.strong_weak,
-                    self.cfg.block_size,        
-                    self.cfg.intermittency_on_prob,
-                    self.cfg.intermittency_on_variation,
-                    self.cfg.intermittency_offscale,
-                    self.cfg.jitter_prob,
-                    self.cfg.jitter_range,
-                    self.cfg.n_freq,
-                    self.cfg.n_frames,
-                    self.cfg.res,
-                    choose_noise_type,
-                    self.jtc_noise,
-                    return_metadata=True,
-                    sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
-                    frame_length_ms=int(getattr(self.cfg, "frame_length_ms", 1000)),
-                    frame_shift_ms=int(getattr(self.cfg, "frame_shift_ms", 1000)),
-                    variation_ranges=getattr(self.cfg, "track_variation_ranges", None),
-                    prevent_crossing=bool(getattr(self.cfg, "prevent_crossing", True)),
-                    min_track_gap=float(getattr(self.cfg, "min_track_gap", 1.0)),
-                    rng=sample_rng,
-            )
+            # A dense scene can be geometrically impossible without changing
+            # its requested excursion or minimum gap.  Retry from the same
+            # semantic scene stream; each failed attempt advances that local
+            # generator, while worker identity and epoch semantics remain
+            # unchanged.
+            base = None
+            last_error = None
+            max_attempts = max(1, int(getattr(self.cfg, "max_scene_attempts", 100)))
+            for scene_attempt in range(max_attempts):
+                try:
+                    base = generate_base_spec(
+                        num_lines_type=self.cfg.num_lines_type,
+                        group=self.cfg.group,
+                        strong_weak=self.cfg.strong_weak,
+                        n_freq=self.cfg.n_freq,
+                        n_frames=self.cfg.n_frames,
+                        res=self.cfg.res,
+                        sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
+                        frame_length_ms=int(getattr(self.cfg, "frame_length_ms", 1000)),
+                        frame_shift_ms=int(getattr(self.cfg, "frame_shift_ms", 1000)),
+                        variation_ranges=getattr(self.cfg, "track_variation_ranges", None),
+                        prevent_crossing=bool(getattr(self.cfg, "prevent_crossing", True)),
+                        min_track_gap=float(getattr(self.cfg, "min_track_gap", 1.0)),
+                        cluster_config=getattr(self.cfg, "cluster", None),
+                        amplitude_config=getattr(self.cfg, "amplitude", None),
+                        rng=scene_rng,
+                    )
+                    break
+                except ValueError as exc:
+                    last_error = exc
+            if base is None:
+                raise RuntimeError(
+                    f"failed to generate a valid scene for idx={idx} after "
+                    f"{max_attempts} attempts: {last_error}"
+                ) from last_error
+            render_error = None
+            for render_attempt in range(max_attempts):
+                try:
+                    spec, label, metadata = render_spec_from_base(
+                        base, snr=snr, intermittency=self.cfg.intermittency,
+                        freq_shift=self.cfg.freq_shift, block_size=self.cfg.block_size,
+                        intermittency_on_prob=self.cfg.intermittency_on_prob,
+                        intermittency_on_variation=self.cfg.intermittency_on_variation,
+                        intermittency_offscale=self.cfg.intermittency_offscale,
+                        jitter_prob=self.cfg.jitter_prob, jitter_range=self.cfg.jitter_range,
+                        noise_type=choose_noise_type, jtc_noise=self.jtc_noise,
+                        return_metadata=True, rng=render_rng,
+                        visibility_mode=getattr(self.cfg, "visibility_mode", "markov"),
+                        visibility_config=getattr(self.cfg, "visibility", None),
+                    )
+                    break
+                except ValueError as exc:
+                    render_error = exc
+            else:
+                raise RuntimeError(
+                    f"failed to render a valid non-crossing sample for idx={idx} "
+                    f"after {max_attempts} attempts: {render_error}"
+                ) from render_error
+            metadata["scene_attempts"] = scene_attempt + 1
+            metadata["render_attempts"] = render_attempt + 1
 
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
@@ -373,7 +416,8 @@ class TestDataset:
                 explicit_h0 = None if len(data) < 3 else bool(int(data[2]))
                 valid_path = data[3] if len(data) >= 4 else None
                 latent_path = data[4] if len(data) >= 5 else None
-                self.datalist.append([name, wav, label, explicit_h0, valid_path, latent_path])
+                tracks_path = data[5] if len(data) >= 6 else None
+                self.datalist.append([name, wav, label, explicit_h0, valid_path, latent_path, tracks_path])
 
     @staticmethod
     def load_one_dataset(spk2wav):
@@ -385,7 +429,7 @@ class TestDataset:
 
     def __getitem__(self, idx):
 
-        name, spec_path, label_path, explicit_h0, valid_path, latent_path = self.datalist[idx]
+        name, spec_path, label_path, explicit_h0, valid_path, latent_path, tracks_path = self.datalist[idx]
         
         # 加载wav和label的npy文件
         spec = np.load(spec_path) # [150, 300]
@@ -415,6 +459,7 @@ class TestDataset:
             is_noise_only=is_noise_only,
             valid_mask=valid_mask,
             mask_latent=mask_latent,
+            metadata={"tracks_path": tracks_path},
         )
 
         return sample
@@ -426,28 +471,31 @@ class TestDataset:
 @dataclass
 class SimulateConfig:
     seed: int = 7777
+    data_mode: str = "dynamic_online"
     len_each_epoch: int = 2000
-    snr: int = -10, 
-    snr_range: list = [-18,-26],
-    random_snr: bool = False,
-    num_lines_type: str = 'S', 
-    intermittency: bool = True, 
-    freq_shift: bool = True, 
-    group: bool = True, 
-    time_masking: bool = True, 
-    strong_weak: bool = False
-    block_size: list = [2, 5],   
-    intermittency_on_prob: float = 0.7,
-    intermittency_on_variation: list = [0.7, 1.3],
-    intermittency_offscale: float = 0.2,
-    jitter_prob: float = 0.05,
-    jitter_range: int = 2,
-    n_freq: int = 256,
-    n_frames: int = 150,
+    snr: int = -10
+    snr_range: list = field(default_factory=lambda: [-18, -26])
+    random_snr: bool = False
+    num_lines_type: str = 'S'
+    intermittency: bool = True
+    freq_shift: bool = True
+    group: bool = True
+    time_masking: bool = False
+    strong_weak: bool = True
+    block_size: list = field(default_factory=lambda: [2, 5])
+    intermittency_on_prob: float = 0.7
+    intermittency_on_variation: list = field(default_factory=lambda: [0.7, 1.3])
+    # Legacy block-mode compatibility.  The v3 default is Markov visibility,
+    # where this value is intentionally unused (occlusion is explicit).
+    intermittency_offscale: float = 0.0
+    jitter_prob: float = 0.05
+    jitter_range: int = 2
+    n_freq: int = 256
+    n_frames: int = 150
     res :int = 1
-    noise_type: str = 'white',
-    jtc_noise_matpath: str = './test.mat',
-    mix_noise: bool = False,
+    noise_type: str = 'white'
+    jtc_noise_matpath: str = './test.mat'
+    mix_noise: bool = False
     frame_num: int = 64 ## train frame
     allow_noise_only: bool = False
     h0_ratio: float = 0.5
@@ -473,6 +521,21 @@ class SimulateConfig:
     })
     prevent_crossing: bool = True
     min_track_gap: float = 1.0
+    max_scene_attempts: int = 100
+    visibility_mode: str = "markov"
+    visibility: dict = field(default_factory=lambda: {
+        "visible_range": [0.7, 1.3], "weak_range": [0.1, 0.3], "occluded_scale": 0.0,
+        "initial_probabilities": {"visible": 0.72, "weak": 0.18, "occluded": 0.10},
+        "transition": [[0.94, 0.05, 0.01], [0.15, 0.75, 0.10], [0.08, 0.17, 0.75]],
+    })
+    cluster: dict = field(default_factory=lambda: {
+        "enabled": True, "sample_probability": 0.5, "size_range": [2, 4],
+        "spacing_hz_range": [2.0, 4.0], "shared_motion": True, "independent_drift_scale": 0.15,
+    })
+    amplitude: dict = field(default_factory=lambda: {
+        "weak_probability": 0.20, "normal_probability": 0.65, "strong_probability": 0.15,
+        "weak_range": [0.20, 0.35], "normal_range": [0.50, 0.90], "strong_range": [0.90, 1.00],
+    })
 
 class RandomLengthCollate:
     '''
@@ -601,7 +664,9 @@ class WavDataModuleConfig(
     ground_truths: List[str] = field(default_factory=list)
     name_val: List[str] = field(default_factory=list)
     ground_truths_val: List[str] = field(default_factory=list)
+    ground_truths_h0_val: List[str] = field(default_factory=list)
     has_valid: bool = False
+    has_h0_valid: bool = False
     sample_rate: int = 2000
     Online: bool = False
     Generate: bool = False
@@ -623,6 +688,7 @@ class WavDataModule(LightningDataModule):
         self.pipeline = pipeline
         self.dataset = None
         self.valid_set = None
+        self.h0_valid_set = None
         self.robust_set = None
         self.robust_cfg = None
     
@@ -631,10 +697,11 @@ class WavDataModule(LightningDataModule):
         if self.cfg.Online:
             if self.cfg.Generate:
                 if not self.cfg.RandomLenth:
-                    self.dataset = DatasetOnlineGenerate(
-                        self.cfg,
-                        self.pipeline
-                    )
+                    if str(getattr(self.cfg, "data_mode", "dynamic_online")) == "fixed_scene_online_render":
+                        from src.data.module.fixed_scene_online_dataset import FixedSceneOnlineRenderDataset
+                        self.dataset = FixedSceneOnlineRenderDataset(self.cfg, self.pipeline)
+                    else:
+                        self.dataset = DatasetOnlineGenerate(self.cfg, self.pipeline)
                 else:
                     self.dataset = DatasetOnlineGenerateRandomLength(self.cfg, self.pipeline)
             else:
@@ -652,7 +719,8 @@ class WavDataModule(LightningDataModule):
                         "offline_h0_enabled=true requires generated H0 manifests; "
                         f"missing={missing or ['<empty manifest list>']}"
                     )
-            self.dataset = Dataset(
+            from src.data.module.offline_line_dataset import OfflinePreaugmentedDataset
+            self.dataset = OfflinePreaugmentedDataset(
                 self.cfg.name,
                 self.cfg.ground_truths,
                 self.pipeline,
@@ -663,6 +731,10 @@ class WavDataModule(LightningDataModule):
             self.cfg.name_val,
             self.cfg.ground_truths_val
         ) if self.cfg.has_valid else None
+        self.h0_valid_set = TestDataset(
+            ["h0" for _ in self.cfg.ground_truths_h0_val],
+            self.cfg.ground_truths_h0_val,
+        ) if bool(getattr(self.cfg, "has_h0_valid", False)) and self.cfg.ground_truths_h0_val else None
         if bool(getattr(self.cfg, "robust_validation", False)):
             self.robust_cfg = copy.deepcopy(self.cfg)
             self.robust_cfg.Online = True
@@ -715,6 +787,8 @@ class WavDataModule(LightningDataModule):
             print(f"ground_truths_val: {list(self.cfg.ground_truths_val)}")
         if self.robust_set is not None:
             print(f"robust validation samples: {self.robust_set.sample_num}")
+        if self.h0_valid_set is not None:
+            print(f"H0 validation samples: {self.h0_valid_set.sample_num}")
 
     def train_dataloader(self):
 
@@ -763,7 +837,12 @@ class WavDataModule(LightningDataModule):
                     # from the training/anchor workers and reproducible.
                     generator=torch.Generator().manual_seed(int(getattr(self.cfg, "robust_val_seed", 1729))),
                 )
-                return [anchor_loader, robust_loader]
+                loaders = [anchor_loader, robust_loader]
+                if self.h0_valid_set is not None:
+                    loaders.append(DataLoader(self.h0_valid_set, batch_size=self.dl_cfg.val_batch_size, shuffle=False, num_workers=1, collate_fn=SLDB.default_collate_fn))
+                return loaders
+            if self.h0_valid_set is not None:
+                return [anchor_loader, DataLoader(self.h0_valid_set, batch_size=self.dl_cfg.val_batch_size, shuffle=False, num_workers=1, collate_fn=SLDB.default_collate_fn)]
             return anchor_loader
         else:
             return None

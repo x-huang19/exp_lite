@@ -15,12 +15,14 @@ if __package__ is None or __package__ == "":
         sys.path.insert(0, str(project_root))
 from src.data.preprocess.line_scene import (
     SimLine,
+    InvalidSceneError,
     DEFAULT_TRACK_TYPES,
     choose_track_type,
     generate_markov_visibility,
     generate_smooth_log_ar,
     generate_stateful_track,
     enforce_non_crossing_tracks,
+    validate_non_crossing_tracks,
     make_relation_config,
     DEFAULT_VARIATION_RANGES,
 )
@@ -99,53 +101,30 @@ def extract_spectrogram(
     stft = torch.sqrt(stft_power).numpy()
     return stft[:, :n_freq] if n_freq is not None else stft
 
-def generate_amp_weights(total_lines: int, rng: Optional[np.random.Generator] = None) -> list[float]:
-    """
-    根据特定逻辑生成线谱的幅值权重列表。
-    1. 如果 total_lines <= 3，所有线谱的幅值在 [0.5, 1.0] 之间随机。
-    2. 如果 total_lines > 3:
-       - 随机选择 1 或 2 条线谱作为“极端弱线谱”，幅值设为 0.1。
-       - 从剩余线谱中随机选择 1 条作为“强线谱”，幅值设为 1.0。
-       - 其他所有线谱的幅值仍在 [0.5, 1.0] 之间随机。
+def generate_amp_weights(
+    total_lines: int,
+    rng: Optional[np.random.Generator] = None,
+    weak_probability: float = 0.20,
+    strong_probability: float = 0.15,
+    weak_range: Tuple[float, float] = (0.20, 0.35),
+    normal_range: Tuple[float, float] = (0.50, 0.90),
+    strong_range: Tuple[float, float] = (0.90, 1.00),
+) -> list[float]:
+    """Sample probabilistic weak/normal/strong line amplitudes.
 
-    Args:
-        total_lines (int): 总的线谱数量。
-
-    Returns:
-        list[float]: 生成的幅值权重列表。
+    Categories are sampled independently with the configured probabilities;
+    no sample is forced to contain an extreme line.  The same sampler is
+    used by online rendering and offline generation.
     """
     rng = ensure_rng(rng)
-    # 当线谱数量不足以应用复杂逻辑时，使用原始逻辑
-    if total_lines <= 2:
-        return [round(float(rng.uniform(0.5, 1)), 2) for _ in range(total_lines)]
-
-    # --- 主要逻辑：total_lines > 3 ---
-    # 1. 初始化所有线谱的索引
-    all_indices = list(range(total_lines))
-    
-    # 2. 随机选出 1-2 条作为“极端弱线谱”
-    num_weak_lines = 1
-    weak_indices = rng.choice(all_indices, size=num_weak_lines, replace=False).tolist()
-    
-    # 3. 从剩余的索引中，选出1条作为“强线谱”
-    available_for_strong = [i for i in all_indices if i not in weak_indices]
-    strong_index = int(rng.choice(available_for_strong))
-    
-    # 4. 生成最终的幅值列表
-    amp_weights = []
-    for i in range(total_lines):
-        if i in weak_indices:
-            # 这是极端弱线谱
-            amp_weights.append(0.25)
-        elif i == strong_index:
-            # 这是强线谱
-            amp_weights.append(1.0)
-        else:
-            # 这是普通线谱，使用现有逻辑
-            weight = round(float(rng.uniform(0.6, 1)), 2)
-            amp_weights.append(weight)
-
-    return amp_weights
+    probabilities = np.asarray(
+        [max(0.0, weak_probability), max(0.0, 1.0 - weak_probability - strong_probability),
+         max(0.0, strong_probability)], dtype=np.float64,
+    )
+    probabilities /= probabilities.sum() if probabilities.sum() else 1.0
+    categories = rng.choice(["weak", "normal", "strong"], size=max(0, int(total_lines)), p=probabilities)
+    ranges = {"weak": weak_range, "normal": normal_range, "strong": strong_range}
+    return [round(float(rng.uniform(*ranges[str(category)])), 3) for category in categories]
 
 def add_noise_jtc(Sxx, snr, n_frames, jtc_noise):
 
@@ -889,7 +868,8 @@ def _generate_base_spec_v2(
     frame_length_ms=DEFAULT_SIMULATION_CONFIG.frame_length_ms,
     frame_shift_ms=DEFAULT_SIMULATION_CONFIG.frame_shift_ms,
     track_types=None, line_relation=None, variation_ranges=None,
-    prevent_crossing=True, min_track_gap=1.0, rng=None,
+    prevent_crossing=True, min_track_gap=1.0, rng=None, cluster_config=None,
+    amplitude_config=None,
 ):
     """Create a scene with explicit latent/observed track semantics."""
     M, fs = int(n_frames), int(sample_rate)
@@ -897,18 +877,26 @@ def _generate_base_spec_v2(
     rng = ensure_rng(rng)
     config = ({1: int(rng.integers(1, 3)), 2: int(rng.integers(1, 3))} if num_lines_type == 'S'
               else {1: int(rng.integers(4, 7)), 2: int(rng.integers(1, 4))})
-    points, intervals = [], []
+    point_entries, intervals = [], []
     for kind, count in config.items():
         for _ in range(count):
             start = int(rng.integers(10, max(11, n_freq - 4)))
             end = min(n_freq - 1, start + 5)
             intervals.append((start, end))
             if kind == 1:
-                points.append(float(rng.uniform(start, end)))
-    if group and float(rng.random()) < .5:
-        size = int(rng.integers(2, 5))
-        start = int(rng.integers(10, max(11, n_freq - size * 3)))
-        points.extend(rng.choice(list(range(start, start + size * 3 + 1, 3)), size, replace=False).tolist())
+                point_entries.append((float(rng.uniform(start, end)), -1))
+    cluster_cfg = cluster_config or {}
+    cluster_enabled = bool(cluster_cfg.get("enabled", group))
+    cluster_probability = float(cluster_cfg.get("sample_probability", 0.5))
+    if cluster_enabled and float(rng.random()) < cluster_probability:
+        size_low, size_high = [int(v) for v in cluster_cfg.get("size_range", [2, 4])]
+        size = int(rng.integers(size_low, size_high + 1))
+        spacing_low, spacing_high = [float(v) for v in cluster_cfg.get("spacing_hz_range", [2.0, 4.0])]
+        start = float(rng.uniform(10, max(11, n_freq - size * spacing_high - 4)))
+        spacing = float(rng.uniform(spacing_low, spacing_high))
+        cluster_id = 0
+        for line_index in range(size):
+            point_entries.append((start + line_index * spacing, cluster_id))
     # The first simulator version is deliberately non-crossing.  Older
     # configs may still mention ``crossing``; discard it rather than silently
     # creating a different training distribution.
@@ -919,21 +907,81 @@ def _generate_base_spec_v2(
     track_cfg = track_types or DEFAULT_TRACK_TYPES
     variation_cfg = variation_ranges or DEFAULT_VARIATION_RANGES
     line_seqs = []
-    for point in points:
+    track_type_names = []
+    cluster_ids = []
+    cluster_groups = {}
+    for point, cluster_id in point_entries:
+        cluster_groups.setdefault(cluster_id, []).append(float(point))
+    shared_tracks = {}
+    track_cfg = track_types or DEFAULT_TRACK_TYPES
+    for point, cluster_id in point_entries:
+        if cluster_id >= 0 and bool(cluster_cfg.get("shared_motion", True)):
+            if cluster_id not in shared_tracks:
+                center = float(np.mean(cluster_groups[cluster_id]))
+                shared_type = choose_track_type(rng, track_cfg)
+                shared_tracks[cluster_id] = (
+                    generate_stateful_track(M, center, (2., n_freq - 2.), rng, shared_type,
+                                            variation_range=variation_cfg.get(shared_type)),
+                    shared_type,
+                    center,
+                )
+            shared, shared_type, center = shared_tracks[cluster_id]
+            independent = np.zeros(M, dtype=np.float64)
+            independent_scale = float(cluster_cfg.get("independent_drift_scale", 0.15))
+            # A constant latent track must remain constant for the excursion
+            # audit.  Cluster micro-drift is only meaningful for a moving
+            # shared trend; otherwise it would silently relabel a constant
+            # line as non-constant.
+            if independent_scale > 0 and shared_type != "constant":
+                independent[1:] = np.cumsum(rng.normal(0.0, 1.0, M - 1))
+                raw_span = float(np.ptp(independent))
+                if raw_span > 1e-8:
+                    independent = (independent - independent.mean()) * (independent_scale / raw_span)
+            latent = np.clip(shared + (float(point) - center) + independent, 2., n_freq - 2.)
+            track_type_names.append(shared_type)
+            cluster_ids.append(cluster_id)
+            line_seqs.append((latent, latent.copy()))
+            continue
         track_type = choose_track_type(rng, track_cfg)
         latent = generate_stateful_track(M, point, (2., n_freq - 2.), rng, track_type,
                                          variation_range=variation_cfg.get(track_type))
         line_seqs.append((latent, latent.copy()))
+        track_type_names.append(track_type)
+        cluster_ids.append(-1)
     for _ in range(config.get(2, 0)):
         low, high = intervals[int(rng.integers(0, len(intervals)))] if intervals else (10, n_freq - 5)
         track_type = choose_track_type(rng, track_cfg)
         latent = generate_stateful_track(M, rng.uniform(low, high), (2., n_freq - 2.), rng, track_type,
                                          variation_range=variation_cfg.get(track_type))
         line_seqs.append((latent, latent.copy()))
+        track_type_names.append(track_type)
+        cluster_ids.append(-1)
     if prevent_crossing and line_seqs:
-        ordered = enforce_non_crossing_tracks([pair[0] for pair in line_seqs], (2., n_freq - 2.), min_track_gap)
+        order = np.argsort([pair[0][0] for pair in line_seqs]).tolist()
+        track_type_names = [track_type_names[index] for index in order]
+        cluster_ids = [cluster_ids[index] for index in order]
+        ordered = enforce_non_crossing_tracks(
+            [line_seqs[index][0] for index in order], (2., n_freq - 2.), min_track_gap
+        )
         line_seqs = [(latent, latent.copy()) for latent in ordered]
-    amps = generate_amp_weights(len(line_seqs), rng) if strong_weak else [float(rng.uniform(.5, 1.)) for _ in line_seqs]
+    # Validate the actual post-placement excursion.  Boundary clipping or a
+    # dense cluster must never silently compress a requested 2--5 Hz track;
+    # callers retry the scene from the same semantic RNG stream instead.
+    for (latent, _), track_type in zip(line_seqs, track_type_names):
+        excursion = float(np.ptp(latent))
+        if track_type == "constant" and excursion > 1e-4:
+            raise InvalidSceneError(f"constant track excursion changed to {excursion:.6f} Hz")
+        if track_type != "constant" and not (2.0 - 1e-3 <= excursion <= 5.0 + 1e-3):
+            raise InvalidSceneError(f"{track_type} track excursion {excursion:.6f} Hz is outside [2, 5]")
+    amp_cfg = amplitude_config or {}
+    amps = generate_amp_weights(
+        len(line_seqs), rng,
+        weak_probability=float(amp_cfg.get("weak_probability", 0.20)),
+        strong_probability=float(amp_cfg.get("strong_probability", 0.15)),
+        weak_range=tuple(amp_cfg.get("weak_range", [0.20, 0.35])),
+        normal_range=tuple(amp_cfg.get("normal_range", [0.50, 0.90])),
+        strong_range=tuple(amp_cfg.get("strong_range", [0.90, 1.00])),
+    ) if strong_weak else [float(rng.uniform(.5, 1.)) for _ in line_seqs]
     latent_mask = np.zeros((M, n_freq), dtype=np.float32)
     for latent, _ in line_seqs:
         for frame, frequency in enumerate(latent):
@@ -942,6 +990,7 @@ def _generate_base_spec_v2(
             'frame_length_ms': frame_length_ms, 'frame_shift_ms': frame_shift_ms,
             'line_seqs': line_seqs, 'base_amps': amps, 'label_template': latent_mask,
             'sampled_relation': relation, 'track_types': track_cfg,
+            'track_type_names': track_type_names, 'cluster_ids': np.asarray(cluster_ids, dtype=np.int64),
             'variation_ranges': variation_cfg, 'prevent_crossing': bool(prevent_crossing),
             'min_track_gap': float(min_track_gap)}
 
@@ -951,12 +1000,30 @@ def _render_spec_from_base_v2(
     intermittency_on_prob=.7, intermittency_on_variation=[.7, 1.3], intermittency_offscale=.2,
     jitter_prob=.05, jitter_range=2, noise_type='white', jtc_noise=None,
     label_from_base=False, offscale_as_on=False, return_wav=False, return_metadata=False, rng=None,
+    visibility_mode="markov", visibility_config=None,
 ):
     M, T, fs, n_freq = base['M'], base['T'], base['fs'], base['n_freq']
     line_seqs, count = base['line_seqs'], len(base['line_seqs'])
     rng = ensure_rng(rng)
     visibility = np.ones((M, count), dtype=np.float32)
-    if intermittency:
+    visibility_cfg = visibility_config or {}
+    if intermittency and str(visibility_mode).lower() == "markov":
+        initial = visibility_cfg.get("initial_probabilities", {})
+        transition = visibility_cfg.get("transition")
+        visible_prob = float(initial.get("visible", 0.72))
+        weak_prob = float(initial.get("weak", 0.18))
+        visibility = np.stack([
+            generate_markov_visibility(
+                M, rng,
+                visible_prob=visible_prob,
+                weak_prob=weak_prob,
+                transition=np.asarray(transition) if transition is not None else None,
+                visible_range=tuple(visibility_cfg.get("visible_range", [0.7, 1.3])),
+                weak_range=tuple(visibility_cfg.get("weak_range", [0.1, 0.3])),
+                occluded_scale=float(visibility_cfg.get("occluded_scale", 0.0)),
+            ) for _ in range(count)
+        ], axis=1) if count else np.zeros((M, 0), dtype=np.float32)
+    elif intermittency:
         visibility.fill(0.)
         for k in range(count):
             frame = 0
@@ -967,7 +1034,7 @@ def _render_spec_from_base_v2(
                 elif offscale_as_on:
                     visibility[frame:end, k] = intermittency_offscale
                 frame = end
-    if intermittency:
+    if intermittency and str(visibility_mode).lower() == "block_markov":
         for k in range(count):
             visibility[:, k] *= generate_markov_visibility(M, rng)
     target_env = generate_smooth_log_ar(M, rng)
@@ -1005,12 +1072,28 @@ def _render_spec_from_base_v2(
         clean_spec = extract_spectrogram(raw_wav, fs, base['frame_length_ms'], base['frame_shift_ms'], n_freq)[:M, :n_freq]
         spec, _ = add_noise_jtc(clean_spec, snr, M, jtc_noise)
     output_label = mask_latent if label_from_base else mask_obs
+    latent_tracks = np.stack([np.asarray(pair[0], dtype=np.float32) for pair in line_seqs], axis=0) if line_seqs else np.empty((0, M), dtype=np.float32)
+    observed_tracks = np.stack([np.asarray(line.observed_frequency, dtype=np.float32) for line in lines], axis=0) if lines else np.empty((0, M), dtype=np.float32)
+    latent_excursion = np.ptp(latent_tracks, axis=1) if latent_tracks.size else np.empty(0, dtype=np.float32)
+    observed_excursion = np.ptp(observed_tracks, axis=1) if observed_tracks.size else np.empty(0, dtype=np.float32)
+    def _min_gap(tracks):
+        if len(tracks) < 2:
+            return float("inf")
+        ordered = sorted(tracks, key=lambda track: track[0])
+        return float(min(np.min(second - first) for first, second in zip(ordered, ordered[1:])))
     metadata = {'requested_snr_db': float(snr), 'measured_snr_db': measured_snr_db,
                 'signal_power': signal_power, 'noise_power': noise_power, 'num_lines': count,
                 'sample_rate': fs, 'frame_length_ms': base['frame_length_ms'], 'frame_shift_ms': base['frame_shift_ms'],
                 'mask_obs': mask_obs, 'mask_latent': mask_latent, 'valid_mask': valid_mask,
                 'is_noise_only': False, 'background_type': 'shared_white' if noise_type == 'white' else str(noise_type),
-                'relation': base.get('sampled_relation', 'separated'), 'visibility_mean': float(visibility.mean()) if count else 0.}
+                'relation': base.get('sampled_relation', 'separated'), 'visibility_mean': float(visibility.mean()) if count else 0.,
+                'latent_tracks': latent_tracks, 'observed_tracks': observed_tracks,
+                'track_types': np.asarray(base.get('track_type_names', [])),
+                'cluster_ids': np.asarray(base.get('cluster_ids', []), dtype=np.int64),
+                'latent_excursion': latent_excursion, 'observed_excursion': observed_excursion,
+                'latent_min_gap': _min_gap(latent_tracks), 'observed_min_gap': _min_gap(observed_tracks),
+                'crossing_detected_latent': not validate_non_crossing_tracks(latent_tracks, (0., n_freq - 1.), base.get('min_track_gap', 1.0)),
+                'crossing_detected_observed': not validate_non_crossing_tracks(observed_tracks, (0., n_freq - 1.), base.get('min_track_gap', 1.0))}
     if return_wav:
         return (spec, output_label, raw_wav, fs, metadata) if return_metadata else (spec, output_label, raw_wav, fs)
     return (spec, output_label, metadata) if return_metadata else (spec, output_label)
@@ -1022,16 +1105,37 @@ def _generate_spec_v2(snr=-10, num_lines_type='S', intermittency=True, freq_shif
                       jitter_range=2, n_freq=256, n_frames=150, res=1, noise_type='white', jtc_noise=None,
                       return_wav=False, return_metadata=False, sample_rate=DEFAULT_SIMULATION_CONFIG.sample_rate, frame_length_ms=1000,
                       frame_shift_ms=1000, variation_ranges=None, prevent_crossing=True,
-                      min_track_gap=1.0, rng=None, **kwargs):
-    base = _generate_base_spec_v2(num_lines_type, group, strong_weak, n_freq, n_frames, res,
-                                  sample_rate, frame_length_ms, frame_shift_ms,
-                                  variation_ranges=variation_ranges,
-                                  prevent_crossing=prevent_crossing,
-                                  min_track_gap=min_track_gap, rng=rng)
-    return _render_spec_from_base_v2(base, snr, intermittency, freq_shift, block_size,
-                                     intermittency_on_prob, intermittency_on_variation, intermittency_offscale,
-                                     jitter_prob, jitter_range, noise_type, jtc_noise,
-                                     return_wav=return_wav, return_metadata=return_metadata, rng=rng)
+                      min_track_gap=1.0, rng=None, scene_rng=None, render_rng=None,
+                      cluster_config=None, amplitude_config=None, visibility_mode="markov",
+                      visibility_config=None, max_scene_attempts=100, **kwargs):
+    scene_rng = ensure_rng(scene_rng if scene_rng is not None else rng)
+    render_rng = ensure_rng(render_rng if render_rng is not None else rng)
+    last_error = None
+    for scene_attempt in range(max(1, int(max_scene_attempts))):
+        try:
+            base = _generate_base_spec_v2(
+                num_lines_type, group, strong_weak, n_freq, n_frames, res,
+                sample_rate, frame_length_ms, frame_shift_ms,
+                variation_ranges=variation_ranges,
+                prevent_crossing=prevent_crossing,
+                min_track_gap=min_track_gap, rng=scene_rng,
+                cluster_config=cluster_config, amplitude_config=amplitude_config,
+            )
+            result = _render_spec_from_base_v2(
+                base, snr, intermittency, freq_shift, block_size,
+                intermittency_on_prob, intermittency_on_variation, intermittency_offscale,
+                jitter_prob, jitter_range, noise_type, jtc_noise,
+                return_wav=return_wav, return_metadata=return_metadata, rng=render_rng,
+                visibility_mode=visibility_mode, visibility_config=visibility_config,
+            )
+            if return_metadata:
+                result[-1]["scene_attempts"] = scene_attempt + 1
+            return result
+        except ValueError as exc:
+            last_error = exc
+    raise RuntimeError(
+        f"failed to generate a valid scene/render after {max_scene_attempts} attempts: {last_error}"
+    ) from last_error
 
 
 # Public names now point at the P0-correct implementation.  Keeping the old

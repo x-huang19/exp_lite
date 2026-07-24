@@ -191,7 +191,8 @@ class TestDataset:
                 explicit_h0 = None if len(data) < 3 else bool(int(data[2]))
                 valid_path = data[3] if len(data) >= 4 else None
                 latent_path = data[4] if len(data) >= 5 else None
-                self.datalist.append([wav, label, explicit_h0, valid_path, latent_path])
+                tracks_path = data[5] if len(data) >= 6 else None
+                self.datalist.append([wav, label, explicit_h0, valid_path, latent_path, tracks_path])
 
     @staticmethod
     def load_one_dataset(spk2wav):
@@ -202,7 +203,7 @@ class TestDataset:
         return len(self.datalist)
 
     def __getitem__(self, idx):
-        spec_path, label_path, explicit_h0, valid_path, latent_path = self.datalist[idx]
+        spec_path, label_path, explicit_h0, valid_path, latent_path, tracks_path = self.datalist[idx]
         spec = np.load(spec_path)
         label = np.load(label_path)
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
@@ -230,6 +231,7 @@ class TestDataset:
             is_noise_only=is_noise_only,
             valid_mask=valid_mask,
             mask_latent=mask_latent,
+            metadata={"tracks_path": tracks_path},
         )
         return sample
 

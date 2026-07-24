@@ -10,10 +10,13 @@ ground_truths_val:
   - /workplace/exp_lite/data/simulate_data_test_frame256/snr_-26_val.txt
   - /workplace/exp_lite/data/simulate_data_test_frame256/snr_-28_val.txt
 has_valid: true
+ground_truths_h0_val: []
+has_h0_valid: false
 
 Online: true
 Generate: true
 RandomLenth: false
+data_mode: dynamic_online
 len_each_epoch: 5400
 sample_rate: 2000
 frame_length_ms: 1000
@@ -32,11 +35,11 @@ intermittency: true
 freq_shift: true
 group: true
 strong_weak: true
-time_masking: true
+time_masking: false
 block_size: [6, 48]
 intermittency_on_prob: 0.7
 intermittency_on_variation: [0.7, 1.3]
-intermittency_offscale: 0.2
+intermittency_offscale: 0.0
 jitter_prob: 0.05
 jitter_range: 2
 noise_type: white
@@ -53,6 +56,31 @@ track_variation_ranges:
   low_rate_modulation: [2.0, 5.0]
 prevent_crossing: true
 min_track_gap: 1.0
+max_scene_attempts: 100
+visibility_mode: markov
+visibility:
+  visible_range: [0.7, 1.3]
+  weak_range: [0.1, 0.3]
+  occluded_scale: 0.0
+  initial_probabilities: {visible: 0.72, weak: 0.18, occluded: 0.10}
+  transition:
+    - [0.94, 0.05, 0.01]
+    - [0.15, 0.75, 0.10]
+    - [0.08, 0.17, 0.75]
+cluster:
+  enabled: true
+  sample_probability: 0.50
+  size_range: [2, 4]
+  spacing_hz_range: [2.0, 4.0]
+  shared_motion: true
+  independent_drift_scale: 0.15
+amplitude:
+  weak_probability: 0.20
+  normal_probability: 0.65
+  strong_probability: 0.15
+  weak_range: [0.20, 0.35]
+  normal_range: [0.50, 0.90]
+  strong_range: [0.90, 1.00]
 
 robust_validation: true
 robust_val_samples: 600

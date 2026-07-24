@@ -25,16 +25,28 @@ def _set_validation(cfg: DictConfig, root: Path, snrs) -> None:
         str(root / f"val_snr_-{snr}.txt") for snr in snrs
     ]
     cfg.data.dataset.has_valid = True
+    h0_manifest = root / "val_h0.txt"
+    cfg.data.dataset.ground_truths_h0_val = [str(h0_manifest)] if h0_manifest.is_file() else []
+    cfg.data.dataset.has_h0_valid = bool(cfg.data.dataset.ground_truths_h0_val)
 
 
 def _set_initial_branch(cfg: DictConfig, root: Path, branch: str, snrs) -> None:
+    aliases = {
+        "online_ger": "dynamic_online",
+        "online": "fixed_scene_online_render",
+        "offline": "offline_preaugmented",
+    }
+    canonical = aliases.get(branch, branch)
+    if canonical not in ("dynamic_online", "fixed_scene_online_render", "offline_preaugmented"):
+        raise ValueError(f"unsupported branch {branch!r}")
     cfg.train_type = branch
     cfg.project_name = f"{cfg.project_name}-{branch}"
     # Keep the simulator stream tied to the run seed rather than the dataclass
     # default, so online and robust validation are reproducible per run.
     cfg.data.dataset.seed = int(cfg.seed)
     _set_validation(cfg, root, snrs)
-    if branch == "online_ger":
+    cfg.data.dataset.data_mode = canonical
+    if canonical == "dynamic_online":
         cfg.data.dataset.Online = True
         cfg.data.dataset.Generate = True
         cfg.data.dataset.RandomLenth = False
@@ -42,7 +54,15 @@ def _set_initial_branch(cfg: DictConfig, root: Path, branch: str, snrs) -> None:
         cfg.data.dataset.random_snr = False
         cfg.data.dataset.allow_noise_only = True
         cfg.data.dataset.h0_ratio = 0.10
-    elif branch in ("online", "offline"):
+    elif canonical == "fixed_scene_online_render":
+        cfg.data.dataset.Online = True
+        cfg.data.dataset.Generate = True
+        cfg.data.dataset.RandomLenth = False
+        cfg.data.dataset.snr = -int(snrs[0])
+        cfg.data.dataset.random_snr = False
+        cfg.data.dataset.allow_noise_only = True
+        cfg.data.dataset.h0_ratio = 0.10
+    elif canonical == "offline_preaugmented":
         cfg.data.dataset.Online = False
         cfg.data.dataset.Generate = False
         cfg.data.dataset.RandomLenth = False
@@ -50,8 +70,6 @@ def _set_initial_branch(cfg: DictConfig, root: Path, branch: str, snrs) -> None:
         cfg.data.dataset.ground_truths = [str(root / f"train_snr_-{snrs[0]}.txt")]
         cfg.data.dataset.allow_noise_only = False
         cfg.data.dataset.h0_ratio = 0.0
-    else:
-        raise ValueError(f"unsupported branch {branch!r}")
 
 
 def _audit_shapes(dataset) -> None:

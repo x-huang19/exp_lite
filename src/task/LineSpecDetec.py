@@ -89,9 +89,15 @@ class LineSpecDetecTask(BaseTask):
         self.metric_val_rec_pixel_f1 = torchmetrics.MeanMetric()
         self.metric_val_line_precision = torchmetrics.MeanMetric()
         self.metric_val_line_recall = torchmetrics.MeanMetric()
+        self.metric_robust_line_precision = torchmetrics.MeanMetric()
+        self.metric_robust_line_recall = torchmetrics.MeanMetric()
+        self.metric_h0_false_alarm = torchmetrics.MeanMetric()
+        self.metric_h0_max_probability = torchmetrics.MeanMetric()
+        self.metric_h0_topk_probability = torchmetrics.MeanMetric()
         self.metric_robust_LLA = torchmetrics.MeanMetric()
         self.metric_robust_loss = torchmetrics.MeanMetric()
         self._bi_eg_robust_updated = False
+        self._bi_eg_h0_updated = False
         self._val_auc_updated = False
         self._val_rec_updated = False
 
@@ -606,19 +612,31 @@ class LineSpecDetecTask(BaseTask):
                 audio_input, label, valid_mask=valid_mask
             )
         aligned_valid = self._align_valid_mask(valid_mask, prediction)
-        prefix = "robust" if dataloader_idx > 0 else "val"
-        if prefix == "val":
+        has_robust_loader = getattr(getattr(self, "trainer", None), "datamodule", None) is not None and getattr(self.trainer.datamodule, "robust_set", None) is not None
+        is_h0_loader = dataloader_idx >= 2 or (dataloader_idx == 1 and not has_robust_loader)
+        prefix = "h0" if is_h0_loader else ("robust" if dataloader_idx > 0 else "val")
+        line_precision, line_recall = self._compute_line_point_metrics(
+            prediction, target, self.threshold, aligned_valid
+        )
+        if prefix == "h0":
+            self._bi_eg_h0_updated = True
+            probabilities = prediction.detach().flatten(1)
+            self.metric_h0_false_alarm.update((probabilities > self.threshold).float().mean())
+            self.metric_h0_max_probability.update(probabilities.max(dim=1).values.mean())
+            topk = max(1, probabilities.shape[1] // 100)
+            self.metric_h0_topk_probability.update(probabilities.topk(topk, dim=1).values.mean())
+        elif prefix == "val":
             self.metric_val_loss(loss.detach())
-            self.metric_val_line_precision.update(
-                self._compute_line_point_metrics(prediction, target, self.threshold, aligned_valid)[0]
-            )
-            self.metric_val_line_recall.update(
-                self._compute_line_point_metrics(prediction, target, self.threshold, aligned_valid)[1]
-            )
-        else:
+            self.metric_val_line_precision.update(line_precision)
+            self.metric_val_line_recall.update(line_recall)
+        elif prefix == "robust":
             self.metric_robust_loss.update(loss.detach())
+            self.metric_robust_line_precision.update(line_precision)
+            self.metric_robust_line_recall.update(line_recall)
             self._bi_eg_robust_updated = True
 
+        if prefix == "h0":
+            return
         metric_valid = aligned_valid[:, 0] if aligned_valid is not None else None
         final = prediction > self.threshold
         truth = target > 0.5
@@ -999,12 +1017,29 @@ class LineSpecDetecTask(BaseTask):
             self.log("val_LLA", val_lla, on_epoch=True, prog_bar=True, sync_dist=True)
             if self._bi_eg_robust_updated:
                 robust_loss = self.metric_robust_loss.compute()
+                robust_precision = self.metric_robust_line_precision.compute()
+                robust_recall = self.metric_robust_line_recall.compute()
+                robust_f1 = 2.0 * robust_precision * robust_recall / (robust_precision + robust_recall).clamp_min(1e-9)
                 robust_lla = self.metric_robust_LLA.compute()
                 self.log("val_robust_loss", robust_loss, on_epoch=True, sync_dist=True)
+                self.log("val_robust_precision", robust_precision, on_epoch=True, sync_dist=True)
+                self.log("val_robust_recall", robust_recall, on_epoch=True, sync_dist=True)
+                self.log("val_robust_f1", robust_f1, on_epoch=True, sync_dist=True)
                 self.log("val_robust_LLA", robust_lla, on_epoch=True, sync_dist=True)
+                self.log("val_combined_score", 0.6 * val_f1 + 0.4 * robust_f1, on_epoch=True, sync_dist=True)
+            if self._bi_eg_h0_updated:
+                self.log("val_h0_false_alarm", self.metric_h0_false_alarm.compute(), on_epoch=True, sync_dist=True)
+                self.log("val_h0_max_probability", self.metric_h0_max_probability.compute(), on_epoch=True, sync_dist=True)
+                self.log("val_h0_topk_probability", self.metric_h0_topk_probability.compute(), on_epoch=True, sync_dist=True)
             self.metric_val_loss.reset()
             self.metric_val_line_precision.reset()
             self.metric_val_line_recall.reset()
+            self.metric_robust_line_precision.reset()
+            self.metric_robust_line_recall.reset()
+            self.metric_h0_false_alarm.reset()
+            self.metric_h0_max_probability.reset()
+            self.metric_h0_topk_probability.reset()
+            self._bi_eg_h0_updated = False
             self.metric_val_LLA.reset()
             self.metric_robust_loss.reset()
             self.metric_robust_LLA.reset()

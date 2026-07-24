@@ -6,10 +6,14 @@ available to both the renderer and target builder without duplicating jitter
 logic.
 """
 
-from dataclasses import dataclass
-from typing import Dict, Optional, Sequence, Tuple
+from dataclasses import dataclass, field
+from typing import Dict, Optional, Sequence, Tuple, Any
 
 import numpy as np
+
+
+class InvalidSceneError(ValueError):
+    """Raised when a sampled scene cannot satisfy the geometric constraints."""
 
 
 @dataclass
@@ -21,6 +25,42 @@ class SimLine:
     source_amplitude: np.ndarray
     observed_amplitude: np.ndarray
     visibility: np.ndarray
+
+
+@dataclass
+class LineScene:
+    """Latent scene description shared by online renderings."""
+
+    scene_id: int
+    sample_rate: int
+    n_frames: int
+    n_freq: int
+    latent_tracks: list[np.ndarray]
+    track_types: list[str]
+    base_amplitudes: np.ndarray
+    cluster_ids: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.int64))
+    relation: str = "separated"
+    target_ids: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.int64))
+    requested_variation_ranges: dict = field(default_factory=dict)
+    prevent_crossing: bool = True
+    min_track_gap: float = 1.0
+
+
+@dataclass(frozen=True)
+class RenderConfig:
+    snr_db: float = -20.0
+    intermittency: bool = True
+    block_size: tuple[int, int] = (6, 48)
+    on_probability: float = 0.7
+    visible_range: tuple[float, float] = (0.7, 1.3)
+    weak_range: tuple[float, float] = (0.1, 0.3)
+    occluded_scale: float = 0.0
+    jitter_probability: float = 0.1
+    jitter_range_hz: float = 2.0
+    time_masking: bool = False
+    time_mask_length: int = 0
+    noise_type: str = "white"
+    structured_h0_ratio: float = 0.5
 
 
 TRACK_TYPES = ("constant", "linear", "smooth_random_walk", "piecewise_linear", "low_rate_modulation")
@@ -39,6 +79,19 @@ DEFAULT_VARIATION_RANGES = {
     "piecewise_linear": (2.0, 5.0),
     "low_rate_modulation": (2.0, 5.0),
 }
+
+
+def make_seed(base_seed: int, idx: int, epoch: int, stream: str) -> int:
+    """Stable semantic seed; execution worker identity is intentionally absent."""
+    stream_code = {
+        "scene": 101,
+        "render": 211,
+        "noise": 307,
+        "time_mask": 401,
+        "robust": 503,
+    }[str(stream)]
+    value = int(base_seed) * 1000003 + int(idx) * 9176 + int(epoch) * 131 + stream_code
+    return value & 0xFFFFFFFF
 
 
 def _reflect(values: np.ndarray, low: float, high: float) -> np.ndarray:
@@ -125,6 +178,11 @@ def generate_stateful_track(
         raw_span = float(np.ptp(track))
         center = float(np.clip(start, low + span / 2.0, high - span / 2.0))
         track = center + (track - track.mean()) * (span / raw_span if raw_span > 1e-8 else 0.0)
+    if track_type != "constant" and span > 0.0:
+        actual_span = float(np.ptp(track))
+        if actual_span > 1e-8:
+            center = float(np.clip(track.mean(), low + span / 2.0, high - span / 2.0))
+            track = center + (track - track.mean()) * (span / actual_span)
     return _reflect(track, low, high)
 
 
@@ -136,7 +194,7 @@ def enforce_non_crossing_tracks(
     Tracks are shifted as rigid curves, so their requested excursion is
     preserved whenever the available frequency range is large enough.
     """
-    if not tracks:
+    if len(tracks) == 0:
         return []
     low, high = map(float, frequency_bounds)
     ordered = [np.asarray(track, dtype=np.float64).copy() for track in sorted(tracks, key=lambda value: value[0])]
@@ -151,7 +209,7 @@ def enforce_non_crossing_tracks(
         ordered = [track + shift for track in ordered]
     clipped = [np.clip(track, low, high) for track in ordered]
     if not validate_non_crossing_tracks(clipped, (low, high), min_gap):
-        raise ValueError("unable to place non-crossing tracks within frequency bounds")
+        raise InvalidSceneError("unable to place non-crossing tracks within frequency bounds")
     return clipped
 
 
@@ -159,7 +217,7 @@ def validate_non_crossing_tracks(
     tracks: Sequence[np.ndarray], frequency_bounds: Tuple[float, float], min_gap: float = 1.0
 ) -> bool:
     """Check bounds and pairwise separation without modifying the tracks."""
-    if not tracks:
+    if len(tracks) == 0:
         return True
     low, high = map(float, frequency_bounds)
     ordered = sorted((np.asarray(track) for track in tracks), key=lambda value: value[0])
@@ -176,6 +234,10 @@ def generate_markov_visibility(
     rng: Optional[np.random.Generator] = None,
     visible_prob: float = 0.72,
     weak_prob: float = 0.18,
+    transition: Optional[np.ndarray] = None,
+    visible_range: Tuple[float, float] = (0.7, 1.3),
+    weak_range: Tuple[float, float] = (0.1, 0.3),
+    occluded_scale: float = 0.0,
 ) -> np.ndarray:
     """Return smooth visibility amplitudes: visible, weak, or occluded."""
     rng = rng or np.random.default_rng()
@@ -184,15 +246,21 @@ def generate_markov_visibility(
     if min(float(visible_prob), float(weak_prob), occluded_prob) < 0.0:
         raise ValueError("visibility probabilities must be non-negative and sum to <= 1")
     state = int(rng.choice([0, 1, 2], p=[visible_prob, weak_prob, occluded_prob]))
-    transition = np.asarray([[0.94, 0.05, 0.01], [0.15, 0.75, 0.10], [0.08, 0.17, 0.75]], dtype=np.float64)
+    transition = np.asarray(
+        transition if transition is not None else
+        [[0.94, 0.05, 0.01], [0.15, 0.75, 0.10], [0.08, 0.17, 0.75]],
+        dtype=np.float64,
+    )
+    if transition.shape != (3, 3) or np.any(transition < 0) or not np.allclose(transition.sum(axis=1), 1.0):
+        raise ValueError("visibility transition must be a non-negative 3x3 row-stochastic matrix")
     for idx in range(states.size):
         if idx:
             state = int(rng.choice([0, 1, 2], p=transition[state]))
         states[idx] = state
     return np.select(
         [states == 0, states == 1],
-        [rng.uniform(0.7, 1.3, states.size), rng.uniform(0.1, 0.3, states.size)],
-        default=0.0,
+        [rng.uniform(*visible_range, states.size), rng.uniform(*weak_range, states.size)],
+        default=float(occluded_scale),
     ).astype(np.float32)
 
 
