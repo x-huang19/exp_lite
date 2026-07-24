@@ -1,0 +1,54 @@
+_target_: src.model.BiEGPGLGNetLite.BiEGPGLGNetLiteConfig
+
+in_channels: 1
+num_classes: 1
+input_size: [256, 256]
+return_dict: true
+is_random_length_train: false
+frame_num_max: 256
+freq_num: 256
+
+pglg:
+  input:
+    enable_ota_preprocess: true
+    input_mode: raw_plus_equalized
+    equalized_detach: true
+  nre:
+    enable: true
+    channels: [32, 64, 128, 256, 512]
+    depths: [1, 1, 2, 2, 2]
+    downsample_strides: [[1, 1], [2, 1], [2, 2], [2, 2], [2, 2]]
+    kernel_frequency: 3
+    kernel_temporal: 5
+    dilations: [1, 2, 3]
+    use_local_contrast_gate: true
+    norm: group
+    activation: gelu
+    ridge_head: true
+  temporal_mixer:
+    enable: true
+    short_kernel: 7
+    type: shared_bi_conv_ssm
+    long_kernel: 9
+    groups: 4
+    norm: layer
+  evidence_fusion:
+    evidence_floor: 0.1
+    gamma_max: 0.2
+    pool_kernel: [5, 3]
+    detach_evidence: true
+  decoder:
+    channels: [512, 256, 128, 64, 32]
+    norm: group
+    activation: gelu
+
+loss:
+  seg:
+    type: asymmetric_focal
+    weight: 1.0
+  local:
+    type: bce
+    weight: 0.2
+  support:
+    weight: 0.05
+
