@@ -879,7 +879,7 @@ def _generate_base_spec_v2(
         line_seqs.append((latent, latent.copy()))
     for _ in range(config.get(2, 0)):
         low, high = random.choice(intervals) if intervals else (10, n_freq - 5)
-        latent = generate_stateful_track(M, rng.uniform(low, high), (2., n_freq - 2.), rng, 'linear')
+        latent = generate_stateful_track(M, rng.uniform(low, high), (2., n_freq - 2.), rng, choose_track_type(rng, track_cfg))
         line_seqs.append((latent, latent.copy()))
     if len(line_seqs) >= 2 and relation in {'close_parallel', 'approach_separate', 'crossing', 'harmonic_group'}:
         first = line_seqs[0][0]
@@ -919,8 +919,9 @@ def _render_spec_from_base_v2(
                 elif offscale_as_on:
                     visibility[frame:end, k] = intermittency_offscale
                 frame = end
-    for k in range(count):
-        visibility[:, k] *= generate_markov_visibility(M, rng)
+    if intermittency:
+        for k in range(count):
+            visibility[:, k] *= generate_markov_visibility(M, rng)
     target_env = generate_smooth_log_ar(M, rng)
     line_env = np.stack([generate_smooth_log_ar(M, rng) for _ in range(count)], axis=1) if count else np.zeros((M, 0))
     amplitude = np.asarray(base['base_amps'], dtype=np.float64)[None, :] * target_env[:, None] * line_env * visibility
