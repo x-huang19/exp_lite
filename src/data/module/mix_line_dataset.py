@@ -15,7 +15,7 @@ from src.data.training_batch import SpecLineDataBatch as SLDB
 from src.data.training_batch import SpecLineDataSample as SLDS
 from src.data.preprocess.base import Preprocessor
 from src.utils import pad_wav
-from src.data.preprocess.spec_augment import generate_noise_only_spec, generate_spec
+from src.data.preprocess.spec_augment import generate_structured_noise_only_spec, generate_spec
 
 class Dataset:
     def __init__(
@@ -92,12 +92,14 @@ class DatasetOnlineGenerate:
 
         is_noise_only = self.cfg.allow_noise_only and random.random() < self.cfg.h0_ratio
         if is_noise_only:
-            spec, label = generate_noise_only_spec(
+            spec, label, metadata = generate_structured_noise_only_spec(
                 n_freq=self.cfg.n_freq,
                 n_frames=self.cfg.n_frames,
+                sample_rate=self.cfg.sample_rate,
+                return_metadata=True,
             )
         else:
-            spec, label = generate_spec(
+            spec, label, metadata = generate_spec(
                     snr, 
                     self.cfg.num_lines_type, 
                     self.cfg.intermittency, 
@@ -111,19 +113,28 @@ class DatasetOnlineGenerate:
                     self.cfg.jitter_prob,
                     self.cfg.jitter_range,
                     self.cfg.n_freq,
-                    self.cfg.n_frames
+                    self.cfg.n_frames,
+                    return_metadata=True,
+                    sample_rate=self.cfg.sample_rate,
+                    frame_length_ms=self.cfg.frame_length_ms,
+                    frame_shift_ms=self.cfg.frame_shift_ms,
             )
 
         spec_tensor = torch.tensor(spec, dtype=torch.float32).unsqueeze_(0)
         label_tensor = torch.tensor(label, dtype=torch.float32).unsqueeze_(0)
         p = self.pipeline[0]
+        valid_mask = torch.ones_like(label_tensor)
         if self.cfg.time_masking:
-            spec_tensor = p.process_spec_TimeMasking_only(spec_tensor)
+            spec_tensor, valid_mask = p.process_spec_time_masking(spec_tensor, return_valid_mask=True)
+            label_tensor = label_tensor * valid_mask
 
         sample = SLDS(
             key=f'random_generate_{idx}',  # 使用文件名+索引作为唯一标识
             ground_truth=label_tensor,  # 使用label作为ground_truth
             network_input=spec_tensor,    # 使用wav作为network_input
+            valid_mask=valid_mask,
+            mask_latent=torch.tensor(metadata.get("mask_latent", label), dtype=torch.float32).unsqueeze_(0),
+            metadata=metadata,
         )
 
         return sample
@@ -199,6 +210,10 @@ class SimulateConfig:
     n_frames: int = 64
     allow_noise_only: bool = False
     h0_ratio: float = 0.5
+    sample_rate: int = 2000
+    frame_length_ms: int = 1000
+    frame_shift_ms: int = 1000
+    structured_h0_ratio: float = 0.5
 
 @dataclass
 class WavDataModuleConfig(
@@ -209,7 +224,7 @@ class WavDataModuleConfig(
     name_val: List[str] = field(default_factory=list)
     ground_truths_val: List[str] = field(default_factory=list)
     has_valid: bool = False
-    sample_rate: int = 16000
+    sample_rate: int = 2000
     Online: bool = False
     Generate: bool = False
 

@@ -90,6 +90,9 @@ class DatasetOnlineGenerateConsistency:
             n_freq=self.cfg.n_freq,
             n_frames=self.cfg.n_frames,
             res=self.cfg.res,
+            sample_rate=self.cfg.sample_rate,
+            frame_length_ms=self.cfg.frame_length_ms,
+            frame_shift_ms=self.cfg.frame_shift_ms,
         )
 
         # force pos/neg intermittency modes
@@ -272,7 +275,9 @@ class WavDataModuleConsistencyConfig:
     name_val: List[str] = field(default_factory=list)
     ground_truths_val: List[str] = field(default_factory=list)
     has_valid: bool = False
-    sample_rate: int = 16000
+    sample_rate: int = 2000
+    frame_length_ms: int = 1000
+    frame_shift_ms: int = 1000
     Online: bool = False
     Generate: bool = False
     RandomLenth: bool = False
