@@ -46,6 +46,7 @@ noise_type: white
 mix_noise: false
 allow_noise_only: true
 h0_ratio: 0.10
+target_h0_ratio: 0.10
 structured_h0_ratio: 0.50
 
 track_variation_ranges:
@@ -81,6 +82,7 @@ amplitude:
   weak_range: [0.20, 0.35]
   normal_range: [0.50, 0.90]
   strong_range: [0.90, 1.00]
+simulation: ${data.simulation.simulation}
 
 robust_validation: true
 robust_val_samples: 600

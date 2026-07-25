@@ -54,6 +54,7 @@ def _set_initial_branch(cfg: DictConfig, root: Path, branch: str, snrs) -> None:
         cfg.data.dataset.random_snr = False
         cfg.data.dataset.allow_noise_only = True
         cfg.data.dataset.h0_ratio = 0.10
+        cfg.data.dataset.target_h0_ratio = 0.10
     elif canonical == "fixed_scene_online_render":
         cfg.data.dataset.Online = True
         cfg.data.dataset.Generate = True
@@ -62,6 +63,7 @@ def _set_initial_branch(cfg: DictConfig, root: Path, branch: str, snrs) -> None:
         cfg.data.dataset.random_snr = False
         cfg.data.dataset.allow_noise_only = True
         cfg.data.dataset.h0_ratio = 0.10
+        cfg.data.dataset.target_h0_ratio = 0.10
     elif canonical == "offline_preaugmented":
         cfg.data.dataset.Online = False
         cfg.data.dataset.Generate = False
@@ -70,6 +72,7 @@ def _set_initial_branch(cfg: DictConfig, root: Path, branch: str, snrs) -> None:
         cfg.data.dataset.ground_truths = [str(root / f"train_snr_-{snrs[0]}.txt")]
         cfg.data.dataset.allow_noise_only = False
         cfg.data.dataset.h0_ratio = 0.0
+        cfg.data.dataset.target_h0_ratio = 0.10
 
 
 def _audit_shapes(dataset) -> None:

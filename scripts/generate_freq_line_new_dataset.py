@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate deterministic train/validation/test manifests for the v2 line simulator.
+"""Generate deterministic train/validation/test manifests for the semantic-v3 line simulator.
 
 The simulator returns a time-major spectrum ``[T, F]``.  This script stores
 that array together with observed/latent labels and the observability mask.
@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Dict, Iterable, Tuple
 
 import numpy as np
+from omegaconf import OmegaConf
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -31,9 +32,23 @@ from src.data.preprocess.spec_augment import (
     generate_spec,
     generate_structured_noise_only_spec,
 )
+from src.data.preprocess.line_scene import make_scene_seed, make_render_seed
 
 
 SPLIT_OFFSETS = {"train": 11, "val": 23, "test": 37, "val_h0": 41, "test_h0": 53}
+INDEX_OFFSETS = {"train": 0, "val": 1_000_000, "test": 2_000_000, "val_h0": 3_000_000, "test_h0": 4_000_000}
+
+
+def _load_simulation_config(path: str) -> dict:
+    config_path = Path(path)
+    if not config_path.is_absolute():
+        config_path = PROJECT_ROOT / config_path
+    payload = OmegaConf.to_container(OmegaConf.load(config_path), resolve=True)
+    return dict(payload.get("simulation", payload))
+
+
+def _simulation_args(args: argparse.Namespace) -> dict:
+    return dict(getattr(args, "simulation_payload", {}) or {})
 
 
 def _snrs(value: str) -> Tuple[int, ...]:
@@ -52,60 +67,80 @@ def _write_sample(
     args: argparse.Namespace,
     is_h0: bool,
 ) -> str:
+    simulation = _simulation_args(args)
+    scene_cfg = dict(simulation.get("scene", {}))
+    render_cfg = dict(simulation.get("render", {}))
+    noise_cfg = dict(render_cfg.get("noise", {}))
+    semantic_idx = INDEX_OFFSETS[split] + int(index)
     sample_seed = int(seed + SPLIT_OFFSETS[split] * 1_000_000 + snr * 10_000 + index)
     rng = np.random.default_rng(sample_seed)
+    sample_rate = int(simulation.get("sample_rate", args.sample_rate))
+    frame_length_ms = int(simulation.get("frame_length_ms", args.frame_length_ms))
+    frame_shift_ms = int(simulation.get("frame_shift_ms", args.frame_shift_ms))
+    n_freq = int(simulation.get("n_freq", args.n_freq))
+    n_frames = int(simulation.get("n_frames", args.n_frames))
     if is_h0:
         spec, label, metadata = generate_structured_noise_only_spec(
-            n_freq=args.n_freq,
-            n_frames=args.n_frames,
+            n_freq=n_freq,
+            n_frames=n_frames,
             res=args.res,
-            noise_type="white",
-            structured_ratio=args.structured_h0_ratio,
-            sample_rate=args.sample_rate,
-            frame_length_ms=args.frame_length_ms,
-            frame_shift_ms=args.frame_shift_ms,
+            noise_type=str(noise_cfg.get("type", "white")),
+            structured_ratio=float(noise_cfg.get("structured_h0_ratio", args.structured_h0_ratio)),
+            sample_rate=sample_rate,
+            frame_length_ms=frame_length_ms,
+            frame_shift_ms=frame_shift_ms,
             rng=rng,
             return_metadata=True,
         )
     else:
+        jitter_cfg = dict(render_cfg.get("jitter", {}))
+        visibility_cfg = dict(render_cfg.get("visibility", {}))
+        variation_cfg = dict(scene_cfg.get("variation_ranges_hz", {}))
+        variation_ranges = {
+            "constant": variation_cfg.get("constant", [0.0, 0.0]),
+            **{name: variation_cfg.get("nonconstant", [2.0, 5.0]) for name in ("linear", "smooth_random_walk", "piecewise_linear", "low_rate_modulation")},
+        }
+        scene_rng = np.random.default_rng(make_scene_seed(seed, semantic_idx))
+        render_rng = np.random.default_rng(make_render_seed(seed, semantic_idx, -snr, 0))
         last_error = None
         for scene_attempt in range(max(1, int(args.max_scene_attempts))):
             try:
                 spec, label, metadata = generate_spec(
                     snr=-snr,
-                    num_lines_type=args.num_lines_type,
-                    intermittency=args.intermittency,
-                    freq_shift=args.freq_shift,
-                    group=args.group,
-                    strong_weak=args.strong_weak,
+                    num_lines_type=scene_cfg.get("num_lines_type", args.num_lines_type),
+                    intermittency=bool(args.intermittency),
+                    freq_shift=bool(jitter_cfg.get("enabled", args.freq_shift)),
+                    group=bool(scene_cfg.get("cluster", {}).get("enabled", args.group)),
+                    strong_weak=bool(args.strong_weak),
                     block_size=list(args.block_size),
-                    intermittency_on_prob=args.intermittency_on_prob,
-                    intermittency_on_variation=list(args.intermittency_on_variation),
+                    intermittency_on_prob=float(render_cfg.get("on_probability", args.intermittency_on_prob)),
+                    intermittency_on_variation=list(render_cfg.get("on_variation", args.intermittency_on_variation)),
                     intermittency_offscale=args.intermittency_offscale,
-                    jitter_prob=args.jitter_prob,
-                    jitter_range=args.jitter_range,
-                    n_freq=args.n_freq,
-                    n_frames=args.n_frames,
+                    jitter_prob=float(jitter_cfg.get("probability", args.jitter_prob)),
+                    jitter_range=float(jitter_cfg.get("range_hz", args.jitter_range)),
+                    n_freq=n_freq,
+                    n_frames=n_frames,
                     res=args.res,
-                    noise_type="white",
+                    noise_type=str(noise_cfg.get("type", "white")),
                     return_metadata=True,
-                    sample_rate=args.sample_rate,
-                    frame_length_ms=args.frame_length_ms,
-                    frame_shift_ms=args.frame_shift_ms,
-                    variation_ranges={
-                        "constant": [0.0, 0.0],
-                        "linear": [2.0, 5.0],
-                        "smooth_random_walk": [2.0, 5.0],
-                        "piecewise_linear": [2.0, 5.0],
-                        "low_rate_modulation": [2.0, 5.0],
-                    },
-                    prevent_crossing=True,
-                    min_track_gap=1.0,
-                    rng=rng,
+                    sample_rate=sample_rate,
+                    frame_length_ms=frame_length_ms,
+                    frame_shift_ms=frame_shift_ms,
+                    track_types=scene_cfg.get("track_type_probabilities"),
+                    variation_ranges=variation_ranges,
+                    prevent_crossing=bool(scene_cfg.get("prevent_crossing", True)),
+                    min_track_gap=float(scene_cfg.get("min_track_gap_hz", 1.0)),
+                    cluster_config=scene_cfg.get("cluster"),
+                    amplitude_config=scene_cfg.get("amplitude"),
+                    visibility_mode=visibility_cfg.get("mode", "markov"),
+                    visibility_config=visibility_cfg,
+                    scene_rng=scene_rng,
+                    render_rng=render_rng,
+                    max_scene_attempts=1,
                 )
                 metadata["scene_attempts"] = scene_attempt + 1
                 break
-            except ValueError as exc:
+            except (ValueError, RuntimeError) as exc:
                 last_error = exc
         else:
             raise RuntimeError(
@@ -136,48 +171,40 @@ def _write_sample(
     np.save(latent_path, mask_latent)
     np.savez_compressed(
         tracks_path,
-        latent_tracks=np.asarray(metadata.get("latent_tracks", np.empty((0, args.n_frames))), dtype=np.float32),
-        observed_tracks=np.asarray(metadata.get("observed_tracks", np.empty((0, args.n_frames))), dtype=np.float32),
+        latent_tracks=np.asarray(metadata.get("latent_tracks", np.empty((0, n_frames))), dtype=np.float32),
+        observed_tracks=np.asarray(metadata.get("observed_tracks", np.empty((0, n_frames))), dtype=np.float32),
         track_types=np.asarray(metadata.get("track_types", [])),
         cluster_ids=np.asarray(metadata.get("cluster_ids", []), dtype=np.int64),
         actual_latent_excursion=np.asarray(metadata.get("latent_excursion", []), dtype=np.float32),
         actual_observed_excursion=np.asarray(metadata.get("observed_excursion", []), dtype=np.float32),
         actual_latent_min_gap=np.asarray(metadata.get("latent_min_gap", np.inf), dtype=np.float32),
         actual_observed_min_gap=np.asarray(metadata.get("observed_min_gap", np.inf), dtype=np.float32),
+        num_lines=np.asarray(metadata.get("num_lines", 0), dtype=np.int64),
+        num_clusters=np.asarray(metadata.get("num_clusters", 0), dtype=np.int64),
+        cluster_sizes=np.asarray(metadata.get("cluster_sizes", []), dtype=np.int64),
+        num_clustered_lines=np.asarray(metadata.get("num_clustered_lines", 0), dtype=np.int64),
     )
     return f"{spec_path} {label_path} {int(is_h0)} {valid_path} {latent_path} {tracks_path}"
 
 
-def _generator_config(args: argparse.Namespace) -> Dict:
+def _generator_config(args: argparse.Namespace, snrs=None) -> Dict:
+    simulation = _simulation_args(args)
     return {
-        "sample_rate": args.sample_rate,
-        "frame_length_ms": args.frame_length_ms,
-        "frame_shift_ms": args.frame_shift_ms,
-        "n_freq": args.n_freq,
-        "n_frames": args.n_frames,
-        "track_type_probabilities": {
-            "constant": 0.30, "linear": 0.25, "smooth_random_walk": 0.20,
-            "piecewise_linear": 0.15, "low_rate_modulation": 0.10,
-        },
-        "variation_ranges_hz": {"constant": [0.0, 0.0], "nonconstant": [2.0, 5.0]},
-        "jitter_probability": args.jitter_prob,
-        "jitter_range_hz": args.jitter_range,
-        "strong_weak": bool(args.strong_weak),
-        "amplitude": {
-            "weak_probability": 0.20, "normal_probability": 0.65, "strong_probability": 0.15,
-            "weak_range": [0.20, 0.35], "normal_range": [0.50, 0.90], "strong_range": [0.90, 1.00],
-        },
-        "cluster": {"enabled": args.group, "sample_probability": 0.5, "size_range": [2, 4], "spacing_hz_range": [2.0, 4.0], "shared_motion": True, "independent_drift_scale": 0.15},
-        "visibility": {"mode": "markov", "visible_range": [0.7, 1.3], "weak_range": [0.1, 0.3], "occluded_scale": 0.0, "initial_probabilities": {"visible": 0.72, "weak": 0.18, "occluded": 0.10}, "transition": [[0.94, 0.05, 0.01], [0.15, 0.75, 0.10], [0.08, 0.17, 0.75]]},
-        "prevent_crossing": True,
-        "min_track_gap": 1.0,
-        "h0_ratio": args.h0_ratio,
-        "structured_h0_ratio": args.structured_h0_ratio,
-        "max_scene_attempts": args.max_scene_attempts,
+        "simulation": simulation,
+        "seed": int(args.seed),
+        "snrs": list(snrs if snrs is not None else _snrs(args.snrs)),
+        "train_samples_per_snr": int(args.train_samples),
+        "val_samples_per_snr": int(args.val_samples),
+        "test_samples_per_snr": int(args.test_samples),
+        "val_h0_samples": int(args.val_h0_samples),
+        "test_h0_samples": int(args.test_h0_samples),
+        "h0_ratio": float(args.h0_ratio),
+        "max_scene_attempts": int(args.max_scene_attempts),
     }
 
 
 def generate(args: argparse.Namespace) -> None:
+    args.simulation_payload = _load_simulation_config(args.simulation_config)
     root = Path(args.output_dir).expanduser().resolve()
     (root / "samples").mkdir(parents=True, exist_ok=True)
     snrs = _snrs(args.snrs)
@@ -216,7 +243,7 @@ def generate(args: argparse.Namespace) -> None:
         (root / f"{split}.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         manifest_counts[split] = {"0": total}
         print(f"generated split={split} total={total} manifest={root / f'{split}.txt'}", flush=True)
-    generator_config = _generator_config(args)
+    generator_config = _generator_config(args, snrs)
     config_text = json.dumps(generator_config, sort_keys=True, separators=(",", ":"))
     generator_commit = str(os.environ.get("LINE_SIM_GENERATOR_COMMIT", "unknown"))
     summary = {
@@ -229,12 +256,10 @@ def generate(args: argparse.Namespace) -> None:
         "snrs": list(snrs),
         "counts": manifest_counts,
         "h0_ratio_train": args.h0_ratio,
-        "shape": [args.n_frames, args.n_freq],
-        "sample_rate": args.sample_rate,
-        "frame_length_ms": args.frame_length_ms,
-        "frame_shift_ms": args.frame_shift_ms,
-        "variation_ranges_hz": {"constant": [0.0, 0.0], "nonconstant": [2.0, 5.0]},
-        "prevent_crossing": True,
+        "shape": [int(args.simulation_payload.get("n_frames", args.n_frames)), int(args.simulation_payload.get("n_freq", args.n_freq))],
+        "sample_rate": int(args.simulation_payload.get("sample_rate", args.sample_rate)),
+        "frame_length_ms": int(args.simulation_payload.get("frame_length_ms", args.frame_length_ms)),
+        "frame_shift_ms": int(args.simulation_payload.get("frame_shift_ms", args.frame_shift_ms)),
         "manifest_fields": ["spec", "mask_obs", "is_noise_only", "valid_mask", "mask_latent", "tracks_npz"],
     }
     (root / "dataset_manifest.json").write_text(
@@ -246,6 +271,7 @@ def generate(args: argparse.Namespace) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--simulation-config", default="config/data/simulation/line_sim_v3.yaml")
     parser.add_argument("--snrs", default="20,22,24,26,28")
     parser.add_argument("--train-samples", type=int, default=5400)
     parser.add_argument("--val-samples", type=int, default=600)
@@ -288,6 +314,7 @@ def _write_sample_job(job) -> str:
 
 if __name__ == "__main__":
     parsed_args = parse_args()
+    parsed_args.simulation_payload = _load_simulation_config(parsed_args.simulation_config)
     if parsed_args.print_config_hash:
         config_text = json.dumps(_generator_config(parsed_args), sort_keys=True, separators=(",", ":"))
         print(hashlib.sha256(config_text.encode("utf-8")).hexdigest())

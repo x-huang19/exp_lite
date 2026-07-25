@@ -723,18 +723,23 @@ class LineSpecDetecTask(BaseTask):
             for field in ("requested_snr_db", "measured_snr_db", "num_lines", "visibility_mean", "background_power"):
                 values = [item.get(field) for item in metadata if item.get(field) is not None]
                 if values:
-                    self.log(f"train/sim_{field}_mean", torch.as_tensor(values, device=loss.device, dtype=loss.dtype).mean(), on_step=True, on_epoch=False, sync_dist=True)
+                    # These provenance diagnostics are optional per batch
+                    # (e.g. H0 samples omit requested/measured SNR).  They
+                    # must not issue rank-synchronizing collectives here:
+                    # different DDP ranks can legitimately have different
+                    # metadata keys in their first batch.
+                    self.log(f"train/sim_{field}_mean", torch.as_tensor(values, device=loss.device, dtype=loss.dtype).mean(), on_step=True, on_epoch=False, sync_dist=False)
             if metadata:
                 h0_values = [float(bool(item.get("is_noise_only", False))) for item in metadata]
-                self.log("train/sim_h0_ratio", torch.as_tensor(h0_values, device=loss.device, dtype=loss.dtype).mean(), on_step=True, on_epoch=False, sync_dist=True)
+                self.log("train/sim_h0_ratio", torch.as_tensor(h0_values, device=loss.device, dtype=loss.dtype).mean(), on_step=True, on_epoch=False, sync_dist=False)
             if valid_mask is not None:
-                self.log("train/valid_pixel_ratio", valid_mask.float().mean(), on_step=True, on_epoch=False, sync_dist=True)
+                self.log("train/valid_pixel_ratio", valid_mask.float().mean(), on_step=True, on_epoch=False, sync_dist=False)
             for name, value in getattr(self.model, "last_loss_logs", {}).items():
                 if name != "loss_total" and isinstance(value, torch.Tensor):
-                    self.log(f"train/{name}", value.detach(), on_step=True, on_epoch=False, sync_dist=True)
+                    self.log(f"train/{name}", value.detach(), on_step=True, on_epoch=False, sync_dist=False)
             for name, value in getattr(self.model, "last_batch_diagnostics", {}).items():
                 if isinstance(value, torch.Tensor):
-                    self.log(f"train/{name}", value.detach(), on_step=True, on_epoch=False, sync_dist=True)
+                    self.log(f"train/{name}", value.detach(), on_step=True, on_epoch=False, sync_dist=False)
         elif is_pair:
             loss_Consistency, loss = self.model.forward_pair(
                 audio_input,

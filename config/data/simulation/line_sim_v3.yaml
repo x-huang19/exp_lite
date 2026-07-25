@@ -34,6 +34,8 @@ simulation:
       normal_range: [0.50, 0.90]
       strong_range: [0.90, 1.00]
   render:
+    on_probability: 0.80
+    on_variation: [0.7, 1.3]
     visibility:
       mode: markov
       visible_range: [0.7, 1.3]

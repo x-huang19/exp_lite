@@ -17,6 +17,8 @@ model/*
 *.wav
 *.bundle
 *.onnx
+*logs/
+outputs/
 # # folder
 # /analysis
 # /data

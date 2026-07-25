@@ -49,7 +49,28 @@ class NewSimulationCurriculumCallback(Callback):
         rng.shuffle(selected)
         return selected
 
+    @staticmethod
+    def _sync_dataset_epoch(trainer, epoch: int):
+        datamodule = getattr(trainer, "datamodule", None)
+        if datamodule is None:
+            return
+        for name in ("dataset", "robust_set"):
+            dataset = getattr(datamodule, name, None)
+            if dataset is not None and hasattr(dataset, "set_epoch"):
+                dataset.set_epoch(epoch)
+        if getattr(trainer, "is_global_zero", True):
+            train_dataset = getattr(datamodule, "dataset", None)
+            robust_dataset = getattr(datamodule, "robust_set", None)
+            print(
+                "dataset epoch sync: "
+                f"epoch={epoch} "
+                f"train_mode={getattr(getattr(datamodule, 'cfg', None), 'data_mode', 'offline_preaugmented')} "
+                f"train_dataset_epoch={getattr(train_dataset, 'current_epoch', 'n/a')} "
+                f"robust_dataset_epoch={getattr(robust_dataset, 'current_epoch', 'n/a')}"
+            )
+
     def _apply(self, trainer, epoch: int):
+        self._sync_dataset_epoch(trainer, epoch)
         cfg = self._root_cfg(trainer)
         datamodule = getattr(trainer, "datamodule", None)
         if cfg is None or datamodule is None or "new_data_root" not in cfg:
@@ -75,8 +96,6 @@ class NewSimulationCurriculumCallback(Callback):
             dataset_cfg.random_snr = bool(mixed)
             dataset_cfg.snr = -int(snr)
             dataset_cfg.snr_range = [-28, -19]
-            if getattr(datamodule, "dataset", None) is not None and hasattr(datamodule.dataset, "set_epoch"):
-                datamodule.dataset.set_epoch(epoch)
         else:
             dataset_cfg.Online = False
             dataset_cfg.Generate = False
@@ -102,7 +121,7 @@ class NewSimulationCurriculumCallback(Callback):
                     )
                     refreshed_items.extend(self._stratified_subset(
                         source.datalist, per_source,
-                        float(getattr(dataset_cfg, "h0_ratio", 0.10)),
+                        float(getattr(dataset_cfg, "target_h0_ratio", 0.10)),
                         int(getattr(dataset_cfg, "seed", 7777)) + int(value),
                     ))
                 refreshed = source
@@ -120,13 +139,16 @@ class NewSimulationCurriculumCallback(Callback):
                 datamodule.dataset.datalist = refreshed.datalist
                 datamodule.dataset.normal_sample_count = refreshed.normal_sample_count
                 datamodule.dataset.h0_sample_count = refreshed.h0_sample_count
-        if getattr(datamodule, "dataset", None) is not None and hasattr(datamodule.dataset, "set_epoch"):
-            datamodule.dataset.set_epoch(epoch)
         if getattr(trainer, "is_global_zero", True):
+            active_dataset = getattr(datamodule, "dataset", None)
+            actual_h0 = int(getattr(active_dataset, "h0_sample_count", 0)) if active_dataset is not None else 0
+            actual_total = len(active_dataset) if active_dataset is not None else 0
             print(
                 "New simulation curriculum: "
                 f"epoch={epoch} branch={branch} stage={'mixed' if mixed else f'snr_-{snr}'} "
-                f"online={dataset_cfg.Online} train_size={getattr(dataset_cfg, 'len_each_epoch', 'manifest')}"
+                f"online={dataset_cfg.Online} train_size={getattr(dataset_cfg, 'len_each_epoch', 'manifest')} "
+                f"actual_h0={actual_h0}/{actual_total} "
+                f"actual_h0_ratio={(actual_h0 / actual_total) if actual_total else 0.0:.6f}"
             )
 
     def on_train_epoch_start(self, trainer, pl_module):

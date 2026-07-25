@@ -986,11 +986,16 @@ def _generate_base_spec_v2(
     for latent, _ in line_seqs:
         for frame, frequency in enumerate(latent):
             latent_mask[frame, min(max(int(np.floor(frequency)), 0), n_freq - 1)] = 1.
+    unique_cluster_ids = sorted({int(value) for value in cluster_ids if int(value) >= 0})
+    cluster_sizes = [int(np.sum(np.asarray(cluster_ids) == cluster_id)) for cluster_id in unique_cluster_ids]
     return {'M': M, 'T': T, 'fs': fs, 'n_freq': n_freq, 'n_frames': M,
             'frame_length_ms': frame_length_ms, 'frame_shift_ms': frame_shift_ms,
             'line_seqs': line_seqs, 'base_amps': amps, 'label_template': latent_mask,
             'sampled_relation': relation, 'track_types': track_cfg,
             'track_type_names': track_type_names, 'cluster_ids': np.asarray(cluster_ids, dtype=np.int64),
+            'num_lines': len(line_seqs), 'num_clusters': len(unique_cluster_ids),
+            'cluster_sizes': np.asarray(cluster_sizes, dtype=np.int64),
+            'num_clustered_lines': int(sum(cluster_sizes)),
             'variation_ranges': variation_cfg, 'prevent_crossing': bool(prevent_crossing),
             'min_track_gap': float(min_track_gap)}
 
@@ -1081,6 +1086,8 @@ def _render_spec_from_base_v2(
             return float("inf")
         ordered = sorted(tracks, key=lambda track: track[0])
         return float(min(np.min(second - first) for first, second in zip(ordered, ordered[1:])))
+    unique_cluster_ids = sorted({int(value) for value in base.get('cluster_ids', []) if int(value) >= 0})
+    cluster_sizes = [int(np.sum(np.asarray(base.get('cluster_ids', [])) == cluster_id)) for cluster_id in unique_cluster_ids]
     metadata = {'requested_snr_db': float(snr), 'measured_snr_db': measured_snr_db,
                 'signal_power': signal_power, 'noise_power': noise_power, 'num_lines': count,
                 'sample_rate': fs, 'frame_length_ms': base['frame_length_ms'], 'frame_shift_ms': base['frame_shift_ms'],
@@ -1090,6 +1097,9 @@ def _render_spec_from_base_v2(
                 'latent_tracks': latent_tracks, 'observed_tracks': observed_tracks,
                 'track_types': np.asarray(base.get('track_type_names', [])),
                 'cluster_ids': np.asarray(base.get('cluster_ids', []), dtype=np.int64),
+                'num_clusters': len(unique_cluster_ids),
+                'cluster_sizes': np.asarray(cluster_sizes, dtype=np.int64),
+                'num_clustered_lines': int(sum(cluster_sizes)),
                 'latent_excursion': latent_excursion, 'observed_excursion': observed_excursion,
                 'latent_min_gap': _min_gap(latent_tracks), 'observed_min_gap': _min_gap(observed_tracks),
                 'crossing_detected_latent': not validate_non_crossing_tracks(latent_tracks, (0., n_freq - 1.), base.get('min_track_gap', 1.0)),
@@ -1106,7 +1116,7 @@ def _generate_spec_v2(snr=-10, num_lines_type='S', intermittency=True, freq_shif
                       return_wav=False, return_metadata=False, sample_rate=DEFAULT_SIMULATION_CONFIG.sample_rate, frame_length_ms=1000,
                       frame_shift_ms=1000, variation_ranges=None, prevent_crossing=True,
                       min_track_gap=1.0, rng=None, scene_rng=None, render_rng=None,
-                      cluster_config=None, amplitude_config=None, visibility_mode="markov",
+                      track_types=None, cluster_config=None, amplitude_config=None, visibility_mode="markov",
                       visibility_config=None, max_scene_attempts=100, **kwargs):
     scene_rng = ensure_rng(scene_rng if scene_rng is not None else rng)
     render_rng = ensure_rng(render_rng if render_rng is not None else rng)
@@ -1119,6 +1129,7 @@ def _generate_spec_v2(snr=-10, num_lines_type='S', intermittency=True, freq_shif
                 variation_ranges=variation_ranges,
                 prevent_crossing=prevent_crossing,
                 min_track_gap=min_track_gap, rng=scene_rng,
+                track_types=track_types,
                 cluster_config=cluster_config, amplitude_config=amplitude_config,
             )
             result = _render_spec_from_base_v2(
@@ -1181,6 +1192,8 @@ def generate_structured_noise_only_spec(
     label = np.zeros_like(spec, dtype=np.float32)
     metadata = {'requested_snr_db': None, 'measured_snr_db': None, 'signal_power': None,
                 'noise_power': float(np.mean(wav.astype(np.float64) ** 2)), 'num_lines': 0,
+                'num_clusters': 0, 'cluster_sizes': np.empty(0, dtype=np.int64),
+                'num_clustered_lines': 0,
                 'sample_rate': fs, 'frame_length_ms': frame_length_ms, 'frame_shift_ms': frame_shift_ms,
                 'mask_obs': label.copy(), 'mask_latent': label.copy(), 'valid_mask': np.ones_like(label),
                 'is_noise_only': True, 'background_type': background_type,

@@ -1,6 +1,7 @@
 defaults:
   - data/dataloader: default
   - data/dataset: line_dataset_bi_eg_online
+  - data/simulation: line_sim_v3
   - data/pipeline: default_serial_spec
   - model: bi_eg_pglg_lite
   - optim/algo: adam

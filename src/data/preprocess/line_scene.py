@@ -94,6 +94,23 @@ def make_seed(base_seed: int, idx: int, epoch: int, stream: str) -> int:
     return value & 0xFFFFFFFF
 
 
+def make_scene_seed(base_seed: int, idx: int) -> int:
+    """Seed the latent scene independently of SNR and render epoch."""
+    return make_seed(base_seed, idx, 0, "scene")
+
+
+def make_render_seed(
+    base_seed: int,
+    idx: int,
+    snr_db: int,
+    epoch: int,
+    stream: str = "render",
+) -> int:
+    """Seed a rendering stream while keeping fixed/offline scenes pairable."""
+    snr_offset = abs(int(snr_db)) * 1009
+    return make_seed(int(base_seed) + snr_offset, idx, epoch, stream)
+
+
 def _reflect(values: np.ndarray, low: float, high: float) -> np.ndarray:
     """Reflect a track at the frequency boundaries instead of clipping it."""
     if high <= low:

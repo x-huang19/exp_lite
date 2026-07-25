@@ -1,4 +1,5 @@
 from importlib import import_module
+import os
 
 import torch
 import torch.nn as nn
@@ -131,6 +132,33 @@ def build_trainer(cfg:DictConfig) -> Trainer:
     ):
         callbacks.append(NewSimulationCurriculumCallback())
 
+    if "BiEGPGLGNetLite" in str(cfg.model.get("_target_", "")):
+        # The BiEG checkpoint set below replaces the generic checkpoint
+        # callback. Keeping both creates duplicate state keys in Lightning.
+        callbacks = [callback for callback in callbacks if not isinstance(callback, ModelCheckpoint)]
+        robust_enabled = bool(cfg.data.dataset.get("robust_validation", False))
+        monitors = [("anchor", "val_anchor_f1")]
+        if robust_enabled:
+            monitors.extend([("robust", "val_robust_f1"), ("combined", "val_combined_score")])
+        for role, monitor in monitors:
+            callbacks.append(
+                ModelCheckpoint(
+                    monitor=monitor,
+                    mode="max",
+                    save_top_k=1,
+                    save_last=False,
+                    filename=f"best_{role}-{{epoch:03d}}-{{{monitor}:.4f}}",
+                )
+            )
+        callbacks.append(
+            ModelCheckpoint(
+                monitor=None,
+                save_top_k=0,
+                save_last=True,
+                filename="last",
+            )
+        )
+
     if (
         cfg.model.get("model_name", "") == "FreqLineNetV3"
         and cfg.get("train_type", "") in ("online_ger", "offline")
@@ -172,7 +200,12 @@ def build_trainer(cfg:DictConfig) -> Trainer:
         and bool((cfg.get("curriculum") or {}).get("enabled", True))
     ):
         find_unused_parameters = True
-    strategy = DDPStrategy(find_unused_parameters=find_unused_parameters)
+    ddp_backend = cfg.get("ddp_backend", None) or os.environ.get("LINE_DDP_BACKEND")
+    ddp_kwargs = {"find_unused_parameters": find_unused_parameters}
+    if ddp_backend:
+        ddp_kwargs["process_group_backend"] = str(ddp_backend)
+        print(f"DDP process group backend: {ddp_backend}")
+    strategy = DDPStrategy(**ddp_kwargs)
     Trainer = instantiate(
         cfg.trainer,
         strategy=strategy,

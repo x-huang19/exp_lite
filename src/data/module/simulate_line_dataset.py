@@ -17,7 +17,8 @@ from src.data.training_batch import SpecLineDataBatch as SLDB
 from src.data.training_batch import SpecLineDataSample as SLDS
 from src.data.preprocess.base import Preprocessor
 from src.utils import pad_wav
-from src.data.preprocess.line_scene import make_seed
+from omegaconf import OmegaConf
+from src.data.preprocess.line_scene import make_seed, make_scene_seed, make_render_seed
 from src.data.preprocess.spec_augment import (
     generate_noise_only_spec,
     generate_structured_noise_only_spec,
@@ -204,9 +205,16 @@ class DatasetOnlineGenerate:
     '''
     在线生成仿真数据
     '''
-    def __init__(self, cfg, pipeline) -> None:
+    def __init__(self, cfg, pipeline, dataset_role: str = "train") -> None:
         self.cfg = cfg
         self.pipeline = pipeline
+        self.dataset_role = str(dataset_role)
+        if self.dataset_role not in ("train", "robust"):
+            raise ValueError(f"unsupported dataset_role={self.dataset_role!r}")
+        raw_simulation = getattr(cfg, "simulation", {})
+        if OmegaConf.is_config(raw_simulation):
+            raw_simulation = OmegaConf.to_container(raw_simulation, resolve=True)
+        self.simulation = dict(raw_simulation or {})
         print(f'len_each_epoch: {cfg.len_each_epoch}\nnoise_type: {cfg.noise_type}\ncfg.len_each_epoch: {cfg.len_each_epoch}\n')
         self.datalist = [i for i in range(cfg.len_each_epoch)] # 用于传递给dotaloader
         self.current_epoch = 0
@@ -240,36 +248,60 @@ class DatasetOnlineGenerate:
         )
 
     def __getitem__(self, idx):
-
-        base_seed = int(getattr(self.cfg, "robust_val_seed", getattr(self.cfg, "seed", 7777))) if bool(getattr(self.cfg, "robust_validation", False)) else int(getattr(self.cfg, "seed", 7777))
+        is_robust = self.dataset_role == "robust"
+        base_seed = int(getattr(self.cfg, "robust_val_seed", getattr(self.cfg, "seed", 7777))) if is_robust else int(getattr(self.cfg, "seed", 7777))
         mode = str(getattr(self.cfg, "data_mode", "dynamic_online"))
-        scene_epoch = self.current_epoch if mode == "dynamic_online" else 0
-        render_epoch = 0 if bool(getattr(self.cfg, "robust_validation", False)) else self.current_epoch
-        scene_rng = np.random.default_rng(make_seed(base_seed, idx, scene_epoch, "scene"))
-        render_rng = np.random.default_rng(make_seed(base_seed, idx, render_epoch, "robust" if bool(getattr(self.cfg, "robust_validation", False)) else "render"))
+        if is_robust:
+            scene_epoch, render_epoch, render_stream = 0, 0, "robust"
+        elif mode == "dynamic_online":
+            scene_epoch, render_epoch, render_stream = self.current_epoch, self.current_epoch, "render"
+        elif mode == "fixed_scene_online_render":
+            scene_epoch, render_epoch, render_stream = 0, self.current_epoch, "render"
+        else:
+            raise ValueError(f"DatasetOnlineGenerate does not support data_mode={mode!r}")
+        scene_seed = make_scene_seed(base_seed, idx) if (is_robust or mode == "fixed_scene_online_render") else make_seed(base_seed, idx, scene_epoch, "scene")
+        scene_rng = np.random.default_rng(scene_seed)
+        snr_rng = np.random.default_rng(make_seed(base_seed, idx, render_epoch, render_stream))
+        if self.cfg.random_snr:
+            snr = int(snr_rng.integers(self.cfg.snr_range[0], self.cfg.snr_range[1] + 1))
+        else:
+            snr = int(self.cfg.snr)
+        render_seed = make_seed(base_seed, idx, render_epoch, render_stream) if is_robust else make_render_seed(base_seed, idx, snr, render_epoch, render_stream)
+        render_rng = np.random.default_rng(render_seed)
         sample_rng = render_rng
 
-        # Draw every stochastic choice from the per-sample stream.
-        if self.cfg.random_snr == True:
-            snr = int(sample_rng.integers(self.cfg.snr_range[0], self.cfg.snr_range[1] + 1))
-        else:
-            snr = self.cfg.snr
-
-        if self.cfg.mix_noise:
-            choose_noise_type = str(sample_rng.choice(self.noise_type_list))
-        else:
-            choose_noise_type = self.cfg.noise_type
+        scene_cfg = dict(self.simulation.get("scene", {}))
+        render_cfg = dict(self.simulation.get("render", {}))
+        noise_cfg = dict(render_cfg.get("noise", {}))
+        visibility_cfg = dict(render_cfg.get("visibility", getattr(self.cfg, "visibility", {})))
+        jitter_cfg = dict(render_cfg.get("jitter", {}))
+        time_mask_cfg = dict(render_cfg.get("time_masking", {}))
+        amplitude_cfg = dict(scene_cfg.get("amplitude", getattr(self.cfg, "amplitude", {})))
+        cluster_cfg = dict(scene_cfg.get("cluster", getattr(self.cfg, "cluster", {})))
+        track_cfg = scene_cfg.get("track_type_probabilities")
+        variation_cfg = scene_cfg.get("variation_ranges_hz")
+        if variation_cfg:
+            variation_cfg = {
+                "constant": variation_cfg.get("constant", [0.0, 0.0]),
+                **{name: variation_cfg.get("nonconstant", [2.0, 5.0]) for name in ("linear", "smooth_random_walk", "piecewise_linear", "low_rate_modulation")},
+            }
+        n_freq = int(self.simulation.get("n_freq", getattr(self.cfg, "n_freq", 256)))
+        n_frames = int(self.simulation.get("n_frames", getattr(self.cfg, "n_frames", 256)))
+        sample_rate = int(self.simulation.get("sample_rate", getattr(self.cfg, "sample_rate", 2000)))
+        frame_length_ms = int(self.simulation.get("frame_length_ms", getattr(self.cfg, "frame_length_ms", 1000)))
+        frame_shift_ms = int(self.simulation.get("frame_shift_ms", getattr(self.cfg, "frame_shift_ms", 1000)))
+        choose_noise_type = str(sample_rng.choice(self.noise_type_list)) if self.cfg.mix_noise else str(noise_cfg.get("type", self.cfg.noise_type))
 
         is_noise_only = self._is_noise_only(idx)
         if is_noise_only:
             spec, label, metadata = generate_structured_noise_only_spec(
-                n_freq=self.cfg.n_freq,
-                n_frames=self.cfg.n_frames,
+                n_freq=n_freq,
+                n_frames=n_frames,
                 res=self.cfg.res,
                 noise_type=choose_noise_type,
                 jtc_noise=self.jtc_noise,
                 structured_ratio=float(getattr(self.cfg, "structured_h0_ratio", 0.5)),
-                sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
+                sample_rate=sample_rate,
                 return_metadata=True,
                 rng=sample_rng,
             )
@@ -281,24 +313,25 @@ class DatasetOnlineGenerate:
             # unchanged.
             base = None
             last_error = None
-            max_attempts = max(1, int(getattr(self.cfg, "max_scene_attempts", 100)))
+            max_attempts = max(1, int(scene_cfg.get("max_scene_attempts", getattr(self.cfg, "max_scene_attempts", 100))))
             for scene_attempt in range(max_attempts):
                 try:
                     base = generate_base_spec(
-                        num_lines_type=self.cfg.num_lines_type,
-                        group=self.cfg.group,
+                        num_lines_type=scene_cfg.get("num_lines_type", self.cfg.num_lines_type),
+                        group=bool(cluster_cfg.get("enabled", self.cfg.group)),
                         strong_weak=self.cfg.strong_weak,
-                        n_freq=self.cfg.n_freq,
-                        n_frames=self.cfg.n_frames,
+                        n_freq=n_freq,
+                        n_frames=n_frames,
                         res=self.cfg.res,
-                        sample_rate=int(getattr(self.cfg, "sample_rate", 2000)),
-                        frame_length_ms=int(getattr(self.cfg, "frame_length_ms", 1000)),
-                        frame_shift_ms=int(getattr(self.cfg, "frame_shift_ms", 1000)),
-                        variation_ranges=getattr(self.cfg, "track_variation_ranges", None),
-                        prevent_crossing=bool(getattr(self.cfg, "prevent_crossing", True)),
-                        min_track_gap=float(getattr(self.cfg, "min_track_gap", 1.0)),
-                        cluster_config=getattr(self.cfg, "cluster", None),
-                        amplitude_config=getattr(self.cfg, "amplitude", None),
+                        sample_rate=sample_rate,
+                        frame_length_ms=frame_length_ms,
+                        frame_shift_ms=frame_shift_ms,
+                        track_types=track_cfg,
+                        variation_ranges=variation_cfg or getattr(self.cfg, "track_variation_ranges", None),
+                        prevent_crossing=bool(scene_cfg.get("prevent_crossing", getattr(self.cfg, "prevent_crossing", True))),
+                        min_track_gap=float(scene_cfg.get("min_track_gap_hz", getattr(self.cfg, "min_track_gap", 1.0))),
+                        cluster_config=cluster_cfg,
+                        amplitude_config=amplitude_cfg,
                         rng=scene_rng,
                     )
                     break
@@ -313,16 +346,16 @@ class DatasetOnlineGenerate:
             for render_attempt in range(max_attempts):
                 try:
                     spec, label, metadata = render_spec_from_base(
-                        base, snr=snr, intermittency=self.cfg.intermittency,
-                        freq_shift=self.cfg.freq_shift, block_size=self.cfg.block_size,
-                        intermittency_on_prob=self.cfg.intermittency_on_prob,
-                        intermittency_on_variation=self.cfg.intermittency_on_variation,
+                        base, snr=snr, intermittency=bool(getattr(self.cfg, "intermittency", True)),
+                        freq_shift=bool(jitter_cfg.get("enabled", getattr(self.cfg, "freq_shift", True))), block_size=self.cfg.block_size,
+                        intermittency_on_prob=float(render_cfg.get("on_probability", getattr(self.cfg, "intermittency_on_prob", 0.7))),
+                        intermittency_on_variation=render_cfg.get("on_variation", getattr(self.cfg, "intermittency_on_variation", [0.7, 1.3])),
                         intermittency_offscale=self.cfg.intermittency_offscale,
-                        jitter_prob=self.cfg.jitter_prob, jitter_range=self.cfg.jitter_range,
+                        jitter_prob=float(jitter_cfg.get("probability", getattr(self.cfg, "jitter_prob", 0.05))), jitter_range=float(jitter_cfg.get("range_hz", getattr(self.cfg, "jitter_range", 2))),
                         noise_type=choose_noise_type, jtc_noise=self.jtc_noise,
                         return_metadata=True, rng=render_rng,
-                        visibility_mode=getattr(self.cfg, "visibility_mode", "markov"),
-                        visibility_config=getattr(self.cfg, "visibility", None),
+                        visibility_mode=visibility_cfg.get("mode", getattr(self.cfg, "visibility_mode", "markov")),
+                        visibility_config=visibility_cfg,
                     )
                     break
                 except ValueError as exc:
@@ -340,7 +373,8 @@ class DatasetOnlineGenerate:
         p = self.pipeline[0]
         mask_latent_tensor = torch.tensor(metadata.get("mask_latent", label), dtype=torch.float32).unsqueeze_(0)
         base_valid = torch.tensor(metadata.get("valid_mask", np.ones_like(label)), dtype=torch.float32).unsqueeze_(0)
-        if self.cfg.time_masking and not is_noise_only:
+        time_mask_enabled = bool(time_mask_cfg.get("enabled", getattr(self.cfg, "time_masking", False)))
+        if time_mask_enabled and not is_noise_only:
             spec_tensor, time_valid = p.process_spec_time_masking(
                 spec_tensor, return_valid_mask=True, rng=sample_rng
             )
@@ -471,6 +505,7 @@ class TestDataset:
 @dataclass
 class SimulateConfig:
     seed: int = 7777
+    simulation: dict = field(default_factory=dict)
     data_mode: str = "dynamic_online"
     len_each_epoch: int = 2000
     snr: int = -10
@@ -499,6 +534,7 @@ class SimulateConfig:
     frame_num: int = 64 ## train frame
     allow_noise_only: bool = False
     h0_ratio: float = 0.5
+    target_h0_ratio: float = 0.10
     robust_validation: bool = False
     robust_val_samples: int = 600
     robust_snr_range: list = field(default_factory=lambda: [-28, -18])
@@ -701,7 +737,7 @@ class WavDataModule(LightningDataModule):
                         from src.data.module.fixed_scene_online_dataset import FixedSceneOnlineRenderDataset
                         self.dataset = FixedSceneOnlineRenderDataset(self.cfg, self.pipeline)
                     else:
-                        self.dataset = DatasetOnlineGenerate(self.cfg, self.pipeline)
+                        self.dataset = DatasetOnlineGenerate(self.cfg, self.pipeline, dataset_role="train")
                 else:
                     self.dataset = DatasetOnlineGenerateRandomLength(self.cfg, self.pipeline)
             else:
@@ -740,7 +776,9 @@ class WavDataModule(LightningDataModule):
             self.robust_cfg.Online = True
             self.robust_cfg.Generate = True
             self.robust_cfg.RandomLenth = False
+            self.robust_cfg.data_mode = "dynamic_online"
             self.robust_cfg.has_valid = False
+            self.robust_cfg.has_h0_valid = False
             self.robust_cfg.random_snr = True
             self.robust_cfg.num_lines_type = "L"
             # Robust validation is deliberately independent of the selected
@@ -755,7 +793,9 @@ class WavDataModule(LightningDataModule):
             self.robust_cfg.snr_range = list(getattr(self.cfg, "robust_snr_range", [-28, -18]))
             self.robust_cfg.len_each_epoch = int(getattr(self.cfg, "robust_val_samples", 600))
             self.robust_cfg.seed = int(getattr(self.cfg, "robust_val_seed", 1729))
-            self.robust_set = DatasetOnlineGenerate(self.robust_cfg, self.pipeline)
+            self.robust_cfg.allow_noise_only = False
+            self.robust_cfg.h0_ratio = 0.0
+            self.robust_set = DatasetOnlineGenerate(self.robust_cfg, self.pipeline, dataset_role="robust")
     
     def summary(self):
         print(f"### {'-'.join(self.cfg.name)} statistics ###")
@@ -765,7 +805,7 @@ class WavDataModule(LightningDataModule):
             print(
                 "FreqLine dataset distribution: "
                 f"branch_dataset={'online' if self.cfg.Online else 'offline'} "
-                f"requested_h0_ratio={float(getattr(self.cfg, 'h0_ratio', 0.0) if self.cfg.Online else getattr(self.cfg, 'offline_h0_ratio', 0.0)):.6f} "
+                f"requested_h0_ratio={float(getattr(self.cfg, 'h0_ratio', 0.0) if self.cfg.Online else getattr(self.cfg, 'target_h0_ratio', getattr(self.cfg, 'offline_h0_ratio', 0.0))):.6f} "
                 f"actual_h0_count={self.dataset.h0_sample_count} "
                 f"actual_h0_ratio={actual_h0:.6f} "
                 f"positive_sample_count={self.dataset.sample_num - self.dataset.h0_sample_count}"
