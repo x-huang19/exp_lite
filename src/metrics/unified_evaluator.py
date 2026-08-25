@@ -290,7 +290,11 @@ class UnifiedSegmentationEvaluator:
             out["h0_prob_max_mean"] = counts["h0_prob_max_sum"] / counts["h0_sample_count"]
             out["h0_topk_prob_mean"] = counts["h0_topk_prob_sum"] / counts["h0_sample_count"]
         if "width_histogram" in pixel:
-            out["predicted_width_histogram"] = pixel["width_histogram"].tolist()
+            histogram = pixel["width_histogram"]
+            # Accept both live tensors and lists restored from JSON counts.
+            out["predicted_width_histogram"] = (
+                histogram.tolist() if isinstance(histogram, torch.Tensor) else [float(v) for v in histogram]
+            )
         out["masked_positive_count"] = _scalar(pixel.get("masked_positive_count"))
         return out
 

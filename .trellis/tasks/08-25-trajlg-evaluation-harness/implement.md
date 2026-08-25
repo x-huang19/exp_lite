@@ -4,9 +4,9 @@
 
 - [ ] Freeze metric definitions, primary threshold, metadata schema, protocol version, and artifact schema in tests/fixtures.
 - [x] Extract a count-based evaluator shared by all three model families.
-- [ ] Add tolerance, width, H0 component/sample, SNR/scene, weak-visible, and reappearance reducers.
-- [ ] Add distributed merge/reduce behavior and persist raw counts.
-- [ ] Implement model adapters with identical post-processing and mask alignment.
+- [x] Add tolerance, width, H0 component/sample, SNR/scene, weak-visible, and reappearance reducers.
+- [x] Add distributed merge/reduce behavior and persist raw counts.
+- [x] Implement model adapters with identical post-processing and mask alignment.
 - [ ] Build a unified resolve/audit/train/evaluate/summarize runner.
 - [ ] Separate model/data seed fields and enforce manifest identity.
 - [ ] Make the curriculum an explicit validated state machine with the 5-epoch and 27-epoch protocols.
