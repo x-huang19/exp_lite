@@ -1,5 +1,9 @@
 # 实验进展审阅与下一步计划（2026-08-25）
 
+> **过时说明（2026-08-25 晚）**：本文写作时的实验矩阵已被本任务 prd/design 及
+> 四个子任务协议取代。白话版现状说明见 `docs/design/trajlg_experiment_explained.md`；
+> 实验进展以子任务 implement.md 勾选与提交记录为准。
+>
 > 本轮会话的审阅结论存档。详细实验矩阵见本任务 `prd.md`；设计原文见 `docs/design/bieg_traj_lg_upgrade_plan.md`。
 
 ## 一、当前工作主线认定
