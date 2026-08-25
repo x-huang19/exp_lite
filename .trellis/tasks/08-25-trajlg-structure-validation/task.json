@@ -18,9 +18,16 @@
   "commit": null,
   "pr_url": null,
   "subtasks": [],
-  "children": [],
+  "children": [
+    "08-25-trajlg-semantics-fixes",
+    "08-25-trajlg-evaluation-harness",
+    "08-25-trajlg-structure-screening",
+    "08-25-trajlg-formal-benchmark"
+  ],
   "parent": null,
   "relatedFiles": [],
   "notes": "",
-  "meta": {}
+  "meta": {
+    "task_role": "coordination-and-final-synthesis"
+  }
 }
