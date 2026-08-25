@@ -3,7 +3,7 @@
   "name": "trajlg-structure-screening",
   "title": "TrajLG controlled structure screening",
   "description": "Run the matched short ablation ladder only after correctness and evaluation prerequisites pass.",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,

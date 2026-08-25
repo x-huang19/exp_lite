@@ -1,0 +1,20 @@
+{
+  "data_seed": 20260724,
+  "experiment_variant": "A2",
+  "family": "trajlg",
+  "model_seed": 7777,
+  "protocol": "P1",
+  "rung": "A2",
+  "stage_boundaries": [
+    {
+      "epochs": 5,
+      "kind": "fixed",
+      "snrs": [
+        -20
+      ],
+      "stage_index": 0,
+      "start_epoch": 0
+    }
+  ],
+  "total_epochs": 5
+}

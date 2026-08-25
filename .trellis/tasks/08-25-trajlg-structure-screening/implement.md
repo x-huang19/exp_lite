@@ -2,10 +2,10 @@
 
 ## Preflight
 
-- [ ] Verify both prerequisite tasks are complete and capture their accepted commits/artifact versions.
-- [ ] Audit semantic-v3 manifest identity and hx4 GPU/runtime availability.
-- [ ] Resolve B0/A1/A2/A4 and diff all controlled fields.
-- [ ] Register run directories and the five-epoch decision/extension rule before launch.
+- [x] Verify both prerequisite tasks are complete and capture their accepted commits/artifact versions.
+- [x] Audit semantic-v3 manifest identity and hx4 GPU/runtime availability.
+- [x] Resolve B0/A1/A2/A4 and diff all controlled fields.
+- [x] Register run directories and the five-epoch decision/extension rule before launch.
 
 ## P1
 
@@ -36,5 +36,5 @@
 ## Pre-Start Gate
 
 - [ ] Parent planning summary explicitly approved.
-- [ ] Both dependency tasks are complete.
+- [x] Both dependency tasks are complete.
 - [ ] The task is explicitly started before any training launch.
