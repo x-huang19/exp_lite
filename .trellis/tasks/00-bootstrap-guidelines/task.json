@@ -1,0 +1,32 @@
+{
+  "id": "00-bootstrap-guidelines",
+  "name": "00-bootstrap-guidelines",
+  "title": "Bootstrap Guidelines",
+  "description": "Fill in project development guidelines for AI agents",
+  "status": "in_progress",
+  "dev_type": "docs",
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "huangxian",
+  "assignee": "huangxian",
+  "createdAt": "2026-08-25",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    ".trellis/spec/architecture/",
+    ".trellis/spec/model/",
+    ".trellis/spec/data/",
+    ".trellis/spec/training/",
+    ".trellis/spec/engineering/"
+  ],
+  "notes": "First-time setup task created by trellis init; bootstrap completed 2026-08-25: spec layers restructured from web template (backend/frontend) to architecture/model/data/training/engineering with source-backed guidelines.",
+  "meta": {}
+}
