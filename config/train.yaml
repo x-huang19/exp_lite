@@ -1,3 +1,7 @@
+# WARNING: this nominal default entrypoint does NOT compose — the defaults
+# below reference `data/dataset: dummy` and `model: fbank_ecapa_tdnn_aam`,
+# neither of which exists under config/. Always launch with an explicit
+# --config-name (e.g. train_freq_line_v3, train_bi_eg_traj_lg).
 defaults:
   - _self_
   - data/dataloader: default

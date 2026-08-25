@@ -17,7 +17,6 @@
 - `src/loss/`: new PG-LGNet multi-task losses.
 - `src/pipeline/`: training pipeline controllers such as hard sample generation.
 - `config/`: active Hydra configs used by `train.py`.
-- `configs/`: compatibility location for documentation-style configs.
 
 ## Commands
 
