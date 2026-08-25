@@ -1,5 +1,6 @@
 """Trajectory-aligned temporal aggregation at L3."""
 
+import math
 from typing import Dict, Optional, Sequence, Tuple
 
 import torch
@@ -82,6 +83,7 @@ class TrajectoryAlignedMixer(nn.Module):
         groups: int = 4,
         use_bidirectional: bool = True,
         long_mixer_type: str = "conv_ssm",
+        align_channels: int = 32,
         norm: str = "group",
         activation: str = "gelu",
         residual_scale_init: float = 0.05,
@@ -94,8 +96,14 @@ class TrajectoryAlignedMixer(nn.Module):
         self.frequency_offsets = tuple(int(v) for v in frequency_offsets)
         self.use_bidirectional = bool(use_bidirectional)
         self.long_mixer_type = str(long_mixer_type).lower()
+        self.align_channels = int(align_channels)
         self.enable = bool(enable)
+        self.residual_scale_init = float(residual_scale_init)
         self.residual_scale_max = float(residual_scale_max)
+        if self.align_channels <= 0:
+            raise ValueError("align_channels must be positive")
+        if not 0.0 < self.residual_scale_init < self.residual_scale_max:
+            raise ValueError("residual_scale_init must satisfy 0 < init < residual_scale_max")
 
         if not self.enable:
             self.drift = nn.Identity()
@@ -103,7 +111,9 @@ class TrajectoryAlignedMixer(nn.Module):
             self.long_temporal = nn.Identity()
             self.align_proj = None
             self.lag_weight_proj = None
-            self.residual_scale = None
+            self.value_proj = None
+            self.value_out = None
+            self.residual_scale_param = None
             return
 
         self.drift = DriftAwareFrequencyMixing(
@@ -151,41 +161,53 @@ class TrajectoryAlignedMixer(nn.Module):
             nn.Conv2d(self.channels, len(self.temporal_lags), kernel_size=1, bias=True),
         )
 
-        # Learnable bounded residual scale.
-        self.residual_scale = nn.Parameter(torch.zeros(()))
-        self.residual_scale_init = float(residual_scale_init)
+        # Perform offset alignment in a compact value space.
+        self.value_proj = nn.Conv2d(self.channels, self.align_channels, kernel_size=1, bias=False)
+        self.value_out = nn.Conv2d(self.align_channels, self.channels, kernel_size=1, bias=False)
 
-    def _soft_align(self, x: torch.Tensor, correlation: torch.Tensor, valid_mask: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        """Use correlation logits to soft-sample neighbor features for each lag.
+        # Learnable strictly positive, bounded residual scale.
+        ratio = self.residual_scale_init / self.residual_scale_max
+        init = math.log(ratio / (1.0 - ratio))
+        self.residual_scale_param = nn.Parameter(torch.tensor(init, dtype=torch.float32))
 
-        Returns aligned [B, N_lag, C, T, F] and per-lag offset distribution entropy [B, N_lag, 1, 1].
+    def _soft_align(
+        self,
+        x: torch.Tensor,
+        alignment_logits: torch.Tensor,
+        valid_mask: torch.Tensor,
+        lag_weights: torch.Tensor,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Use learned offset logits to soft-sample neighbor features for each lag.
+
+        Returns lag-weighted aligned context [B,C,T,F] and per-lag
+        offset-distribution entropy [B,N_lag,1,1].
         """
         b, c, t, f = x.shape
         n_lag = len(self.temporal_lags)
         n_offset = len(self.frequency_offsets)
 
-        # Mask invalid correlations with a large negative value.
-        logits = correlation.masked_fill(~valid_mask, -1e4)
-        weights = F.softmax(logits.view(b, n_lag, n_offset, t, f) / max(1e-6, 1.0), dim=2)
+        logits = alignment_logits.view(b, n_lag, n_offset, t, f).masked_fill(~valid_mask, -1e4)
+        weights = F.softmax(logits, dim=2)
 
-        aligned_by_lag = []
+        aligned_weighted = torch.zeros_like(x)
         for lag_idx, lag in enumerate(self.temporal_lags):
-            offset_features = []
+            aligned_lag = torch.zeros_like(x)
             for offset_idx, offset in enumerate(self.frequency_offsets):
                 shifted = _shift_tensor(x, lag, offset)
-                offset_features.append(shifted * weights[:, lag_idx, offset_idx : offset_idx + 1])
-            aligned_by_lag.append(torch.stack(offset_features, dim=0).sum(dim=0))
-
-        aligned = torch.stack(aligned_by_lag, dim=1)  # [B, N_lag, C, T, F]
+                aligned_lag = aligned_lag + shifted * weights[:, lag_idx, offset_idx : offset_idx + 1]
+            aligned_weighted = (
+                aligned_weighted
+                + aligned_lag * lag_weights[:, lag_idx : lag_idx + 1]
+            )
 
         with torch.no_grad():
             entropy = -(weights * torch.log(weights.clamp_min(1e-8))).sum(dim=2).mean(dim=(2, 3), keepdim=True)  # [B,N_lag,1,1]
-        return aligned, entropy
+        return aligned_weighted, entropy
 
     def forward(
         self,
         feature: torch.Tensor,
-        correlation: Optional[torch.Tensor] = None,
+        alignment_logits: Optional[torch.Tensor] = None,
         valid_mask: Optional[torch.Tensor] = None,
         confidence: Optional[torch.Tensor] = None,
     ) -> Dict[str, torch.Tensor]:
@@ -194,27 +216,38 @@ class TrajectoryAlignedMixer(nn.Module):
 
         x = self.drift(feature)
 
-        if correlation is None or valid_mask is None:
+        if alignment_logits is None or valid_mask is None:
             # No trajectory guidance: fall back to plain temporal mixing.
-            x = x + self.short_temporal(x)
+            fused = x + self.short_temporal(x)
             if self.use_bidirectional:
-                forward = self.long_temporal(x)
-                backward = torch.flip(self.long_temporal(torch.flip(x, dims=[-2])), dims=[-2])
+                forward = self.long_temporal(fused)
+                backward = torch.flip(self.long_temporal(torch.flip(fused, dims=[-2])), dims=[-2])
                 mixed = 0.5 * (forward + backward)
             else:
-                mixed = self.long_temporal(x)
+                mixed = self.long_temporal(fused)
             residual_scale = self._residual_scale()
-            return {"output": x + residual_scale * (mixed - x), "traj/residual_scale": residual_scale.detach()}
+            delta = mixed - x
+            output = x + residual_scale * delta
+            return {
+                "output": output,
+                "traj/aligned_residual_ratio": (
+                    (output - x).abs().mean() / (x.abs().mean() + 1e-8)
+                ).detach(),
+                "traj/residual_scale": residual_scale.detach(),
+            }
 
         b, c, t, f = x.shape
-        aligned, offset_entropy = self._soft_align(x, correlation, valid_mask)  # [B,N_lag,C,T,F]
-
-        # Lag-level aggregation weights.
+        value_feature = self.value_proj(x)
         lag_logits = self.lag_weight_proj(x)  # [B, N_lag, T, F]
         lag_weights = F.softmax(lag_logits, dim=1)  # [B, N_lag, T, F]
 
-        # Weighted sum over lags.
-        aligned_weighted = (aligned * lag_weights.unsqueeze(2)).sum(dim=1)  # [B,C,T,F]
+        aligned_weighted, offset_entropy = self._soft_align(
+            value_feature,
+            alignment_logits,
+            valid_mask,
+            lag_weights,
+        )
+        aligned_weighted = self.value_out(aligned_weighted)
 
         # Fuse current + aligned contexts, then apply short and long temporal mixing.
         fused = self.align_proj(torch.cat([x, aligned_weighted], dim=1))
@@ -228,21 +261,23 @@ class TrajectoryAlignedMixer(nn.Module):
             mixed = self.long_temporal(fused)
 
         residual_scale = self._residual_scale()
+        delta = mixed - fused
         if confidence is not None:
-            mixed = mixed * (1.0 + confidence)
-        output = x + residual_scale * mixed
+            delta = delta * confidence
+        output = x + residual_scale * delta
 
         with torch.no_grad():
             n_offset = len(self.frequency_offsets)
             offset_values = torch.tensor(self.frequency_offsets, device=feature.device, dtype=feature.dtype)
-            offset_idx = correlation.view(b, len(self.temporal_lags), n_offset, t, f).mean(dim=1).argmax(dim=1)
+            masked_logits = alignment_logits.masked_fill(~valid_mask, -1e4)
+            offset_idx = masked_logits.view(b, len(self.temporal_lags), n_offset, t, f).mean(dim=1).argmax(dim=1)
             offset_abs = offset_values[offset_idx].abs().mean().detach()
 
         logs = {
             "traj/offset_abs_mean": offset_abs,
             "traj/offset_entropy": offset_entropy.mean().detach(),
             "traj/lag_weight_uniform": (lag_weights - 1.0 / len(self.temporal_lags)).abs().mean().detach(),
-            "traj/aligned_residual_ratio": ((mixed - x).abs().mean() / (x.abs().mean() + 1e-8)).detach(),
+            "traj/aligned_residual_ratio": ((output - x).abs().mean() / (x.abs().mean() + 1e-8)).detach(),
             "traj/residual_scale": residual_scale.detach(),
         }
         for lag_idx, lag in enumerate(self.temporal_lags):
@@ -251,10 +286,11 @@ class TrajectoryAlignedMixer(nn.Module):
         return {"output": output, **logs}
 
     def _residual_scale(self) -> torch.Tensor:
-        return self.residual_scale_max * torch.tanh(self.residual_scale) + self.residual_scale_init
+        return self.residual_scale_max * torch.sigmoid(self.residual_scale_param)
 
     def extra_repr(self) -> str:
         return (
             f"channels={self.channels}, lags={self.temporal_lags}, offsets={self.frequency_offsets}, "
-            f"bidirectional={self.use_bidirectional}, mixer={self.long_mixer_type}, enable={self.enable}"
+            f"align_channels={self.align_channels}, bidirectional={self.use_bidirectional}, "
+            f"mixer={self.long_mixer_type}, enable={self.enable}"
         )

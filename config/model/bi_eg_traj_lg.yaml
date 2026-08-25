@@ -43,6 +43,7 @@ pglg:
 
   trajectory_mixer:
     enable: true
+    align_channels: 32
     short_kernel: 5
     long_kernel: 9
     groups: 4

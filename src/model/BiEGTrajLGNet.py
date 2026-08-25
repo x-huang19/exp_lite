@@ -46,6 +46,7 @@ def _default_cfg() -> Dict[str, Any]:
         },
         "trajectory_mixer": {
             "enable": True,
+            "align_channels": 32,
             "short_kernel": 5,
             "long_kernel": 9,
             "groups": 4,
@@ -152,6 +153,7 @@ class BiEGTrajLGNet(nn.Module):
             groups=int(_cfg_get(mixer_cfg, "groups", 4)),
             use_bidirectional=bool(_cfg_get(mixer_cfg, "use_bidirectional", True)),
             long_mixer_type=_cfg_get(mixer_cfg, "long_mixer_type", "conv_ssm"),
+            align_channels=int(_cfg_get(mixer_cfg, "align_channels", 32)),
             norm=_cfg_get(nre_cfg, "norm", "group"),
             activation=_cfg_get(nre_cfg, "activation", "gelu"),
             residual_scale_init=float(_cfg_get(mixer_cfg, "residual_scale_init", 0.05)),
@@ -198,9 +200,7 @@ class BiEGTrajLGNet(nn.Module):
         self.decoder = ThinLineDecoder(
             local_channels=self.local_channels,
             decoder_channels=_cfg_get(decoder_cfg, "channels", [512, 256, 128, 64, 32]),
-            use_frequency_refine=self.use_frequency_refine and not bool(
-                _cfg_get(pglg, "inference_ablation", {}).get("disable_frequency_refine", False)
-            ),
+            use_frequency_refine=self.use_frequency_refine,
             use_temporal_refine=self.use_temporal_refine,
             norm=_cfg_get(decoder_cfg, "norm", "group"),
             activation=_cfg_get(decoder_cfg, "activation", "gelu"),
@@ -277,39 +277,39 @@ class BiEGTrajLGNet(nn.Module):
 
         # Trajectory correlation.
         if self._run_ablation("disable_trajectory_alignment"):
-            corr_out = self.trajectory_correlation(l3)
-            mixer_out = self.trajectory_mixer(l3, correlation=None, valid_mask=None)
+            corr_out: Dict[str, Any] = {}
+            mixer_out = self.trajectory_mixer(
+                l3, alignment_logits=None, valid_mask=None
+            )
         else:
             corr_out = self.trajectory_correlation(l3)
             mixer_out = self.trajectory_mixer(
                 l3,
-                correlation=corr_out["trajectory_correlation"],
+                alignment_logits=corr_out["offset_logits"],
                 valid_mask=corr_out["correlation_valid_mask"],
                 confidence=corr_out["trajectory_confidence"],
             )
         l3_aligned = mixer_out["output"]
 
         # Compact trajectory memory.
-        if self._run_ablation("disable_memory"):
-            memory_out = {
-                "trajectory_memory": l3_aligned.new_zeros(
-                    l3_aligned.shape[0],
-                    self.trajectory_memory.num_tokens,
-                    self.trajectory_memory.memory_dim,
-                )
-            }
+        disable_memory = self._run_ablation("disable_memory")
+        if disable_memory:
+            memory_out: Dict[str, Any] = {}
+            memory = None
         else:
             memory_out = self.trajectory_memory(l3_aligned, local_logits)
-        memory = memory_out["trajectory_memory"]
+            memory = memory_out["trajectory_memory"]
 
         # Relation-gated restore.
         restored_features: Dict[int, torch.Tensor] = {}
         restore_logs: Dict[str, torch.Tensor] = {}
         for stage in self.restore_stages:
-            key = f"disable_restore_l{stage}"
-            if self._run_ablation(key):
+            level = stage + 1
+            key = f"disable_restore_l{level}"
+            if disable_memory or self._run_ablation(key):
                 restored_features[stage] = local_features[stage]
             else:
+                assert memory is not None
                 out = self.restore_modules[str(stage)](local_features[stage], memory, local_logits)
                 restored_features[stage] = out["restored"]
                 for k, v in out.items():

@@ -30,28 +30,24 @@ class _RefineBlock(nn.Module):
         )
         self.use_frequency_refine_init = use_frequency_refine
         self.use_temporal_refine_init = use_temporal_refine
-        refine_ch = 0
-        if use_frequency_refine:
-            refine_ch += out_ch
-        if use_temporal_refine:
-            refine_ch += out_ch
-        self.refine_proj = (
-            nn.Conv2d(refine_ch, out_ch, kernel_size=1, bias=False)
-            if refine_ch > 0
-            else None
-        )
+        self.refine_proj = nn.Conv2d(out_ch * 2, out_ch, kernel_size=1, bias=False)
+        nn.init.zeros_(self.refine_proj.weight)
 
     def forward(self, x: torch.Tensor, disable_frequency_refine: bool = False) -> torch.Tensor:
         out = self.conv(x)
-        use_freq = self.use_frequency_refine_init and not disable_frequency_refine
-        parts = []
-        if use_freq:
-            parts.append(F.conv2d(out, weight=self._freq_weight(out), padding=(0, 1), groups=out.shape[1]))
-        if self.use_temporal_refine_init:
-            parts.append(F.conv2d(out, weight=self._time_weight(out), padding=(1, 0), groups=out.shape[1]))
-        if parts:
-            sharpened = self.refine_proj(torch.cat(parts, dim=1))
-            out = out + sharpened
+        time_part = F.conv2d(
+            out, weight=self._time_weight(out), padding=(1, 0), groups=out.shape[1]
+        )
+        if not self.use_temporal_refine_init:
+            time_part = torch.zeros_like(time_part)
+        if self.use_frequency_refine_init and not disable_frequency_refine:
+            freq_part = F.conv2d(
+                out, weight=self._freq_weight(out), padding=(0, 1), groups=out.shape[1]
+            )
+        else:
+            freq_part = torch.zeros_like(time_part)
+        sharpened = self.refine_proj(torch.cat([freq_part, time_part], dim=1))
+        out = out + sharpened
         return out
 
     @staticmethod
@@ -94,7 +90,14 @@ class ThinLineDecoder(nn.Module):
         self.local_channels = local_channels
         self.decoder_channels = decoder_channels
 
-        self.deep = _RefineBlock(local_channels[-1], decoder_channels[0], False, False, norm, activation)
+        self.deep = _RefineBlock(
+            local_channels[-1],
+            decoder_channels[0],
+            use_frequency_refine,
+            use_temporal_refine,
+            norm,
+            activation,
+        )
 
         blocks = []
         prev_ch = decoder_channels[0]
@@ -109,7 +112,10 @@ class ThinLineDecoder(nn.Module):
         self.out_channels = prev_ch
 
     def forward(self, bottleneck: torch.Tensor, skips: List[torch.Tensor], disable_frequency_refine: bool = False) -> torch.Tensor:
-        out = self.deep(bottleneck)
+        out = self.deep(
+            bottleneck,
+            disable_frequency_refine=disable_frequency_refine,
+        )
         for block, skip in zip(self.blocks, skips):
             out = F.interpolate(out, size=skip.shape[-2:], mode="bilinear", align_corners=False)
             out = block(torch.cat([out, skip], dim=1), disable_frequency_refine=disable_frequency_refine)

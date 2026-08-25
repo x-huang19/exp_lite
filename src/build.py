@@ -125,14 +125,22 @@ def build_task(cfg: DictConfig) -> BaseTask:
 
 def build_trainer(cfg:DictConfig) -> Trainer:
     callbacks = build_callback(cfg)
+    model_target = str(cfg.model.get("_target_", ""))
+    is_bi_eg_model = any(
+        name in model_target
+        for name in (
+            "BiEGPGLGNetLite",
+            "BiEGTrajLGNet",
+        )
+    )
 
     if (
         bool(cfg.get("new_data_root", ""))
-        and "BiEGPGLGNetLite" in str(cfg.model.get("_target_", ""))
+        and is_bi_eg_model
     ):
         callbacks.append(NewSimulationCurriculumCallback())
 
-    if "BiEGPGLGNetLite" in str(cfg.model.get("_target_", "")):
+    if is_bi_eg_model:
         # The BiEG checkpoint set below replaces the generic checkpoint
         # callback. Keeping both creates duplicate state keys in Lightning.
         callbacks = [callback for callback in callbacks if not isinstance(callback, ModelCheckpoint)]

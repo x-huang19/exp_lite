@@ -48,7 +48,11 @@ class BiEGPGLGLoss(nn.Module):
     def __init__(self, cfg=None):
         super().__init__()
         cfg = cfg or {}
-        self.seg_weight = float(cfg.get("seg", {}).get("weight", 1.0))
+        seg_cfg = cfg.get("seg", {})
+        self.seg_weight = float(seg_cfg.get("weight", 1.0))
+        self.gamma_pos = float(seg_cfg.get("gamma_pos", 0.0))
+        self.gamma_neg = float(seg_cfg.get("gamma_neg", 4.0))
+        self.clip = float(seg_cfg.get("clip", 0.05))
         self.local_weight = float(cfg.get("local", {}).get("weight", .2))
 
     def forward(self, outputs: Dict[str, torch.Tensor], mask_obs: torch.Tensor, valid_mask=None):
@@ -59,10 +63,25 @@ class BiEGPGLGLoss(nn.Module):
         valid = _mask4(valid_mask, target)
         seg_target = target if target.shape[-2:] == outputs["seg"].shape[-2:] else F.interpolate(target, size=outputs["seg"].shape[-2:], mode="nearest")
         seg_valid = valid if valid.shape[-2:] == outputs["seg"].shape[-2:] else F.interpolate(valid, size=outputs["seg"].shape[-2:], mode="nearest")
-        loss_seg = masked_asymmetric_focal(outputs["seg"], seg_target, seg_valid)
+        loss_seg = masked_asymmetric_focal(
+            outputs["seg"],
+            seg_target,
+            seg_valid,
+            gamma_pos=self.gamma_pos,
+            gamma_neg=self.gamma_neg,
+            clip=self.clip,
+        )
         local_target = target if target.shape[-2:] == outputs["local"].shape[-2:] else F.interpolate(target, size=outputs["local"].shape[-2:], mode="nearest")
         local_valid = valid if valid.shape[-2:] == outputs["local"].shape[-2:] else F.interpolate(valid, size=outputs["local"].shape[-2:], mode="nearest")
         loss_local = masked_bce(outputs["local"], local_target, local_valid)
         total = self.seg_weight * loss_seg + self.local_weight * loss_local
-        logs = {"loss_seg": loss_seg.detach(), "loss_local": loss_local.detach(), "loss_total": total.detach()}
+        logs = {
+            "loss_seg": loss_seg.detach(),
+            "loss_local": loss_local.detach(),
+            "loss_total": total.detach(),
+            "config_gamma_pos": total.new_tensor(self.gamma_pos),
+            "config_gamma_neg": total.new_tensor(self.gamma_neg),
+            "config_focal_clip": total.new_tensor(self.clip),
+            "config_local_weight": total.new_tensor(self.local_weight),
+        }
         return total, logs

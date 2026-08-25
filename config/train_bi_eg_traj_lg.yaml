@@ -1,0 +1,149 @@
+defaults:
+  - data/dataloader: default
+  - data/dataset: line_dataset
+  - data/simulation: line_sim_v3
+  - data/pipeline: default_serial_spec
+  - model: bi_eg_traj_lg
+  - optim/algo: adamw
+  - optim/schedule: constant
+  - callback: default
+  - trainer: trainer
+  - _self_
+
+git_commit: null
+seed: 7777
+gpus: 2
+find_unused_parameters: false
+ddp_backend: null
+strategy: ddp
+
+project_name: bi_eg_pglg_lite_new
+experiment_name: BiEGPGLGNetLite
+mod: line_dataset_new_0724
+stage: train
+task: LineSpecDetec
+checkpoint: null
+load_optim: false
+resume: false
+spk_offset: -1
+trials: no_trials
+threshold: 0.5
+sample_rate: 2000
+logdir: null
+version: version_0
+tag: ${now:%Y-%m-%d_%H-%M-%S}
+label_exist: true
+mix_train: false
+train_type: online_ger
+pseudo: false
+save_flag: false
+save_best_manifest: true
+best_manifest_path: null
+
+new_data_root: /data/gpfs/panguanglin/cds/huangxian/freq_line_new_0724
+new_snrs: [20, 22, 24, 26, 28]
+new_epochs_per_snr: 10
+new_mixed_epochs: 10
+
+data:
+  dataloader:
+    batch_size: 4
+    val_batch_size: 4
+    num_workers: 40
+  dataset:
+    seed: ${seed}
+    Online: true
+    Generate: true
+    RandomLenth: false
+    data_mode: dynamic_online
+    has_valid: true
+    ground_truths_h0_val: []
+    has_h0_valid: false
+    len_each_epoch: 5400
+    snr: -20
+    snr_range: [-28, -18]
+    random_snr: false
+    num_lines_type: L
+    intermittency: true
+    freq_shift: true
+    group: true
+    strong_weak: true
+    time_masking: false
+    block_size: [6, 48]
+    intermittency_on_prob: 0.8
+    intermittency_on_variation: [0.7, 1.3]
+    intermittency_offscale: 0.0
+    jitter_prob: 0.1
+    jitter_range: 2
+    n_freq: 256
+    n_frames: 256
+    frame_num: 256
+    res: 1
+    noise_type: white
+    h0_ratio: 0.10
+    target_h0_ratio: 0.10
+    allow_noise_only: true
+    structured_h0_ratio: 0.5
+    robust_validation: true
+    robust_val_samples: 600
+    robust_snr_range: [-28, -18]
+    robust_val_seed: 1729
+    robust_time_masking: false
+    robust_intermittency: true
+    robust_freq_shift: true
+    sample_rate: 2000
+    frame_length_ms: 1000
+    frame_shift_ms: 1000
+    track_variation_ranges:
+      constant: [0.0, 0.0]
+      linear: [2.0, 5.0]
+      smooth_random_walk: [2.0, 5.0]
+      piecewise_linear: [2.0, 5.0]
+      low_rate_modulation: [2.0, 5.0]
+    prevent_crossing: true
+    min_track_gap: 1.0
+    max_scene_attempts: 100
+    visibility_mode: markov
+    visibility:
+      visible_range: [0.7, 1.3]
+      weak_range: [0.1, 0.3]
+      occluded_scale: 0.0
+      initial_probabilities: {visible: 0.72, weak: 0.18, occluded: 0.10}
+      transition: [[0.94, 0.05, 0.01], [0.15, 0.75, 0.10], [0.08, 0.17, 0.75]]
+    cluster:
+      enabled: true
+      sample_probability: 0.50
+      size_range: [2, 4]
+      spacing_hz_range: [2.0, 4.0]
+      shared_motion: true
+      independent_drift_scale: 0.15
+    amplitude:
+      weak_probability: 0.20
+      normal_probability: 0.65
+      strong_probability: 0.15
+      weak_range: [0.20, 0.35]
+      normal_range: [0.50, 0.90]
+      strong_range: [0.90, 1.00]
+    simulation: ${data.simulation.simulation}
+
+optim:
+  algo:
+    lr: 3.0e-5
+    weight_decay: 1.0e-4
+
+callback:
+  checkpoint:
+    monitor: val_anchor_f1
+    mode: max
+    filename: '{epoch:03d}-{step}-{val_anchor_f1:.4f}'
+    save_top_k: 0
+    save_last: false
+    every_n_epochs: 1
+    every_n_train_steps: null
+
+trainer:
+  max_epochs: 60
+  limit_train_batches: 1.0
+  limit_val_batches: 1.0
+  check_val_every_n_epoch: 1
+  num_sanity_val_steps: 0

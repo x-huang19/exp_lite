@@ -1,5 +1,6 @@
 """Local trajectory correlation volume for spectrogram line detection."""
 
+import math
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import torch
@@ -38,8 +39,10 @@ def _build_valid_mask(t: int, f: int, shift_t: int, shift_f: int, device: torch.
     """Return a [T,F] boolean mask that is True where the shift stays inside the original tensor."""
     tt = torch.arange(t, device=device)
     ff = torch.arange(f, device=device)
-    valid_t = (tt >= max(shift_t, 0)) & (tt < t + min(shift_t, 0))
-    valid_f = (ff >= max(shift_f, 0)) & (ff < f + min(shift_f, 0))
+    source_t = tt + shift_t
+    source_f = ff + shift_f
+    valid_t = (source_t >= 0) & (source_t < t)
+    valid_f = (source_f >= 0) & (source_f < f)
     return valid_t.unsqueeze(1) & valid_f.unsqueeze(0)
 
 
@@ -104,7 +107,7 @@ class TrajectoryCorrelation(nn.Module):
         device = q.device
         correlations = []
         valid_masks = []
-        scale = 1.0 / (c ** 0.5) if self.normalize_qk else 1.0 / max(self.temperature, 1e-6)
+        scale = 1.0 / max(self.temperature, 1e-6) if self.normalize_qk else 1.0 / math.sqrt(self.embed_dim)
 
         for lag in self.temporal_lags:
             for offset in self.frequency_offsets:
@@ -154,7 +157,11 @@ class TrajectoryCorrelation(nn.Module):
         with torch.no_grad():
             corr_valid = correlation[valid_mask]
             corr_max = correlation.amax(dim=(1, 2), keepdim=True)
-            corr_softmax = F.softmax(correlation.view(b, n_lag * n_offset, t, f) / max(self.temperature, 1e-6), dim=1)
+            flat_valid = valid_mask.view(b, n_lag * n_offset, t, f)
+            flat_correlation = correlation.view(b, n_lag * n_offset, t, f)
+            corr_softmax = F.softmax(flat_correlation.masked_fill(~flat_valid, -1e4), dim=1)
+            corr_softmax = corr_softmax * flat_valid.to(corr_softmax)
+            corr_softmax = corr_softmax / corr_softmax.sum(dim=1, keepdim=True).clamp_min(1e-8)
             entropy = -(corr_softmax * torch.log(corr_softmax.clamp_min(1e-8))).sum(dim=1).mean(dim=(1, 2), keepdim=True)
 
         logs = {

@@ -607,6 +607,7 @@ class LineSpecDetecTask(BaseTask):
 
     def _validation_step_bi_eg(self, audio_input, label, valid_mask, dataloader_idx):
         """Run the complete masked metric path for the evidence-guided model."""
+        batch_size = int(audio_input.shape[0])
         with torch.no_grad():
             _, loss, prediction, target, logits = self.model.forward_val(
                 audio_input, label, valid_mask=valid_mask
@@ -649,14 +650,42 @@ class LineSpecDetecTask(BaseTask):
         fn = (~final & truth).float().sum()
         precision = tp / (tp + fp).clamp_min(1.0)
         recall = tp / (tp + fn).clamp_min(1.0)
-        self.log(f"{prefix}/final_precision", precision, on_step=False, on_epoch=True, sync_dist=True)
-        self.log(f"{prefix}/final_recall", recall, on_step=False, on_epoch=True, sync_dist=True)
+        self.log(
+            f"{prefix}/final_precision",
+            precision,
+            on_step=False,
+            on_epoch=True,
+            sync_dist=True,
+            batch_size=batch_size,
+        )
+        self.log(
+            f"{prefix}/final_recall",
+            recall,
+            on_step=False,
+            on_epoch=True,
+            sync_dist=True,
+            batch_size=batch_size,
+        )
         for name, value in getattr(self.model, "last_loss_logs", {}).items():
             if name.startswith("loss_") and isinstance(value, torch.Tensor):
-                self.log(f"{prefix}/{name}", value.detach(), on_step=False, on_epoch=True, sync_dist=True)
+                self.log(
+                    f"{prefix}/{name}",
+                    value.detach(),
+                    on_step=False,
+                    on_epoch=True,
+                    sync_dist=True,
+                    batch_size=batch_size,
+                )
         for name, value in getattr(self.model, "last_batch_diagnostics", {}).items():
             if isinstance(value, torch.Tensor):
-                self.log(f"{prefix}/{name}", value.detach(), on_step=False, on_epoch=True, sync_dist=True)
+                self.log(
+                    f"{prefix}/{name}",
+                    value.detach(),
+                    on_step=False,
+                    on_epoch=True,
+                    sync_dist=True,
+                    batch_size=batch_size,
+                )
         for index in range(prediction.shape[0]):
             pred_for_lla = prediction[index]
             target_for_lla = target[index]

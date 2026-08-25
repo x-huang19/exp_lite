@@ -46,6 +46,8 @@ class TrajectoryMemory(nn.Module):
         self.input_channels = int(input_channels)
         self.num_tokens = int(num_tokens)
         self.memory_dim = int(memory_dim)
+        self.use_local_evidence = bool(use_local_evidence)
+        self.use_local_uncertainty = bool(use_local_uncertainty)
         self.use_coordinate_moments = bool(use_coordinate_moments)
         self.enable = bool(enable)
 
@@ -54,9 +56,9 @@ class TrajectoryMemory(nn.Module):
             return
 
         extra_in = 0
-        if use_local_evidence:
+        if self.use_local_evidence:
             extra_in += 1
-        if use_local_uncertainty:
+        if self.use_local_uncertainty:
             extra_in += 1
 
         self.token_assigner = nn.Sequential(
@@ -100,8 +102,11 @@ class TrajectoryMemory(nn.Module):
             return {
                 "trajectory_memory": self.memory.expand(b, -1, -1).to(device),
                 "memory/assignment_entropy": feature.new_zeros(()),
-                "memory/token_usage_min": feature.new_zeros(()),
-                "memory/token_usage_max": feature.new_zeros(()),
+                "memory/token_mass_min": feature.new_zeros(()),
+                "memory/token_mass_max": feature.new_zeros(()),
+                "memory/token_mass_mean": feature.new_zeros(()),
+                "memory/effective_token_count": feature.new_zeros(()),
+                "memory/token_cosine_mean": feature.new_zeros(()),
             }
 
         local_logits_ds = self._downsample_logits(local_logits, feature.shape[-2:])
@@ -109,58 +114,68 @@ class TrajectoryMemory(nn.Module):
         uncertainty = 4.0 * evidence * (1.0 - evidence)
 
         parts = [feature]
-        if True:  # use_local_evidence is wired into architecture
+        if self.use_local_evidence:
             parts.append(evidence)
-        if True:
+        if self.use_local_uncertainty:
             parts.append(uncertainty)
         assignment_input = torch.cat(parts, dim=1)
         assignment_logits = self.token_assigner(assignment_input)  # [B, K, T, F]
 
-        # Spatial softmax per token.
-        flat_logits = assignment_logits.view(b, self.num_tokens, -1)
-        weights = F.softmax(flat_logits, dim=-1).view(b, self.num_tokens, t, f)  # [B, K, T, F]
+        # Tokens compete for each spatial location.
+        assignment = F.softmax(assignment_logits, dim=1)
 
         # Weighted feature pooling.
         feature_flat = feature.view(b, c, -1)  # [B, C, T*F]
-        weights_flat = weights.view(b, self.num_tokens, -1)  # [B, K, T*F]
+        weights_flat = assignment.view(b, self.num_tokens, -1)  # [B, K, T*F]
+        token_mass = weights_flat.sum(dim=-1)
         pooled = torch.bmm(weights_flat, feature_flat.transpose(1, 2))  # [B, K, C]
+        pooled = pooled / (token_mass.unsqueeze(-1) + 1e-6)
         memory = self.feature_pool_proj(pooled)  # [B, K, memory_dim]
 
         if self.use_coordinate_moments:
+            normalized_weights = assignment / (
+                token_mass[:, :, None, None] + 1e-6
+            )
             tt = torch.linspace(-1.0, 1.0, t, device=device).view(1, 1, t, 1)
             ff = torch.linspace(-1.0, 1.0, f, device=device).view(1, 1, 1, f)
             # [B, K]
-            mean_t = (weights * tt).sum(dim=(2, 3))
-            mean_f = (weights * ff).sum(dim=(2, 3))
-            var_t = (weights * (tt - mean_t.view(b, self.num_tokens, 1, 1)) ** 2).sum(dim=(2, 3))
-            var_f = (weights * (ff - mean_f.view(b, self.num_tokens, 1, 1)) ** 2).sum(dim=(2, 3))
-            evidence_mean = (weights * evidence).sum(dim=(2, 3))
+            mean_t = (normalized_weights * tt).sum(dim=(2, 3))
+            mean_f = (normalized_weights * ff).sum(dim=(2, 3))
+            var_t = (normalized_weights * (tt - mean_t.view(b, self.num_tokens, 1, 1)) ** 2).sum(dim=(2, 3))
+            var_f = (normalized_weights * (ff - mean_f.view(b, self.num_tokens, 1, 1)) ** 2).sum(dim=(2, 3))
+            evidence_mean = (normalized_weights * evidence).sum(dim=(2, 3))
             moments = torch.stack([mean_t, mean_f, var_t, var_f, evidence_mean], dim=-1)  # [B, K, 5]
             memory = memory + self.moment_proj(moments)
 
         memory = self.encoder(memory)
 
         with torch.no_grad():
-            assignment_entropy = -(weights_flat * torch.log(weights_flat.clamp_min(1e-8))).sum(dim=-1).mean()
-            token_usage = weights_flat.sum(dim=-1)  # [B, K]
+            assignment_entropy = -(assignment * torch.log(assignment.clamp_min(1e-8))).sum(dim=1).mean()
             token_cosine = F.cosine_similarity(memory.unsqueeze(2), memory.unsqueeze(1), dim=-1)
             mask = ~torch.eye(self.num_tokens, device=device).bool()
             token_cosine_mean = token_cosine[:, mask].mean() if mask.any() else token_cosine.mean()
-            effective_tokens = (token_usage > 1e-3).float().sum(dim=1).mean()
+            effective_tokens = (token_mass > 0.01 * t * f).float().sum(dim=1).mean()
 
         logs = {
             "memory/assignment_entropy": assignment_entropy.detach(),
             "memory/token_cosine_mean": token_cosine_mean.detach(),
-            "memory/token_usage_min": token_usage.min().detach(),
-            "memory/token_usage_max": token_usage.max().detach(),
+            "memory/token_mass_min": token_mass.min().detach(),
+            "memory/token_mass_max": token_mass.max().detach(),
+            "memory/token_mass_mean": token_mass.mean().detach(),
             "memory/effective_token_count": effective_tokens.detach(),
         }
 
-        return {"trajectory_memory": memory, **logs}
+        return {
+            "trajectory_memory": memory,
+            "token_mass": token_mass,
+            **logs,
+        }
 
     def extra_repr(self) -> str:
         return (
             f"input_channels={self.input_channels}, num_tokens={self.num_tokens}, "
-            f"memory_dim={self.memory_dim}, use_coordinate_moments={self.use_coordinate_moments}, "
+            f"memory_dim={self.memory_dim}, use_local_evidence={self.use_local_evidence}, "
+            f"use_local_uncertainty={self.use_local_uncertainty}, "
+            f"use_coordinate_moments={self.use_coordinate_moments}, "
             f"enable={self.enable}"
         )

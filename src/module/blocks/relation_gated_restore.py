@@ -1,5 +1,6 @@
 """Relation-gated aggregate-and-restore from compact memory to local grids."""
 
+import math
 from typing import Dict
 
 import torch
@@ -45,6 +46,8 @@ class RelationGatedRestore(nn.Module):
         self.enable = bool(enable)
         self.alpha_init = float(alpha_init)
         self.alpha_max = float(alpha_max)
+        if not 0.0 < self.alpha_init < self.alpha_max:
+            raise ValueError("alpha_init must satisfy 0 < init < alpha_max")
 
         if not self.enable:
             self.global_proj = None
@@ -84,7 +87,9 @@ class RelationGatedRestore(nn.Module):
             nn.Sigmoid(),
         )
 
-        self.alpha_param = nn.Parameter(torch.zeros(()))
+        ratio = self.alpha_init / self.alpha_max
+        init = math.log(ratio / (1.0 - ratio))
+        self.alpha_param = nn.Parameter(torch.tensor(init, dtype=torch.float32))
 
     def _downsample_logits(self, logits: torch.Tensor, target_size: torch.Size) -> torch.Tensor:
         if logits.shape[-2:] == target_size:
@@ -116,7 +121,10 @@ class RelationGatedRestore(nn.Module):
 
         # Agreement cosine.
         agreement = F.cosine_similarity(
-            q_local.flatten(2), global_context.flatten(2), dim=1
+            q_local.flatten(2),
+            global_context.flatten(2),
+            dim=1,
+            eps=1e-4,
         ).view(b, 1, t, f)
 
         # Neighborhood support via small average pool of local probability.
@@ -137,11 +145,14 @@ class RelationGatedRestore(nn.Module):
             gate_parts.append(agreement)
         if self.use_neighborhood_support:
             gate_parts.append(support)
-        gate_parts.append(global_context.norm(dim=1, keepdim=True) / (q_local.norm(dim=1, keepdim=True) + 1e-8))
+        global_norm = global_context.norm(dim=1, keepdim=True)
+        local_norm = q_local.norm(dim=1, keepdim=True)
+        norm_ratio = torch.log1p(global_norm) - torch.log1p(local_norm)
+        gate_parts.append(norm_ratio)
         gate_input = torch.cat(gate_parts, dim=1)
         relation_gate = self.gate_mlp(gate_input)  # [B, C, T, F]
 
-        alpha = self.alpha_max * torch.tanh(self.alpha_param) + self.alpha_init
+        alpha = self.alpha_max * torch.sigmoid(self.alpha_param)
         restored = local_feature + alpha * relation_gate * global_context
 
         with torch.no_grad():
@@ -158,11 +169,16 @@ class RelationGatedRestore(nn.Module):
                 "restore/gate_local_low_global_low": relation_gate[(~local_high & ~global_high).expand_as(relation_gate)].mean().detach() if (~local_high & ~global_high).any() else gate_mean.detach(),
             }
             correction_ratio = (restored - local_feature).abs().mean() / (local_feature.abs().mean() + eps)
+            norm_ratio_p95 = torch.quantile(norm_ratio.detach().float().flatten(), 0.95)
 
         logs = {
             "restore/alpha": alpha.detach(),
             "restore/agreement_mean": agreement.mean().detach(),
             "restore/correction_to_local_ratio": correction_ratio.detach(),
+            "restore/norm_ratio_mean": norm_ratio.mean().detach(),
+            "restore/norm_ratio_p95": norm_ratio_p95,
+            "restore/gate_saturation_low": (relation_gate < 0.05).float().mean().detach(),
+            "restore/gate_saturation_high": (relation_gate > 0.95).float().mean().detach(),
             **bucket,
         }
 

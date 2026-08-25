@@ -18,6 +18,15 @@ def _is_freq_line_v3(cfg: DictConfig) -> bool:
     return str(model_cfg.get("model_name", "")) == "FreqLineNetV3"
 
 
+def _uses_new_bi_eg_curriculum(cfg: DictConfig) -> bool:
+    model_cfg = cfg.get("model", {})
+    model_target = str(model_cfg.get("_target_", ""))
+    return (
+        "BiEGTrajLGNet" in model_target
+        and bool(cfg.get("new_data_root", ""))
+    )
+
+
 def _set_fixed_freq_validation(cfg: DictConfig, val_dataset_dir: str, snr_range):
     """Keep one comparable validation population across curriculum stages."""
     cfg.data.dataset.name_val = [f"snr_-{snr}_val" for snr in snr_range]
@@ -322,6 +331,21 @@ def train(cfg: DictConfig):
         cfg.data.dataset.Online = True
         cfg.data.dataset.Generate = True
         cfg.data.dataset.has_valid = True
+        if _uses_new_bi_eg_curriculum(cfg):
+            # The trajectory model follows one continuous BiEG curriculum.
+            # Do not enter the legacy per-SNR loop below, which rebuilds the
+            # Trainer and overwrites CLI max_epochs at every stage.
+            _set_fixed_freq_validation(
+                cfg,
+                "/workplace/exp_lite/data/simulate_data_test_frame256",
+                [20, 22, 24, 26, 28],
+            )
+            task = build_task(cfg)
+            dataset = build_dataset(cfg)
+            trainer = build_trainer(cfg)
+            fit_and_save(trainer, task, dataset, cfg)
+            return
+
         task = build_task(cfg)
         hard_controller = PhysicsHardSampleController(_get_hard_generation_cfg(cfg))
         hard_controller.apply_to_cfg(cfg)
