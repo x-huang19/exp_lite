@@ -1,0 +1,203 @@
+# tier2 delete manifest — generated 2026-08-25
+DEL_PY src/model/botnet_aam.py
+DEL_PY src/model/botnet_circle.py
+HOLD src/model/classification.py | py:src/build.py  sh:scripts/debug.sh scripts/run_aam.sh scripts/run_final.sh scripts/run_gx.sh scripts/run_mutiDis.sh scripts/run.sh scripts/spec_line_inference.sh  bad_yaml: config/train_mix_line_FLDNet.yaml config/train.yaml config/model/resnet1d.yaml config/predict.yaml config/extract.yaml config/debug.yaml config/specline_inference.yaml
+DEL_PY src/model/conformer_mae_circle.py
+DEL_YML config/model/conformer_mae_circle.yaml
+DEL_PY src/model/conformer_mae_mfa_dino.py
+DEL_YML config/model/conformer_mae_mfa_dino.yaml
+HOLD src/model/conformer_mae.py | py: - sh: - bad_yaml: config/model/conformer_mae_circle.yaml
+HOLD src/model/conformer_mfa_circle.py | py: - sh: - bad_yaml: config/experiment/speaker/vox2devx3_conformer_mfa_circle.yaml
+DEL_PY src/model/conformer_mfa_dino.py
+DEL_YML config/model/conformer_mfa_dino.yaml
+DEL_PY src/model/conformer_mfa_moco.py
+DEL_YML config/model/conformer_mfa_moco.yaml
+DEL_PY src/model/conformer_mmfa_circle.py
+DEL_YML config/model/conformer_mmfa_circle.yaml
+HOLD src/model/conv1d_encoder_decoder.py | py: - sh:scripts/run_FLDNet.sh scripts/run_line_spec.sh scripts/run_line_spec_v2.sh scripts/run_line_spec_v3.sh scripts/run_lstm_lpd.sh  bad_yaml: -
+DEL_PY src/model/conv1d_encoder.py
+DEL_PY src/model/convnext_circle.py
+DEL_YML config/model/convnext_circle.yaml
+HOLD src/model/cyclemlp_circle.py | py: - sh: - bad_yaml: config/experiment/speaker/vox2devx3_cyclemlp_circle.yaml
+HOLD src/model/DeepLofar.py | py: - sh:scripts/run_line_spec_v2.sh  bad_yaml: -
+HOLD src/model/ecapa2_circle.py | py: - sh:scripts/run_gx.sh scripts/run_mutiDis.sh scripts/run.sh  bad_yaml: -
+DEL_PY src/model/ecapa_tdnn_aam.py
+DEL_YML config/model/ecapa_tdnn_aam.yaml
+DEL_PY src/model/ecapa_tdnn_cdino.py
+DEL_YML config/model/ecapa_tdnn_cdino.yaml
+DEL_PY src/model/ecapa_tdnn_circle_dino.py
+DEL_YML config/model/ecapa_tdnn_circle_dino.yaml
+HOLD src/model/ecapa_tdnn_circle.py | py: - sh: - bad_yaml: config/predict.yaml config/extract.yaml config/debug.yaml config/experiment/speaker/vox2devx3_ecapa_tdnn_circle.yaml
+DEL_PY src/model/ecapa_tdnn_ddino_dec.py
+DEL_YML config/model/ecapa_tdnn_ddino_dec.yaml
+DEL_PY src/model/ecapa_tdnn_ddino_decrnn.py
+DEL_YML config/model/ecapa_tdnn_ddino_decrnn.yaml
+DEL_PY src/model/ecapa_tdnn_ddino.py
+DEL_YML config/model/ecapa_tdnn_ddino.yaml
+DEL_PY src/model/ecapa_tdnn_dino_aam.py
+DEL_PY src/model/ecapa_tdnn_dino_ce.py
+DEL_PY src/model/ecapa_tdnn_dino_circle.py
+DEL_PY src/model/ecapa_tdnn_dino_infonce.py
+DEL_YML config/model/ecapa_tdnn_dino_infonce.yaml
+DEL_PY src/model/ecapa_tdnn_dino.py
+DEL_YML config/model/ecapa_tdnn_dino.yaml
+DEL_PY src/model/ecapa_tdnn_dinoss2.py
+DEL_YML config/model/ecapa_tdnn_dinoss2.yaml
+DEL_PY src/model/ecapa_tdnn_dinoss.py
+DEL_YML config/model/ecapa_tdnn_dinoss.yaml
+DEL_PY src/model/ecapa_tdnn_infonce_sp2.py
+DEL_YML config/model/ecapa_tdnn_infonce_sp2.yaml
+DEL_PY src/model/ecapa_tdnn_infonce_sp3.py
+DEL_YML config/model/ecapa_tdnn_infonce_sp3.yaml
+DEL_PY src/model/ecapa_tdnn_msn2.py
+DEL_YML config/model/ecapa_tdnn_msn2.yaml
+DEL_PY src/model/ecapa_tdnn_msn.py
+DEL_YML config/model/ecapa_tdnn_msn.yaml
+DEL_PY src/model/ecapa_tdnn_rddino.py
+DEL_YML config/model/ecapa_tdnn_rddino.yaml
+DEL_PY src/model/ecapa_tdnn_rdino.py
+DEL_YML config/model/ecapa_tdnn_rdino.yaml
+DEL_PY src/model/ecapa_tdnn_rdino_specaug.py
+DEL_YML config/model/ecapa_tdnn_rdino_specaug.yaml
+DEL_PY src/model/ecapa_tdnn_v2_circle.py
+HOLD src/model/ecapa_tdnn_v3_circle.py | py: - sh: - bad_yaml: config/model/ecapa_v3_circle.yaml
+DEL_PY src/model/ecapa_tdnn_vicreg.py
+HOLD src/model/FLDNet_lstm.py | py: - sh:scripts/run_FLDNet.sh scripts/run_line_spec_v2.sh scripts/spec_line_inference.sh  bad_yaml: -
+HOLD src/model/FLDNet_meant.py | py: - sh:scripts/run_line_spec_v2.sh  bad_yaml: -
+HOLD src/model/FLDNet_transformer.py | py: - sh:scripts/run_FLDNet.sh scripts/run_line_spec_v2.sh scripts/spec_line_inference.sh  bad_yaml: -
+DEL_PY src/model/hsresnet_circle.py
+DEL_YML config/model/hsresnet_circle.yaml
+DEL_PY src/model/hsresnetdssa_circle.py
+DEL_YML config/model/hsresnetdssa_circle.yaml
+HOLD src/model/LineSpecDetec.py | py:src/build.py src/evaluate_freq_line_v3.py tests/test_freq_line_v3.py  sh:scripts/run_FLDNet.sh scripts/run_line_spec.sh scripts/run_line_spec_v2.sh scripts/run_line_spec_v3.sh scripts/run_lstm_lpd.sh scripts/run_vit_mae_line.sh scripts/spec_line_inference.sh  bad_yaml: config/line_inference_dirs.yaml config/train_pglg_online.yaml config/train_bi_eg_pglg_lite_new.yaml config/train_pglg_lite_online.yaml config/train_freq_line_v3.yaml config/train_bi_eg_traj_lg.yaml config/specline_inference.yaml
+HOLD src/model/lstm.py | py: - sh: - bad_yaml: config/model/ecapa_tdnn_ddino_decrnn.yaml config/model/LSTMLineSpecDetec.yaml
+DEL_PY src/model/mae_ecapa_tdnn_circle.py
+DEL_YML config/model/mae_ecapa_tdnn_circle.yaml
+DEL_PY src/model/mae_vit_aam.py
+DEL_YML config/model/mae_vit_aam.yaml
+HOLD src/model/mae_vit_lstm.py | py: - sh:scripts/run_vit_mae_line.sh  bad_yaml: -
+HOLD src/model/mae_vit.py | py: - sh:scripts/run_vit_mae_line.sh scripts/run_vit_mae_line_ssl.sh  bad_yaml: -
+DEL_PY src/model/masked_transformer_circle.py
+DEL_YML config/model/masked_transformer_circle.yaml
+DEL_PY src/model/pcf_tdnn_aam.py
+DEL_YML config/model/pcf_tdnn_aam.yaml
+DEL_PY src/model/pcf_tdnn_circle.py
+DEL_YML config/model/pcf_tdnn_circle.yaml
+DEL_PY src/model/pcf_tdnn_ddino.py
+DEL_YML config/model/pcf_tdnn_ddino.yaml
+DEL_PY src/model/pcf_tdnn_dino2.py
+DEL_YML config/model/pcf_tdnn_dino2.yaml
+DEL_PY src/model/pcf_tdnn_dino3.py
+DEL_YML config/model/pcf_tdnn_dino3.yaml
+DEL_PY src/model/pcf_tdnn_dino4.py
+DEL_YML config/model/pcf_tdnn_dino4.yaml
+DEL_PY src/model/pcf_tdnn_dino.py
+DEL_YML config/model/pcf_tdnn_dino.yaml
+DEL_PY src/model/pcf_tdnn_rddino.py
+DEL_YML config/model/pcf_tdnn_rddino.yaml
+DEL_PY src/model/pcf_tdnn_rdino.py
+DEL_YML config/model/pcf_tdnn_rdino.yaml
+DEL_PY src/model/pretrained_ecapa_aam.py
+DEL_YML config/model/pretrained_ecapa_aam.yaml
+DEL_PY src/model/pretrained_ecapa_circle.py
+DEL_YML config/model/pretrained_ecapa_circle.yaml
+DEL_PY src/model/pretrained_pcf_aam.py
+DEL_YML config/model/pretrained_pcf_aam.yaml
+DEL_PY src/model/replknet_circle.py
+DEL_PY src/model/repvgg_aam_offline.py
+DEL_PY src/model/repvgg_aam.py
+DEL_YML config/model/repvgg_aam.yaml
+DEL_PY src/model/repvgg_circle.py
+DEL_YML config/model/repvgg_circle.yaml
+DEL_PY src/model/res2net_circle.py
+DEL_YML config/model/res2net_circle.yaml
+DEL_PY src/model/resnet1d.py
+DEL_YML config/model/resnet1d.yaml
+DEL_PY src/model/resnet_aam_dino.py
+DEL_YML config/model/resnet_aam_dino.yaml
+DEL_PY src/model/resnet_aam_offline.py
+DEL_YML config/model/resnet_aam_offline.yaml
+HOLD src/model/resnet_aam.py | py: - sh:scripts/run_aam.sh  bad_yaml: config/model/res2net_aam.yaml
+DEL_PY src/model/resnet_am2.py
+DEL_YML config/model/resnet_am2.yaml
+DEL_PY src/model/resnet_am.py
+DEL_PY src/model/resnet_ce.py
+DEL_YML config/model/resnet_ce.yaml
+HOLD src/model/resnet_circle.py | py: - sh:scripts/run_gx.sh scripts/run_mutiDis.sh scripts/run.sh  bad_yaml: -
+DEL_PY src/model/resnet_dino.py
+DEL_YML config/model/resnet_dino.yaml
+DEL_PY src/model/resnet_moco.py
+DEL_YML config/model/resnet_moco.yaml
+DEL_PY src/model/resnetmp_aam.py
+DEL_YML config/model/resnetmp_aam.yaml
+DEL_PY src/model/resnetmp_circle.py
+DEL_YML config/model/resnetmp_circle.yaml
+DEL_PY src/model/resnet_msn.py
+DEL_YML config/model/resnet_msn.yaml
+DEL_PY src/model/resnet_se_aam.py
+DEL_PY src/model/resnet_se_circle_npt.py
+HOLD src/model/resnet_se_circle.py | py: - sh: - bad_yaml: config/model/resnetse101_circle.yaml config/model/resnetse34_circle.yaml
+DEL_PY src/model/resnet_se_dino_circle.py
+DEL_PY src/model/resnet_se_dino.py
+DEL_PY src/model/restdnn_circle.py
+DEL_YML config/model/restdnn_circle.yaml
+HOLD src/model/swin_transformer.py | py:src/module/DualBranchFLDNet.py src/module/DualBranchFLDNet_v2.py src/module/SwinUNet.py  sh: - bad_yaml: -
+DEL_PY src/model/titanet_circle.py
+DEL_YML config/model/titanet_circle.yaml
+HOLD src/model/transformer_ssl.py | py: - sh: - bad_yaml: config/model/transformer_dino.yaml
+HOLD src/model/utils.py | py:extract.py extract_aug.py extract_cls.py extract_dino_bottleneck.py extract_dino_btnk_pred.py extract_mask.py extract_v2.py extract_v3.py extract_v4.py get_result.py get_result_batch.py line_inference_dirs.py line_inference_wav.py predict.py score.py specline_inference.py src/build.py src/data/module/line_dataset.py src/data/module/mix_line_dataset.py src/data/module/offline_dataset.py src/data/module/simulate_line_dataset.py src/data/module/simulate_line_dataset_consistency.py src/data/module/ssl_line_dataset.py src/data/training_batch.py src/debug.py src/eval.py src/extract.py src/extract_v2.py src/extract_v3.py src/extract_v4.py src/model/FLDNet.py src/module/FLDNet.py src/module/cot_layer.py src/module/cotnet.py src/module/cyclemlp.py src/module/dino_head.py src/module/msmlp.py src/module/replknet.py src/module/repvgg.py src/module/resnet1d.py src/module/swin_transformer.py src/pl_minimal_infer.py src/pl_minimal_train.py src/predict.py src/spec_line_inference_wav.py src/specline_inference.py src/task/base.py src/train.py train.py tsne.py vis_line_result.py  sh: - bad_yaml: -
+DEL_PY src/model/vit_circle.py
+DEL_PY src/model/vit_data2vec.py
+DEL_PY src/model/vit_dino.py
+DEL_PY src/model/vit_mfa_circle.py
+DEL_YML config/model/vit_mfa_circle.yaml
+DEL_PY src/model/vit_mfa_mae_dino.py
+DEL_YML config/model/vit_mfa_mae_dino.yaml
+DEL_PY src/model/wavlm_ecapa_aam.py
+DEL_YML config/model/wavlm_ecapa_aam.yaml
+DEL_PY src/model/wavlm_ecapa_circle.py
+DEL_YML config/model/wavlm_ecapa_circle.yaml
+DEL_PY src/model/xvector_aam.py
+DEL_PY src/model/xvector_circle.py
+DEL_YML config/model/xvector_circle.yaml
+DEL_PY src/data/module/wav_dataset.py
+DEL_PY src/data/module/vox22_dataset.py
+DEL_PY src/data/module/coral_dataset.py
+DEL_PY src/data/module/ft_dataset.py
+DEL_PY src/data/module/ssl_wav_dataset.py
+DEL_PY src/data/module/multicrop_dummy.py
+DEL_PY src/data/module/multicrop_wav_dataset.py
+HOLD src/data/module/dummy.py | py: - sh: - bad_yaml: config/train_mix_line_FLDNet.yaml config/train.yaml config/predict.yaml config/extract.yaml
+HOLD src/data/module/eval_dataset.py | py:src/extract_v3.py  sh: - bad_yaml: -
+DEL_PY src/optim/loss/aam_softmax2.py
+DEL_PY src/optim/loss/aam_softmax.py
+DEL_PY src/optim/loss/am_softmax2.py
+DEL_PY src/optim/loss/am_softmax.py
+DEL_PY src/optim/loss/base_classification_loss.py
+DEL_PY src/optim/loss/circle_loss.py
+DEL_PY src/optim/loss/circle_npt_loss.py
+DEL_PY src/optim/loss/coral_loss.py
+DEL_PY src/optim/loss/cross_entropy2.py
+DEL_PY src/optim/loss/cross_entropy.py
+DEL_PY src/optim/loss/dino_loss.py
+DEL_PY src/optim/loss/dinoss_loss.py
+HOLD src/optim/loss/focal_loss.py | py:src/model/FLDNet.py  sh:scripts/run_FLDNet.sh scripts/run_line_spec_v2.sh  bad_yaml: -
+DEL_PY src/optim/loss/info_nce_loss.py
+DEL_PY src/optim/loss/info_nce_sp_loss.py
+DEL_PY src/optim/loss/__init__.py
+DEL_PY src/optim/loss/mae_loss.py
+HOLD src/optim/loss/mask_balanced_bce.py | py:src/model/FLDNet.py  sh: - bad_yaml: -
+DEL_PY src/optim/loss/msn_loss.py
+DEL_PY src/optim/loss/music_loss.py
+DEL_PY src/optim/loss/npt_loss.py
+DEL_PY src/optim/loss/reg_loss.py
+DEL_PY src/optim/loss/vicreg_loss.py
+HOLD src/optim/optimizer/lamb.py | py: - sh: - bad_yaml: config/optim/algo/lamb.yaml
+HOLD src/optim/optimizer/lars.py | py: - sh: - bad_yaml: config/optim/algo/lars.yaml
+DEL_PY eval_v2.py
+DEL_PY get_flops.py
+DEL_PY qmf.py
+HOLD hmm_test.py | py: - sh:scripts/run_hmm2d_specline.sh  bad_yaml: -
+DEL_PY curve.py
+HOLD debug.py | py: - sh:scripts/debug.sh scripts/run_aam.sh scripts/run_FLDNet.sh scripts/run_freq_line_v3.sh scripts/run_gx.sh scripts/run_line_spec.sh scripts/run_line_spec_v2.sh scripts/run_line_spec_v3.sh scripts/run_lstm_lpd.sh scripts/run_mutiDis.sh scripts/run.sh scripts/run_vit_mae_line.sh scripts/run_vit_mae_line_ssl.sh  bad_yaml: config/train_mix_line_FLDNet.yaml config/train.yaml
+HOLD benchmark_dl_methods.py | py: - sh:scripts/benchmark_dl_methods.sh  bad_yaml: -

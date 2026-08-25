@@ -1,0 +1,250 @@
+# Tier2 reference audit — generated 2026-08-25
+# LEGEND: PY=referenced from kept python | YAML=referenced from config | SH=referenced from shell
+CLEAN src/model/botnet_aam.py
+CLEAN src/model/botnet_circle.py
+REFS  src/model/classification.py
+   PY: src/build.py 
+   YAML: config/train_mix_line_FLDNet.yaml config/train.yaml config/model/resnet1d.yaml config/predict.yaml config/extract.yaml config/debug.yaml config/specline_inference.yaml 
+   SH: scripts/debug.sh scripts/run_aam.sh scripts/run_final.sh scripts/run_gx.sh scripts/run_mutiDis.sh scripts/run.sh scripts/spec_line_inference.sh 
+CLEAN src/model/conformer_mae_circle.py
+REFS  src/model/conformer_mae_mfa_dino.py
+   YAML: config/model/conformer_mae_mfa_dino.yaml 
+REFS  src/model/conformer_mae.py
+   YAML: config/model/conformer_mae_circle.yaml config/model/conformer_mae.yaml 
+REFS  src/model/conformer_mfa_circle.py
+   YAML: config/model/conformer_mfa_circle.yaml config/experiment/speaker/vox2devx3_conformer_mfa_circle.yaml 
+REFS  src/model/conformer_mfa_dino.py
+   YAML: config/model/conformer_mfa_dino.yaml 
+REFS  src/model/conformer_mfa_moco.py
+   YAML: config/model/conformer_mfa_moco.yaml 
+REFS  src/model/conformer_mmfa_circle.py
+   YAML: config/model/conformer_mmfa_circle.yaml 
+REFS  src/model/conv1d_encoder_decoder.py
+   YAML: config/model/conv1d_encoder_decoder.yaml 
+   SH: scripts/run_FLDNet.sh scripts/run_line_spec.sh scripts/run_line_spec_v2.sh scripts/run_line_spec_v3.sh scripts/run_lstm_lpd.sh 
+CLEAN src/model/conv1d_encoder.py
+REFS  src/model/convnext_circle.py
+   YAML: config/model/convnext_circle.yaml 
+REFS  src/model/cyclemlp_circle.py
+   YAML: config/model/cyclemlp_circle.yaml config/experiment/speaker/vox2devx3_cyclemlp_circle.yaml 
+REFS  src/model/DeepLofar.py
+   YAML: config/model/DeepLofar.yaml 
+   SH: scripts/run_line_spec_v2.sh 
+REFS  src/model/ecapa2_circle.py
+   YAML: config/model/ecapa2_circle.yaml 
+   SH: scripts/run_gx.sh scripts/run_mutiDis.sh scripts/run.sh 
+REFS  src/model/ecapa_tdnn_aam.py
+   YAML: config/model/ecapa_tdnn_aam.yaml 
+REFS  src/model/ecapa_tdnn_cdino.py
+   YAML: config/model/ecapa_tdnn_cdino.yaml 
+REFS  src/model/ecapa_tdnn_circle_dino.py
+   YAML: config/model/ecapa_tdnn_circle_dino.yaml 
+REFS  src/model/ecapa_tdnn_circle.py
+   YAML: config/model/ecapa_tdnn_circle.yaml config/predict.yaml config/extract.yaml config/debug.yaml config/experiment/speaker/vox2devx3_ecapa_tdnn_circle.yaml 
+REFS  src/model/ecapa_tdnn_ddino_dec.py
+   YAML: config/model/ecapa_tdnn_ddino_dec.yaml 
+REFS  src/model/ecapa_tdnn_ddino_decrnn.py
+   YAML: config/model/ecapa_tdnn_ddino_decrnn.yaml 
+REFS  src/model/ecapa_tdnn_ddino.py
+   YAML: config/model/ecapa_tdnn_ddino.yaml 
+CLEAN src/model/ecapa_tdnn_dino_aam.py
+CLEAN src/model/ecapa_tdnn_dino_ce.py
+CLEAN src/model/ecapa_tdnn_dino_circle.py
+REFS  src/model/ecapa_tdnn_dino_infonce.py
+   YAML: config/model/ecapa_tdnn_dino_infonce.yaml 
+REFS  src/model/ecapa_tdnn_dino.py
+   YAML: config/model/ecapa_tdnn_dino.yaml 
+REFS  src/model/ecapa_tdnn_dinoss2.py
+   YAML: config/model/ecapa_tdnn_dinoss2.yaml 
+REFS  src/model/ecapa_tdnn_dinoss.py
+   YAML: config/model/ecapa_tdnn_dinoss.yaml 
+REFS  src/model/ecapa_tdnn_infonce_sp2.py
+   YAML: config/model/ecapa_tdnn_infonce_sp2.yaml 
+REFS  src/model/ecapa_tdnn_infonce_sp3.py
+   YAML: config/model/ecapa_tdnn_infonce_sp3.yaml 
+REFS  src/model/ecapa_tdnn_msn2.py
+   YAML: config/model/ecapa_tdnn_msn2.yaml 
+REFS  src/model/ecapa_tdnn_msn.py
+   YAML: config/model/ecapa_tdnn_msn.yaml 
+REFS  src/model/ecapa_tdnn_rddino.py
+   YAML: config/model/ecapa_tdnn_rddino.yaml 
+REFS  src/model/ecapa_tdnn_rdino.py
+   YAML: config/model/ecapa_tdnn_rdino.yaml 
+REFS  src/model/ecapa_tdnn_rdino_specaug.py
+   YAML: config/model/ecapa_tdnn_rdino_specaug.yaml 
+CLEAN src/model/ecapa_tdnn_v2_circle.py
+REFS  src/model/ecapa_tdnn_v3_circle.py
+   YAML: config/model/ecapa_v3_circle.yaml 
+CLEAN src/model/ecapa_tdnn_vicreg.py
+REFS  src/model/FLDNet_lstm.py
+   YAML: config/model/FLDNet_lstm.yaml 
+   SH: scripts/run_FLDNet.sh scripts/run_line_spec_v2.sh scripts/spec_line_inference.sh 
+REFS  src/model/FLDNet_meant.py
+   YAML: config/model/FLDNet_meant.yaml 
+   SH: scripts/run_line_spec_v2.sh 
+REFS  src/model/FLDNet_transformer.py
+   YAML: config/model/FLDNet_transformer.yaml 
+   SH: scripts/run_FLDNet.sh scripts/run_line_spec_v2.sh scripts/spec_line_inference.sh 
+REFS  src/model/hsresnet_circle.py
+   YAML: config/model/hsresnet_circle.yaml 
+REFS  src/model/hsresnetdssa_circle.py
+   YAML: config/model/hsresnetdssa_circle.yaml 
+REFS  src/model/LineSpecDetec.py
+   PY: src/build.py src/evaluate_freq_line_v3.py tests/test_freq_line_v3.py 
+   YAML: config/line_inference_dirs.yaml config/model/LineSpecDetec.yaml config/train_pglg_online.yaml config/train_bi_eg_pglg_lite_new.yaml config/train_pglg_lite_online.yaml config/train_freq_line_v3.yaml config/train_bi_eg_traj_lg.yaml config/specline_inference.yaml 
+   SH: scripts/run_FLDNet.sh scripts/run_line_spec.sh scripts/run_line_spec_v2.sh scripts/run_line_spec_v3.sh scripts/run_lstm_lpd.sh scripts/run_vit_mae_line.sh scripts/spec_line_inference.sh 
+REFS  src/model/lstm.py
+   YAML: config/model/ecapa_tdnn_ddino_decrnn.yaml config/model/LSTMLineSpecDetec.yaml 
+REFS  src/model/mae_ecapa_tdnn_circle.py
+   YAML: config/model/mae_ecapa_tdnn_circle.yaml 
+REFS  src/model/mae_vit_aam.py
+   YAML: config/model/mae_vit_aam.yaml 
+REFS  src/model/mae_vit_lstm.py
+   YAML: config/model/mae_vit_lstm.yaml 
+   SH: scripts/run_vit_mae_line.sh 
+REFS  src/model/mae_vit.py
+   YAML: config/model/mae_vit.yaml 
+   SH: scripts/run_vit_mae_line.sh scripts/run_vit_mae_line_ssl.sh 
+REFS  src/model/masked_transformer_circle.py
+   YAML: config/model/masked_transformer_circle.yaml 
+REFS  src/model/pcf_tdnn_aam.py
+   YAML: config/model/pcf_tdnn_aam.yaml 
+REFS  src/model/pcf_tdnn_circle.py
+   YAML: config/model/pcf_tdnn_circle.yaml 
+REFS  src/model/pcf_tdnn_ddino.py
+   YAML: config/model/pcf_tdnn_ddino.yaml 
+REFS  src/model/pcf_tdnn_dino2.py
+   YAML: config/model/pcf_tdnn_dino2.yaml 
+REFS  src/model/pcf_tdnn_dino3.py
+   YAML: config/model/pcf_tdnn_dino3.yaml 
+REFS  src/model/pcf_tdnn_dino4.py
+   YAML: config/model/pcf_tdnn_dino4.yaml 
+REFS  src/model/pcf_tdnn_dino.py
+   YAML: config/model/pcf_tdnn_dino.yaml 
+REFS  src/model/pcf_tdnn_rddino.py
+   YAML: config/model/pcf_tdnn_rddino.yaml 
+REFS  src/model/pcf_tdnn_rdino.py
+   YAML: config/model/pcf_tdnn_rdino.yaml 
+REFS  src/model/pretrained_ecapa_aam.py
+   YAML: config/model/pretrained_ecapa_aam.yaml 
+REFS  src/model/pretrained_ecapa_circle.py
+   YAML: config/model/pretrained_ecapa_circle.yaml 
+REFS  src/model/pretrained_pcf_aam.py
+   YAML: config/model/pretrained_pcf_aam.yaml 
+CLEAN src/model/replknet_circle.py
+CLEAN src/model/repvgg_aam_offline.py
+REFS  src/model/repvgg_aam.py
+   YAML: config/model/repvgg_aam.yaml 
+REFS  src/model/repvgg_circle.py
+   YAML: config/model/repvgg_circle.yaml 
+REFS  src/model/res2net_circle.py
+   YAML: config/model/res2net_circle.yaml 
+REFS  src/model/resnet1d.py
+   YAML: config/model/resnet1d.yaml 
+REFS  src/model/resnet_aam_dino.py
+   YAML: config/model/resnet_aam_dino.yaml 
+REFS  src/model/resnet_aam_offline.py
+   YAML: config/model/resnet_aam_offline.yaml 
+REFS  src/model/resnet_aam.py
+   YAML: config/model/resnet_aam.yaml config/model/res2net_aam.yaml 
+   SH: scripts/run_aam.sh 
+REFS  src/model/resnet_am2.py
+   YAML: config/model/resnet_am2.yaml 
+CLEAN src/model/resnet_am.py
+REFS  src/model/resnet_ce.py
+   YAML: config/model/resnet_ce.yaml 
+REFS  src/model/resnet_circle.py
+   YAML: config/model/resnet_circle.yaml 
+   SH: scripts/run_gx.sh scripts/run_mutiDis.sh scripts/run.sh 
+REFS  src/model/resnet_dino.py
+   YAML: config/model/resnet_dino.yaml 
+REFS  src/model/resnet_moco.py
+   YAML: config/model/resnet_moco.yaml 
+REFS  src/model/resnetmp_aam.py
+   YAML: config/model/resnetmp_aam.yaml 
+REFS  src/model/resnetmp_circle.py
+   YAML: config/model/resnetmp_circle.yaml 
+REFS  src/model/resnet_msn.py
+   YAML: config/model/resnet_msn.yaml 
+CLEAN src/model/resnet_se_aam.py
+CLEAN src/model/resnet_se_circle_npt.py
+REFS  src/model/resnet_se_circle.py
+   YAML: config/model/resnetse101_circle.yaml config/model/resnetse34_circle.yaml 
+CLEAN src/model/resnet_se_dino_circle.py
+CLEAN src/model/resnet_se_dino.py
+REFS  src/model/restdnn_circle.py
+   YAML: config/model/restdnn_circle.yaml 
+REFS  src/model/swin_transformer.py
+   PY: src/module/DualBranchFLDNet.py src/module/DualBranchFLDNet_v2.py src/module/SwinUNet.py 
+REFS  src/model/titanet_circle.py
+   YAML: config/model/titanet_circle.yaml 
+REFS  src/model/transformer_ssl.py
+   YAML: config/model/transformer_dino.yaml 
+REFS  src/model/utils.py
+   PY: extract.py extract_aug.py extract_cls.py extract_dino_bottleneck.py extract_dino_btnk_pred.py extract_mask.py extract_v2.py extract_v3.py extract_v4.py get_result.py get_result_batch.py line_inference_dirs.py line_inference_wav.py predict.py score.py specline_inference.py src/build.py src/data/module/line_dataset.py src/data/module/mix_line_dataset.py src/data/module/offline_dataset.py src/data/module/simulate_line_dataset.py src/data/module/simulate_line_dataset_consistency.py src/data/module/ssl_line_dataset.py src/data/training_batch.py src/debug.py src/eval.py src/extract.py src/extract_v2.py src/extract_v3.py src/extract_v4.py src/model/FLDNet.py src/module/FLDNet.py src/module/cot_layer.py src/module/cotnet.py src/module/cyclemlp.py src/module/dino_head.py src/module/msmlp.py src/module/replknet.py src/module/repvgg.py src/module/resnet1d.py src/module/swin_transformer.py src/pl_minimal_infer.py src/pl_minimal_train.py src/predict.py src/spec_line_inference_wav.py src/specline_inference.py src/task/base.py src/train.py train.py tsne.py vis_line_result.py 
+CLEAN src/model/vit_circle.py
+CLEAN src/model/vit_data2vec.py
+CLEAN src/model/vit_dino.py
+REFS  src/model/vit_mfa_circle.py
+   YAML: config/model/vit_mfa_circle.yaml 
+REFS  src/model/vit_mfa_mae_dino.py
+   YAML: config/model/vit_mfa_mae_dino.yaml 
+REFS  src/model/wavlm_ecapa_aam.py
+   YAML: config/model/wavlm_ecapa_aam.yaml 
+REFS  src/model/wavlm_ecapa_circle.py
+   YAML: config/model/wavlm_ecapa_circle.yaml 
+CLEAN src/model/xvector_aam.py
+REFS  src/model/xvector_circle.py
+   YAML: config/model/xvector_circle.yaml 
+CLEAN src/data/module/wav_dataset.py
+CLEAN src/data/module/vox22_dataset.py
+CLEAN src/data/module/coral_dataset.py
+CLEAN src/data/module/ft_dataset.py
+CLEAN src/data/module/ssl_wav_dataset.py
+CLEAN src/data/module/multicrop_dummy.py
+CLEAN src/data/module/multicrop_wav_dataset.py
+REFS  src/data/module/dummy.py
+   YAML: config/train_mix_line_FLDNet.yaml config/train.yaml config/predict.yaml config/extract.yaml 
+REFS  src/data/module/eval_dataset.py
+   PY: src/extract_v3.py 
+CLEAN src/optim/loss/aam_softmax2.py
+CLEAN src/optim/loss/aam_softmax.py
+CLEAN src/optim/loss/am_softmax2.py
+CLEAN src/optim/loss/am_softmax.py
+CLEAN src/optim/loss/base_classification_loss.py
+CLEAN src/optim/loss/circle_loss.py
+CLEAN src/optim/loss/circle_npt_loss.py
+CLEAN src/optim/loss/coral_loss.py
+CLEAN src/optim/loss/cross_entropy2.py
+CLEAN src/optim/loss/cross_entropy.py
+CLEAN src/optim/loss/dino_loss.py
+CLEAN src/optim/loss/dinoss_loss.py
+REFS  src/optim/loss/focal_loss.py
+   PY: src/model/FLDNet.py 
+   SH: scripts/run_FLDNet.sh scripts/run_line_spec_v2.sh 
+CLEAN src/optim/loss/info_nce_loss.py
+CLEAN src/optim/loss/info_nce_sp_loss.py
+CLEAN src/optim/loss/__init__.py
+CLEAN src/optim/loss/mae_loss.py
+REFS  src/optim/loss/mask_balanced_bce.py
+   PY: src/model/FLDNet.py 
+CLEAN src/optim/loss/msn_loss.py
+CLEAN src/optim/loss/music_loss.py
+CLEAN src/optim/loss/npt_loss.py
+CLEAN src/optim/loss/reg_loss.py
+CLEAN src/optim/loss/vicreg_loss.py
+REFS  src/optim/optimizer/lamb.py
+   YAML: config/optim/algo/lamb.yaml 
+REFS  src/optim/optimizer/lars.py
+   YAML: config/optim/algo/lars.yaml 
+CLEAN eval_v2.py
+CLEAN get_flops.py
+CLEAN qmf.py
+REFS  hmm_test.py
+   SH: scripts/run_hmm2d_specline.sh 
+CLEAN curve.py
+REFS  debug.py
+   YAML: config/train_mix_line_FLDNet.yaml config/train.yaml 
+   SH: scripts/debug.sh scripts/run_aam.sh scripts/run_FLDNet.sh scripts/run_freq_line_v3.sh scripts/run_gx.sh scripts/run_line_spec.sh scripts/run_line_spec_v2.sh scripts/run_line_spec_v3.sh scripts/run_lstm_lpd.sh scripts/run_mutiDis.sh scripts/run.sh scripts/run_vit_mae_line.sh scripts/run_vit_mae_line_ssl.sh 
+REFS  benchmark_dl_methods.py
+   SH: scripts/benchmark_dl_methods.sh 
