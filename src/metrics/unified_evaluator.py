@@ -59,6 +59,13 @@ def _add_counts(target: Dict[str, Any], source: Dict[str, Any]) -> Dict[str, Any
             _add_counts(bucket, value)
         elif isinstance(value, torch.Tensor):
             target[key] = target.get(key, torch.zeros_like(value)) + value.detach().cpu()
+        elif isinstance(value, list):
+            # JSON-restored histograms merge element-wise so ranks can
+            # reduce serialized states identically to live tensors.
+            existing = target.get(key)
+            target[key] = (
+                list(value) if existing is None else [a + b for a, b in zip(existing, value)]
+            )
         else:
             target[key] = target.get(key, 0.0) + value
     return target
