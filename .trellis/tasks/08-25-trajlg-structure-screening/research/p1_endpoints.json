@@ -1,0 +1,100 @@
+{
+  "table": {
+    "B0": {
+      "f1": 0.5122517838783434,
+      "f1_2bin": 0.8268925410551058,
+      "gap": 0.31464075717676243,
+      "precision": 0.41695501280620584,
+      "recall": 0.6640151607978355,
+      "h0_far": 0.12166666666666667,
+      "h0_n": 600.0,
+      "robust_f1": 0.3778002704391077,
+      "slope": -0.03684999999999998,
+      "snr_f1": {},
+      "trainable_params": 12566671
+    },
+    "A1": {
+      "f1": 0.49000859086734844,
+      "f1_2bin": 0.895796506985572,
+      "gap": 0.40578791611822357,
+      "precision": 0.4178714118131044,
+      "recall": 0.5922485026500206,
+      "h0_far": 0.13833333333333334,
+      "h0_n": 600.0,
+      "robust_f1": 0.46460949105142163,
+      "slope": 0.013175000000000006,
+      "snr_f1": {},
+      "trainable_params": 11373583
+    },
+    "A2": {
+      "f1": 0.5440605403106025,
+      "f1_2bin": 0.8847024099421577,
+      "gap": 0.3406418696315552,
+      "precision": 0.45835172152132453,
+      "recall": 0.6691958532818213,
+      "h0_far": 0.09833333333333333,
+      "h0_n": 600.0,
+      "robust_f1": 0.42699226364081067,
+      "slope": -0.0015500000000000236,
+      "snr_f1": {},
+      "trainable_params": 11431460
+    },
+    "A4": {
+      "f1": 0.6113329004390484,
+      "f1_2bin": 0.8728884294815709,
+      "gap": 0.26155552904252244,
+      "precision": 0.5036954942815742,
+      "recall": 0.7774759225741402,
+      "h0_far": 0.08333333333333333,
+      "h0_n": 600.0,
+      "robust_f1": 0.42941300930963605,
+      "slope": 0.00814999999999999,
+      "snr_f1": {},
+      "trainable_params": 12347190
+    }
+  },
+  "contrasts": [
+    {
+      "contrast": "A2-A1",
+      "claim": "走向对齐的价值",
+      "delta_f1": 0.0541,
+      "delta_f1_2bin": -0.0111,
+      "per_snr_delta_points": [],
+      "h0": "H0 Δ=-4.0点(z=-2.15)",
+      "positive_primary": true,
+      "h0_ok": true,
+      "subsets": "unavailable",
+      "gap_improves": true,
+      "robust_split_delta": -0.0376,
+      "verdict": "continue"
+    },
+    {
+      "contrast": "A4-A2",
+      "claim": "记忆+回写的价值",
+      "delta_f1": 0.0673,
+      "delta_f1_2bin": -0.0118,
+      "per_snr_delta_points": [],
+      "h0": "H0 Δ=-1.5点(z=-0.90)",
+      "positive_primary": true,
+      "h0_ok": true,
+      "subsets": "unavailable",
+      "gap_improves": true,
+      "robust_split_delta": 0.0024,
+      "verdict": "continue"
+    },
+    {
+      "contrast": "A1-B0",
+      "claim": "盲混合的代价",
+      "delta_f1": -0.0222,
+      "delta_f1_2bin": 0.0689,
+      "per_snr_delta_points": [],
+      "h0": "H0 Δ=+1.7点(z=0.86)",
+      "positive_primary": false,
+      "h0_ok": true,
+      "subsets": "unavailable",
+      "gap_improves": false,
+      "robust_split_delta": 0.0868,
+      "verdict": "stop"
+    }
+  ]
+}

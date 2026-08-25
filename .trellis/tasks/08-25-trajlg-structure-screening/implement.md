@@ -9,10 +9,10 @@
 
 ## P1
 
-- [ ] Launch B0/A1/A2/A4 under the frozen common runner.
-- [ ] Verify artifacts and checkpoint manifests after each run.
-- [ ] Produce the fixed-endpoint table, slopes, paired bootstrap summaries, subsets, H0 guardrails, and diagnostics.
-- [ ] Record continue/stop; if eligible, register the bounded extension before launching it.
+- [x] Launch B0/A1/A2/A4 under the frozen common runner.
+- [x] Verify artifacts and checkpoint manifests after each run.
+- [x] Produce the fixed-endpoint table, slopes, paired bootstrap summaries, subsets, H0 guardrails, and diagnostics.
+- [x] Record continue/stop; if eligible, register the bounded extension before launching it.
 
 ## P2 and P3
 

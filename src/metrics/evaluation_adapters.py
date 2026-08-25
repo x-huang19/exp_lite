@@ -43,17 +43,26 @@ class SegmentationEvaluationAdapter:
 
     # ------------------------------------------------------------- update
 
-    def update_from_batch(self, outputs: Any, batch: Any) -> None:
+    def update_from_batch(self, outputs: Any, batch: Any, extra_bucket_keys: Optional[Iterable[str]] = None) -> None:
         """One validation batch. Group samples by metadata bucket first."""
         logits = self._extract_seg(outputs)
+        # Align every graded tensor to the logits' device so callers can keep
+        # batches on CPU while the model runs on accelerator hardware.
+        device = logits.device
         target = getattr(batch, "ground_truth")
+        target = target.to(device) if isinstance(target, torch.Tensor) else target
         valid_mask = getattr(batch, "valid_mask", None)
+        if isinstance(valid_mask, torch.Tensor):
+            valid_mask = valid_mask.to(device)
         is_noise_only = getattr(batch, "is_noise_only", None)
+        if isinstance(is_noise_only, torch.Tensor):
+            is_noise_only = is_noise_only.to(device)
         metadata_list = getattr(batch, "metadata", None) or [{} for _ in range(logits.shape[0])]
 
+        extras = tuple(sorted(extra_bucket_keys or []))
         groups: Dict[tuple, List[int]] = {}
         for index, meta in enumerate(metadata_list):
-            groups.setdefault(self._bucket_keys_for_metadata(meta), []).append(index)
+            groups.setdefault(self._bucket_keys_for_metadata(meta) + extras, []).append(index)
 
         for bucket_keys, indices in sorted(groups.items()):
             index_tensor = torch.tensor(indices, dtype=torch.long)
