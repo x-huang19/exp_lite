@@ -121,10 +121,10 @@ def phase_evaluate(args) -> Dict[str, Any]:
     evaluator = UnifiedSegmentationEvaluator()
     evaluator.load_state(merged)
     metrics = evaluator.compute()
-    write_json_atomic(
-        args.output,
-        {**metrics, "provenance": {"count_files": sorted(map(os.path.abspath, paths))}},
-    )
+    provenance: Dict[str, Any] = {"count_files": sorted(map(os.path.abspath, paths))}
+    if getattr(args, "checkpoint", None):
+        provenance["checkpoint_path"] = os.path.abspath(args.checkpoint)
+    write_json_atomic(args.output, {**metrics, "provenance": provenance})
     print(f"metrics -> {args.output}")
     return metrics
 
@@ -139,6 +139,7 @@ def phase_summarize(args) -> Dict[str, Any]:
         "metric_version": metrics.get("metric_version"),
         "threshold": metrics.get("threshold"),
         "primary": metrics.get("overall"),
+        "checkpoint_path": (metrics.get("provenance") or {}).get("checkpoint_path"),
         "buckets": {k: v for k, v in metrics.items() if k not in ("overall", "metric_version", "threshold", "provenance")},
         "reference_section": {
             "note": "historical scores live ONLY here, never beside protocol results",
@@ -178,6 +179,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval = sub.add_parser("evaluate")
     p_eval.add_argument("--counts", nargs="+", required=True, help="glob(s) of count json files")
     p_eval.add_argument("--output", required=True)
+    p_eval.add_argument("--checkpoint", default=None, help="checkpoint path for provenance")
 
     p_sum = sub.add_parser("summarize")
     p_sum.add_argument("--metrics", required=True)

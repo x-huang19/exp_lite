@@ -10,8 +10,8 @@
 - [x] Build a unified resolve/audit/train/evaluate/summarize runner.
 - [x] Separate model/data seed fields and enforce manifest identity.
 - [x] Make the curriculum an explicit validated state machine with the 5-epoch and 27-epoch protocols.
-- [ ] Add provenance, checkpoint, efficiency, and collision-safe run-directory artifacts.
-- [ ] Run bounded unit, parity, dry-run, and tiny lifecycle smoke checks only; do not launch an experiment.
+- [x] Add provenance, checkpoint, efficiency, and collision-safe run-directory artifacts.
+- [x] Run bounded unit, parity, dry-run, and tiny lifecycle smoke checks only; do not launch an experiment.
 
 ## Validation Suites
 
