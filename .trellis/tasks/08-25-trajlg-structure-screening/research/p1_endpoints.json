@@ -39,6 +39,19 @@
       "snr_f1": {},
       "trainable_params": 11431460
     },
+    "A3": {
+      "f1": 0.6193891900895818,
+      "f1_2bin": 0.8261054077898413,
+      "gap": 0.2067162177002595,
+      "precision": 0.5867109193816102,
+      "recall": 0.6559223577211191,
+      "h0_far": 0.09833333333333333,
+      "h0_n": 600.0,
+      "robust_f1": 0.42818294884487074,
+      "slope": 0.009450000000000014,
+      "snr_f1": {},
+      "trainable_params": 12312917
+    },
     "A4": {
       "f1": 0.6113329004390484,
       "f1_2bin": 0.8728884294815709,
@@ -69,18 +82,32 @@
       "verdict": "continue"
     },
     {
-      "contrast": "A4-A2",
-      "claim": "记忆+回写的价值",
-      "delta_f1": 0.0673,
-      "delta_f1_2bin": -0.0118,
+      "contrast": "A3-A2",
+      "claim": "记忆+Restore-L3 的价值",
+      "delta_f1": 0.0753,
+      "delta_f1_2bin": -0.0586,
       "per_snr_delta_points": [],
-      "h0": "H0 Δ=-1.5点(z=-0.90)",
+      "h0": "H0 Δ=+0.0点(z=0.00)",
       "positive_primary": true,
       "h0_ok": true,
       "subsets": "unavailable",
       "gap_improves": true,
-      "robust_split_delta": 0.0024,
+      "robust_split_delta": 0.0012,
       "verdict": "continue"
+    },
+    {
+      "contrast": "A4-A3",
+      "claim": "Restore-L2 精细回写的价值",
+      "delta_f1": -0.0081,
+      "delta_f1_2bin": 0.0468,
+      "per_snr_delta_points": [],
+      "h0": "H0 Δ=-1.5点(z=-0.90)",
+      "positive_primary": false,
+      "h0_ok": true,
+      "subsets": "unavailable",
+      "gap_improves": false,
+      "robust_split_delta": 0.0012,
+      "verdict": "stop"
     },
     {
       "contrast": "A1-B0",

@@ -16,10 +16,10 @@
 
 ## P2 and P3
 
-- [ ] Run A3 if the trajectory path is eligible; compute A3-A2 and A4-A3.
-- [ ] Run A5a/A5b only along the eligible predecessor chain.
-- [ ] Freeze the survivor and run the declared inference probes.
-- [ ] Write keep/drop/inconclusive decisions and the formal handoff manifest.
+- [x] Run A3 if the trajectory path is eligible; compute A3-A2 and A4-A3.
+- [x] Run A5a/A5b only along the eligible predecessor chain.
+- [x] Freeze the survivor and run the declared inference probes.
+- [x] Write keep/drop/inconclusive decisions and the formal handoff manifest.
 
 ## Validation
 

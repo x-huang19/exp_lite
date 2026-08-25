@@ -19,7 +19,7 @@ import math
 import os
 import re
 
-RUNGS = ["B0", "A1", "A2", "A4"]
+RUNGS = ["B0", "A1", "A2", "A3", "A4"]
 
 
 def load_metrics(run_dir: str) -> dict:
@@ -119,7 +119,12 @@ def main() -> int:
         if data[r]["h0_far"] is not None
     }
     contrasts = []
-    for left, right, claim in [("A1", "A2", "走向对齐的价值"), ("A2", "A4", "记忆+回写的价值"), ("B0", "A1", "盲混合的代价")]:
+    for left, right, claim in [
+        ("A1", "A2", "走向对齐的价值"),
+        ("A2", "A3", "记忆+Restore-L3 的价值"),
+        ("A3", "A4", "Restore-L2 精细回写的价值"),
+        ("B0", "A1", "盲混合的代价"),
+    ]:
         d = data[right]["f1"] - data[left]["f1"]
         d2 = data[right]["f1_2bin"] - data[left]["f1_2bin"]
         spreads = [
