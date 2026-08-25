@@ -1,0 +1,28 @@
+{
+  "id": "trajlg-evaluation-harness",
+  "name": "trajlg-evaluation-harness",
+  "title": "TrajLG unified evaluation and experiment harness",
+  "description": "Build one comparable evaluator and runner with explicit data/model seeds and curriculum protocol.",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P0",
+  "creator": "huangxian",
+  "assignee": "huangxian",
+  "createdAt": "2026-08-25",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "exp",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "08-25-trajlg-structure-validation",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "depends_on": "none"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "trajlg-structure-screening",
+  "name": "trajlg-structure-screening",
+  "title": "TrajLG controlled structure screening",
+  "description": "Run the matched short ablation ladder only after correctness and evaluation prerequisites pass.",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "huangxian",
+  "assignee": "huangxian",
+  "createdAt": "2026-08-25",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "exp",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "08-25-trajlg-structure-validation",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "depends_on": "08-25-trajlg-semantics-fixes,08-25-trajlg-evaluation-harness"
+  }
+}
