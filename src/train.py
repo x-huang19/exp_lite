@@ -21,8 +21,13 @@ def _is_freq_line_v3(cfg: DictConfig) -> bool:
 def _uses_new_bi_eg_curriculum(cfg: DictConfig) -> bool:
     model_cfg = cfg.get("model", {})
     model_target = str(model_cfg.get("_target_", ""))
+    # Both BiEG families share the one-fit continuous curriculum so rungs of
+    # the structure-validation program train under an identical Trainer
+    # lifecycle, dataset pipeline, and validation population. The legacy
+    # per-SNR loop below rebuilds the Trainer per stage and overrides
+    # max_epochs itself, which breaks controlled comparisons.
     return (
-        "BiEGTrajLGNet" in model_target
+        any(name in model_target for name in ("BiEGTrajLGNet", "BiEGPGLGNetLite"))
         and bool(cfg.get("new_data_root", ""))
     )
 
