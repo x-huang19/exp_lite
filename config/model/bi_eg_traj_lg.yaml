@@ -9,6 +9,10 @@ frame_num_max: 256
 freq_num: 256
 
 pglg:
+  # Construction-time experiment rung (semantics ladder): full | A1 | A2 |
+  # A3 | A4 | A5a | A5b. Inactive modules are omitted from construction and
+  # the optimizer; inference_ablation below stays a separate checkpoint probe.
+  experiment_variant: full
   input:
     enable_ota_preprocess: true
     input_mode: raw_plus_equalized

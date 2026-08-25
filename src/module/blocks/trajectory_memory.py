@@ -52,7 +52,11 @@ class TrajectoryMemory(nn.Module):
         self.enable = bool(enable)
 
         if not self.enable:
-            self.memory = nn.Parameter(torch.randn(1, num_tokens, memory_dim) * 0.02)
+            # Parameter-free disabled shell (semantics-fixes S1): no trainable
+            # memory bank may linger on inactive rungs. The forward is only
+            # reachable through explicit probing; it returns zeros, not a
+            # learnable tensor.
+            self.memory = None
             return
 
         extra_in = 0
@@ -99,6 +103,8 @@ class TrajectoryMemory(nn.Module):
         device = feature.device
 
         if not self.enable:
+            if self.memory is None:
+                raise RuntimeError("TrajectoryMemory forward called while disabled")
             return {
                 "trajectory_memory": self.memory.expand(b, -1, -1).to(device),
                 "memory/assignment_entropy": feature.new_zeros(()),

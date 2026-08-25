@@ -89,6 +89,7 @@ class TrajectoryAlignedMixer(nn.Module):
         residual_scale_init: float = 0.05,
         residual_scale_max: float = 0.30,
         enable: bool = True,
+        enable_alignment: bool = True,
     ):
         super().__init__()
         self.channels = int(channels)
@@ -98,6 +99,10 @@ class TrajectoryAlignedMixer(nn.Module):
         self.long_mixer_type = str(long_mixer_type).lower()
         self.align_channels = int(align_channels)
         self.enable = bool(enable)
+        # Alignment heads are only meaningful when a correlation stage feeds
+        # them; rungs without correlation omit them entirely so no trainable
+        # parameter is left out of the loss graph (semantics-fixes S1).
+        self.enable_alignment = bool(enable_alignment)
         self.residual_scale_init = float(residual_scale_init)
         self.residual_scale_max = float(residual_scale_max)
         if self.align_channels <= 0:
@@ -150,20 +155,27 @@ class TrajectoryAlignedMixer(nn.Module):
             raise ValueError(f"Unsupported long_mixer_type: {self.long_mixer_type}")
 
         # Project concatenation [current, aligned contexts] back to channels.
-        self.align_proj = nn.Sequential(
-            nn.Conv2d(self.channels * 2, self.channels, kernel_size=1, bias=False),
-            build_norm(norm, self.channels),
-            build_activation(activation),
-        )
+        # Omitted entirely on non-alignment rungs.
+        if self.enable_alignment:
+            self.align_proj = nn.Sequential(
+                nn.Conv2d(self.channels * 2, self.channels, kernel_size=1, bias=False),
+                build_norm(norm, self.channels),
+                build_activation(activation),
+            )
 
-        # Predict lag weights [B, N_lag, T, F].
-        self.lag_weight_proj = nn.Sequential(
-            nn.Conv2d(self.channels, len(self.temporal_lags), kernel_size=1, bias=True),
-        )
+            # Predict lag weights [B, N_lag, T, F].
+            self.lag_weight_proj = nn.Sequential(
+                nn.Conv2d(self.channels, len(self.temporal_lags), kernel_size=1, bias=True),
+            )
 
-        # Perform offset alignment in a compact value space.
-        self.value_proj = nn.Conv2d(self.channels, self.align_channels, kernel_size=1, bias=False)
-        self.value_out = nn.Conv2d(self.align_channels, self.channels, kernel_size=1, bias=False)
+            # Perform offset alignment in a compact value space.
+            self.value_proj = nn.Conv2d(self.channels, self.align_channels, kernel_size=1, bias=False)
+            self.value_out = nn.Conv2d(self.align_channels, self.channels, kernel_size=1, bias=False)
+        else:
+            self.align_proj = None
+            self.lag_weight_proj = None
+            self.value_proj = None
+            self.value_out = None
 
         # Learnable strictly positive, bounded residual scale.
         ratio = self.residual_scale_init / self.residual_scale_max
@@ -179,8 +191,15 @@ class TrajectoryAlignedMixer(nn.Module):
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """Use learned offset logits to soft-sample neighbor features for each lag.
 
-        Returns lag-weighted aligned context [B,C,T,F] and per-lag
-        offset-distribution entropy [B,N_lag,1,1].
+        Mask-aware normalization (semantics-fixes S3): softmax support is
+        restricted to valid candidates, weights are renormalized over the
+        valid support only, and a lag whose candidate set is entirely invalid
+        contributes a neutral zero. A location where every lag is invalid
+        therefore receives a zero aligned context instead of a uniform
+        average over replicate-padded content.
+
+        Returns the lag-weighted aligned context [B,C,T,F] and per-lag
+        offset-distribution entropy over valid support [B,N_lag,1,1].
         """
         b, c, t, f = x.shape
         n_lag = len(self.temporal_lags)
@@ -188,21 +207,29 @@ class TrajectoryAlignedMixer(nn.Module):
 
         logits = alignment_logits.view(b, n_lag, n_offset, t, f).masked_fill(~valid_mask, -1e4)
         weights = F.softmax(logits, dim=2)
+        # Zero out invalid candidates, then renormalize over valid support.
+        weights = weights * valid_mask.to(weights.dtype)
+        offset_mass = weights.sum(dim=2, keepdim=True)  # [B,N_lag,1,T,F]
+        weights = weights / offset_mass.clamp_min(1e-8)  # all-invalid rows -> exact zeros
+        lag_valid = (offset_mass.squeeze(2) > 0).to(x.dtype)  # [B,N_lag,T,F]
 
-        aligned_weighted = torch.zeros_like(x)
+        aligned_context = torch.zeros_like(x)
         for lag_idx, lag in enumerate(self.temporal_lags):
             aligned_lag = torch.zeros_like(x)
             for offset_idx, offset in enumerate(self.frequency_offsets):
                 shifted = _shift_tensor(x, lag, offset)
                 aligned_lag = aligned_lag + shifted * weights[:, lag_idx, offset_idx : offset_idx + 1]
-            aligned_weighted = (
-                aligned_weighted
-                + aligned_lag * lag_weights[:, lag_idx : lag_idx + 1]
-            )
+            # Renormalize lag weights over lags with valid candidates only;
+            # locations where every lag is invalid keep an exactly-zero
+            # aligned context (documented neutral fallback).
+            lag_w = lag_weights[:, lag_idx : lag_idx + 1] * lag_valid[:, lag_idx : lag_idx + 1]
+            aligned_context = aligned_context + aligned_lag * lag_w
 
         with torch.no_grad():
-            entropy = -(weights * torch.log(weights.clamp_min(1e-8))).sum(dim=2).mean(dim=(2, 3), keepdim=True)  # [B,N_lag,1,1]
-        return aligned_weighted, entropy
+            w = weights.detach()
+            ent_terms = torch.where(w > 0, -w * torch.log(w.clamp_min(1e-8)), torch.zeros_like(w))
+            entropy = ent_terms.sum(dim=2).mean(dim=(2, 3), keepdim=True)  # [B,N_lag,1,1]
+        return aligned_context, entropy
 
     def forward(
         self,
@@ -237,6 +264,8 @@ class TrajectoryAlignedMixer(nn.Module):
             }
 
         b, c, t, f = x.shape
+        if not self.enable_alignment or self.align_proj is None:
+            raise RuntimeError("alignment inputs provided but alignment heads are not constructed")
         value_feature = self.value_proj(x)
         lag_logits = self.lag_weight_proj(x)  # [B, N_lag, T, F]
         lag_weights = F.softmax(lag_logits, dim=1)  # [B, N_lag, T, F]
@@ -279,6 +308,10 @@ class TrajectoryAlignedMixer(nn.Module):
             "traj/lag_weight_uniform": (lag_weights - 1.0 / len(self.temporal_lags)).abs().mean().detach(),
             "traj/aligned_residual_ratio": ((output - x).abs().mean() / (x.abs().mean() + 1e-8)).detach(),
             "traj/residual_scale": residual_scale.detach(),
+            "traj/valid_candidate_ratio": valid_mask.float().mean().detach(),
+            "traj/all_invalid_location_ratio": (
+                valid_mask.view(b, len(self.temporal_lags), n_offset, t, f).sum(dim=(1, 2)) == 0
+            ).float().mean().detach(),
         }
         for lag_idx, lag in enumerate(self.temporal_lags):
             logs[f"traj/lag_weight_{lag}"] = lag_weights[:, lag_idx].mean().detach()

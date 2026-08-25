@@ -134,7 +134,9 @@ class TrajectoryCorrelation(nn.Module):
             return {
                 "trajectory_correlation": dummy,
                 "offset_logits": dummy,
-                "trajectory_confidence": feature.new_zeros(b, 1, t, f),
+                # Neutral confidence = 1 so a disabled correlation stage can
+                # never zero out the mixer's temporal delta downstream.
+                "trajectory_confidence": feature.new_ones(b, 1, t, f),
                 "correlation_valid_mask": dummy.new_ones(b, n_lag, n_offset, t, f).bool(),
             }
 
@@ -148,8 +150,13 @@ class TrajectoryCorrelation(nn.Module):
         b, n_lag, n_offset, t, f = correlation.shape
 
         # Structure encoding over (lag, offset) dimension.
+        # Invalid cells carry replicate-padded content, never real similarity
+        # evidence: neutral-fill them to zero before encoding so fabricated
+        # correlations cannot reach the structure encoder (semantics-fixes S3).
         corr_pairs = correlation.view(b, n_lag * n_offset, t, f)
-        encoded = self.structure_encoder(corr_pairs)
+        flat_valid = valid_mask.view(b, n_lag * n_offset, t, f)
+        corr_pairs_in = corr_pairs.masked_fill(~flat_valid, 0.0)
+        encoded = self.structure_encoder(corr_pairs_in)
         offset_logits = self.offset_logits_head(encoded).view(b, n_lag, n_offset, t, f)
         confidence = self.confidence_head(encoded).view(b, 1, t, f)
 
@@ -157,8 +164,7 @@ class TrajectoryCorrelation(nn.Module):
         with torch.no_grad():
             corr_valid = correlation[valid_mask]
             corr_max = correlation.amax(dim=(1, 2), keepdim=True)
-            flat_valid = valid_mask.view(b, n_lag * n_offset, t, f)
-            flat_correlation = correlation.view(b, n_lag * n_offset, t, f)
+            flat_correlation = corr_pairs
             corr_softmax = F.softmax(flat_correlation.masked_fill(~flat_valid, -1e4), dim=1)
             corr_softmax = corr_softmax * flat_valid.to(corr_softmax)
             corr_softmax = corr_softmax / corr_softmax.sum(dim=1, keepdim=True).clamp_min(1e-8)
@@ -169,6 +175,8 @@ class TrajectoryCorrelation(nn.Module):
             "traj/correlation_mean": corr_valid.mean().detach() if corr_valid.numel() else correlation.mean().detach(),
             "traj/correlation_entropy": entropy.mean().detach(),
             "traj/confidence_mean": confidence.mean().detach(),
+            "traj/valid_candidate_mean": flat_valid.float().mean().detach(),
+            "traj/all_invalid_pair_ratio": (~flat_valid).all(dim=1).float().mean().detach(),
         }
 
         return {

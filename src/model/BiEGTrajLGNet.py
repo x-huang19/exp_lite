@@ -108,6 +108,43 @@ class BiEGTrajLGNetConfig:
     loss: Any = field(default_factory=lambda: {"seg": {"type": "asymmetric_focal", "weight": 1.0}, "local": {"type": "bce", "weight": 0.05}})
 
 
+# Construction-time experiment rungs (semantics-fixes S1). Each plan lists the
+# modules that are ACTIVE for that rung; inactive modules are constructed as
+# parameter-free shells (or omitted entirely) so every trainable parameter
+# participates in the loss graph and DDP sees no unused parameters.
+# Inference-time `inference_ablation` switches remain a separate mechanism.
+_TRAJLG_VARIANT_PLANS: Dict[str, Dict[str, Any]] = {
+    # A1: matched scaffold, direct non-aligned L3 temporal readout.
+    "A1": {"correlation": False, "mixer": True, "memory": False, "restore_stages": [], "thin_decoder": False, "thin_head": False},
+    # A2: A1 + correlation volume and soft trajectory alignment, same readout.
+    "A2": {"correlation": True, "mixer": True, "memory": False, "restore_stages": [], "thin_decoder": False, "thin_head": False},
+    # A3: A2 + compact memory with the minimal Restore-L3 readout.
+    "A3": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2], "thin_decoder": False, "thin_head": False},
+    # A4: A3 + Restore-L2 fine-scale readout.
+    "A4": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2, 1], "thin_decoder": False, "thin_head": False},
+    # A5a: A4 + directional thin-line decoder refinement.
+    "A5a": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2, 1], "thin_decoder": True, "thin_head": False},
+    # A5b: A5a + ThinLineHead.
+    "A5b": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2, 1], "thin_decoder": True, "thin_head": True},
+}
+_TRAJLG_VARIANT_PREDECESSOR: Dict[str, Optional[str]] = {
+    "A1": None, "A2": "A1", "A3": "A2", "A4": "A3", "A5a": "A4", "A5b": "A5a",
+}
+
+
+def _resolve_variant_plan(name: Any) -> Optional[Dict[str, Any]]:
+    """Resolve `pglg.experiment_variant`; None means legacy full construction."""
+    variant = str(name or "full").strip()
+    if variant in ("", "full"):
+        return None
+    if variant == "B0":
+        raise ValueError("B0 resolves to BiEGPGLGNetLite via the harness, not BiEGTrajLGNet")
+    if variant not in _TRAJLG_VARIANT_PLANS:
+        raise ValueError(f"unknown experiment_variant {variant!r}; expected one of {sorted(_TRAJLG_VARIANT_PLANS)} or 'full'")
+    return _TRAJLG_VARIANT_PLANS[variant]
+
+
+
 class BiEGTrajLGNet(nn.Module):
     is_bi_eg_pglg_lite = True  # Reuse BiEG task / build wiring.
 
@@ -115,6 +152,9 @@ class BiEGTrajLGNet(nn.Module):
         super().__init__()
         self.cfg = cfg
         pglg = _cfg_get(cfg, "pglg", _default_cfg())
+        self.experiment_variant = str(_cfg_get(pglg, "experiment_variant", "full") or "full").strip() or "full"
+        plan = _resolve_variant_plan(self.experiment_variant)
+        self._variant_plan = plan
 
         input_cfg = _cfg_get(pglg, "input", {})
         self.input_adapter = PhysicsInputAdapter(
@@ -130,6 +170,7 @@ class BiEGTrajLGNet(nn.Module):
 
         corr_cfg = _cfg_get(pglg, "trajectory_correlation", {})
         self.corr_stage = int(_cfg_get(corr_cfg, "stage", 2))
+        corr_enable = bool(plan["correlation"]) if plan is not None else bool(_cfg_get(corr_cfg, "enable", True))
         self.trajectory_correlation = TrajectoryCorrelation(
             in_channels=self.local_channels[self.corr_stage],
             embed_dim=int(_cfg_get(corr_cfg, "embed_dim", 32)),
@@ -140,10 +181,11 @@ class BiEGTrajLGNet(nn.Module):
             correlation_conv_kernel=_cfg_get(corr_cfg, "correlation_conv_kernel", [3, 3]),
             norm=_cfg_get(nre_cfg, "norm", "group"),
             activation=_cfg_get(nre_cfg, "activation", "gelu"),
-            enable=bool(_cfg_get(corr_cfg, "enable", True)),
+            enable=corr_enable,
         )
 
         mixer_cfg = _cfg_get(pglg, "trajectory_mixer", {})
+        mixer_enable = bool(plan["mixer"]) if plan is not None else bool(_cfg_get(mixer_cfg, "enable", True))
         self.trajectory_mixer = TrajectoryAlignedMixer(
             channels=self.local_channels[self.corr_stage],
             temporal_lags=_cfg_get(corr_cfg, "temporal_lags", [1, 2, 4, 8]),
@@ -158,10 +200,12 @@ class BiEGTrajLGNet(nn.Module):
             activation=_cfg_get(nre_cfg, "activation", "gelu"),
             residual_scale_init=float(_cfg_get(mixer_cfg, "residual_scale_init", 0.05)),
             residual_scale_max=float(_cfg_get(mixer_cfg, "residual_scale_max", 0.30)),
-            enable=bool(_cfg_get(mixer_cfg, "enable", True)),
+            enable=mixer_enable,
+            enable_alignment=corr_enable,
         )
 
         memory_cfg = _cfg_get(pglg, "trajectory_memory", {})
+        memory_enable = bool(plan["memory"]) if plan is not None else bool(_cfg_get(memory_cfg, "enable", True))
         self.trajectory_memory = TrajectoryMemory(
             input_channels=self.local_channels[self.corr_stage],
             num_tokens=int(_cfg_get(memory_cfg, "num_tokens", 16)),
@@ -173,12 +217,17 @@ class BiEGTrajLGNet(nn.Module):
             use_local_uncertainty=bool(_cfg_get(memory_cfg, "use_local_uncertainty", True)),
             use_coordinate_moments=bool(_cfg_get(memory_cfg, "use_coordinate_moments", True)),
             norm=_cfg_get(nre_cfg, "norm", "group"),
-            enable=bool(_cfg_get(memory_cfg, "enable", True)),
+            enable=memory_enable,
         )
 
         restore_cfg = _cfg_get(pglg, "relation_restore", {})
-        self.restore_stages = [int(s) for s in _cfg_get(restore_cfg, "stages", [2, 1])]
+        if plan is not None:
+            self.restore_stages = [int(s) for s in plan["restore_stages"]]
+        else:
+            self.restore_stages = [int(s) for s in _cfg_get(restore_cfg, "stages", [2, 1])]
         memory_dim = int(_cfg_get(memory_cfg, "memory_dim", 192))
+        # Restore modules for inactive rungs are omitted entirely (S1): no
+        # shell parameters, no optimizer entries, no DDP unused-parameter risk.
         self.restore_modules = nn.ModuleDict()
         for stage in self.restore_stages:
             self.restore_modules[str(stage)] = RelationGatedRestore(
@@ -195,22 +244,39 @@ class BiEGTrajLGNet(nn.Module):
             )
 
         decoder_cfg = _cfg_get(pglg, "decoder", {})
+        thin_decoder = bool(plan["thin_decoder"]) if plan is not None else True
+        thin_head = bool(plan["thin_head"]) if plan is not None else True
+        self.thin_decoder_active = thin_decoder
+        self.thin_head_active = thin_head
         self.use_frequency_refine = bool(_cfg_get(decoder_cfg, "use_frequency_refine", True))
         self.use_temporal_refine = bool(_cfg_get(decoder_cfg, "use_temporal_refine", True))
-        self.decoder = ThinLineDecoder(
-            local_channels=self.local_channels,
-            decoder_channels=_cfg_get(decoder_cfg, "channels", [512, 256, 128, 64, 32]),
-            use_frequency_refine=self.use_frequency_refine,
-            use_temporal_refine=self.use_temporal_refine,
-            norm=_cfg_get(decoder_cfg, "norm", "group"),
-            activation=_cfg_get(decoder_cfg, "activation", "gelu"),
-        )
-        self.seg_head = ThinLineHead(
-            self.decoder.out_channels,
-            int(_cfg_get(cfg, "num_classes", 1)),
-            norm=_cfg_get(decoder_cfg, "norm", "group"),
-            activation=_cfg_get(decoder_cfg, "activation", "gelu"),
-        )
+        if thin_decoder:
+            # Matched scaffold note: A1-A4 use PlainUNetDecoder; the thin-line
+            # decoder is itself the A5a treatment (directional refinement).
+            self.decoder = ThinLineDecoder(
+                local_channels=self.local_channels,
+                decoder_channels=_cfg_get(decoder_cfg, "channels", [512, 256, 128, 64, 32]),
+                use_frequency_refine=self.use_frequency_refine,
+                use_temporal_refine=self.use_temporal_refine,
+                norm=_cfg_get(decoder_cfg, "norm", "group"),
+                activation=_cfg_get(decoder_cfg, "activation", "gelu"),
+            )
+        else:
+            self.decoder = PlainUNetDecoder(
+                local_channels=self.local_channels,
+                decoder_channels=_cfg_get(decoder_cfg, "channels", [512, 256, 128, 64, 32]),
+                norm=_cfg_get(decoder_cfg, "norm", "group"),
+                activation=_cfg_get(decoder_cfg, "activation", "gelu"),
+            )
+        if thin_head:
+            self.seg_head = ThinLineHead(
+                self.decoder.out_channels,
+                int(_cfg_get(cfg, "num_classes", 1)),
+                norm=_cfg_get(decoder_cfg, "norm", "group"),
+                activation=_cfg_get(decoder_cfg, "activation", "gelu"),
+            )
+        else:
+            self.seg_head = nn.Conv2d(self.decoder.out_channels, int(_cfg_get(cfg, "num_classes", 1)), kernel_size=1)
 
         ablation_cfg = _cfg_get(pglg, "inference_ablation", {})
         self.ablation = {
@@ -228,6 +294,35 @@ class BiEGTrajLGNet(nn.Module):
         self.return_dict = bool(_cfg_get(cfg, "return_dict", True))
         self.last_loss_logs: Dict[str, torch.Tensor] = {}
         self.last_batch_diagnostics: Dict[str, torch.Tensor] = {}
+        print(
+            f"[BiEGTrajLGNet] experiment_variant={self.experiment_variant} "
+            f"trainable_params={sum(p.numel() for p in self.parameters() if p.requires_grad)}"
+        )
+
+    def variant_manifest(self) -> Dict[str, Any]:
+        """Construction-time variant manifest (semantics-fixes S1/S2).
+
+        Static identity plus the live trainable-parameter inventory so an
+        accidental scaffold difference fails loudly in the harness audit.
+        """
+        param_names = sorted(name for name, p in self.named_parameters() if p.requires_grad)
+        return {
+            "variant": self.experiment_variant,
+            "predecessor": _TRAJLG_VARIANT_PREDECESSOR.get(self.experiment_variant),
+            "modules": {
+                "correlation": bool(self.trajectory_correlation.enable),
+                "mixer": bool(self.trajectory_mixer.enable),
+                "memory": bool(self.trajectory_memory.enable),
+                "restore_stages": list(self.restore_stages),
+                "thin_decoder": self.thin_decoder_active,
+                "thin_head": self.thin_head_active,
+            },
+            "decoder": "ThinLineDecoder" if self.thin_decoder_active else "PlainUNetDecoder",
+            "head": "ThinLineHead" if self.thin_head_active else "Conv2d1x1",
+            "loss": type(self.loss).__name__,
+            "trainable_param_count": sum(p.numel() for p in self.parameters() if p.requires_grad),
+            "trainable_param_names": param_names,
+        }
 
     @staticmethod
     def _as_4d(x):
@@ -275,8 +370,10 @@ class BiEGTrajLGNet(nn.Module):
 
         l3 = local_features[self.corr_stage]
 
-        # Trajectory correlation.
-        if self._run_ablation("disable_trajectory_alignment"):
+        # Trajectory correlation. When the correlation stage is not part of
+        # the rung (A1) or is ablated, the mixer runs in plain temporal mode
+        # (alignment_logits=None) instead of receiving fabricated logits.
+        if self._run_ablation("disable_trajectory_alignment") or not self.trajectory_correlation.enable:
             corr_out: Dict[str, Any] = {}
             mixer_out = self.trajectory_mixer(
                 l3, alignment_logits=None, valid_mask=None
@@ -292,8 +389,12 @@ class BiEGTrajLGNet(nn.Module):
         l3_aligned = mixer_out["output"]
 
         # Compact trajectory memory.
-        disable_memory = self._run_ablation("disable_memory")
-        if disable_memory:
+        # `memory_available` separates construction-time absence (A1/A2 rungs,
+        # where the module carries no parameters) from the inference-time
+        # `inference_ablation.disable_memory` probe.
+        memory_constructed = bool(self.trajectory_memory.enable)
+        memory_available = memory_constructed and not self._run_ablation("disable_memory")
+        if not memory_available:
             memory_out: Dict[str, Any] = {}
             memory = None
         else:
@@ -306,7 +407,7 @@ class BiEGTrajLGNet(nn.Module):
         for stage in self.restore_stages:
             level = stage + 1
             key = f"disable_restore_l{level}"
-            if disable_memory or self._run_ablation(key):
+            if (not memory_available) or self._run_ablation(key):
                 restored_features[stage] = local_features[stage]
             else:
                 assert memory is not None
@@ -319,17 +420,25 @@ class BiEGTrajLGNet(nn.Module):
         # Deep context from L5 (still computed, no longer sole global reasoner).
         bottleneck = local_features[-1]
 
-        # Decoder: use restored L3 and L2 when available, otherwise raw local features.
+        # Decoder: use restored L3 and L2 when available. Without a restore
+        # readout at a stage, an active mixer feeds its aligned temporal
+        # feature straight into the decoder (semantics-fixes S1: this is the
+        # A1/A2 segmentation readout; without it those rungs would be
+        # causally meaningless). With no mixer at all, fall back to raw local.
+        l3_readout_default = l3_aligned if self.trajectory_mixer.enable else local_features[2]
         skip_l4 = local_features[3]
-        skip_l3 = restored_features.get(2, local_features[2])
+        skip_l3 = restored_features.get(2, l3_readout_default)
         skip_l2 = restored_features.get(1, local_features[1])
         skip_l1 = local_features[0]
 
-        decoder_feature = self.decoder(
-            bottleneck,
-            [skip_l4, skip_l3, skip_l2, skip_l1],
-            disable_frequency_refine=self._run_ablation("disable_frequency_refine"),
-        )
+        if self.thin_decoder_active:
+            decoder_feature = self.decoder(
+                bottleneck,
+                [skip_l4, skip_l3, skip_l2, skip_l1],
+                disable_frequency_refine=self._run_ablation("disable_frequency_refine"),
+            )
+        else:
+            decoder_feature = self.decoder(bottleneck, [skip_l4, skip_l3, skip_l2, skip_l1])
         final_logits = self.seg_head(decoder_feature)
         if final_logits.shape[-2:] != output_size:
             final_logits = F.interpolate(final_logits, size=output_size, mode="bilinear", align_corners=False)
