@@ -59,13 +59,17 @@ survivor 维持是否接受、正式矩阵是否维持仅 A2/A3。
 
 建议按 seed 成对启动，便于后续 same-seed delta：
 
-1. [ ] A2-seed6 + A3-seed6；
-2. [ ] A2-seed42 + A3-seed42；
-3. [ ] A2-seed7777 + A3-seed7777。
+1. [x] A2-seed6 + A3-seed6；
+2. [x] A2-seed42 + A3-seed42；
+3. [x] A2-seed7777 + A3-seed7777。
+
+（2026-08-26 六行已并行发射于 GPU0–5，首检健康：epoch 9–11/27、课程阶段切换
+正确、loss 有限。运行登记、工件布局差异与结束后整理步骤见
+`research/F2-run-registry.md`。）
 
 每个 run：
 
-- [ ] 记录 resolved config / git state / manifest / seed / stage trace；
+- [x] 记录 resolved config / git state / manifest / seed / stage trace（audit.json/run_config.json/launch.log）；
 - [ ] 训练 27 epochs，不根据中途曲线改变预算；
 - [ ] 保存正式 checkpoint 与 raw count artifacts；
 - [ ] 统一评估 Exact、±2bin、robust/per-SNR、H0；
