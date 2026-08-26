@@ -67,6 +67,12 @@ survivor 维持是否接受、正式矩阵是否维持仅 A2/A3。
 正确、loss 有限。运行登记、工件布局差异与结束后整理步骤见
 `research/F2-run-registry.md`。）
 
+**[2026-08-26 中断]** 用户指令停止全部训练：六行分别中断于 epoch 13（A3×3，
+-28 段第 1 轮）与 epoch 16（A2×3，mixed 段第 2 轮）。P4 cohort 未完成，
+中断点 checkpoint 不具正式终点效力，Gate F3 判定材料不存在。现场、影响与
+三个后续选项见 `research/F2-interruption-record.md`，待用户决定，
+未做任何静默处置。
+
 每个 run：
 
 - [x] 记录 resolved config / git state / manifest / seed / stage trace（audit.json/run_config.json/launch.log）；
