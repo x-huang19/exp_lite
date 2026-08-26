@@ -8,23 +8,27 @@
 
 ### F0.1 Locate checkpoints
 
-- [ ] 列出 `runs/trajlg/P1_{B0,A1,A2,A3,A4}_seed7777/` 的 `best_anchor` 与 last/epoch-4 checkpoint；
-- [ ] 核对每个 run 的 `config_final.yaml`、variant identity、data seed、semantic-v3 manifest/hash；
-- [ ] 不修改历史 `eval/best_anchor/` 工件。
+- [x] 列出 `runs/trajlg/P1_{B0,A1,A2,A3,A4}_seed7777/` 的 `best_anchor` 与 last/epoch-4 checkpoint（last.ckpt 均 epoch=4、global_step=6750）；
+- [x] 核对每个 run 的 `config_final.yaml`、variant identity、data seed、semantic-v3 manifest/hash（五 run 身份一致：367b13 / 20260724 / seed7777 / P1×5）；
+- [x] 不修改历史 `eval/best_anchor/` 工件。
 
 ### F0.2 Unified last-epoch evaluation
 
-- [ ] 用 `scripts/trajlg_evaluate_checkpoint.py` 或同一统一 evaluator 路径评估五个 last checkpoint；
-- [ ] 使用相同 anchor/robust/H0 population、threshold=0.5；
-- [ ] 保存到独立目录，例如 `eval/last_epoch/`；
-- [ ] 生成 `research/last_checkpoint_table.md` 与 machine-readable JSON。
+- [x] 用 `scripts/trajlg_evaluate_checkpoint.py` 评估五个 last checkpoint（`--role last`，与原筛查相同 flag `--no-widths`；发现 width 直方图路径存在未被原筛查触发的 CPU/CUDA 设备 bug，见 research/F0-decision.md 注记）；
+- [x] 使用相同 anchor/robust/H0 population（3000/600/600）、threshold=0.5；
+- [x] 保存到独立目录 `eval/last/`（role=last 即严格第 5 轮终点，未覆盖 best_anchor）；
+- [x] 生成 `research/last-checkpoint-table.md` 与 machine-readable JSON（`research/last-checkpoint-results.json`）。
 
 ### F0.3 Survivor confirmation
 
-- [ ] 并列报告 best-anchor 与 last-epoch 的 A2/A3/A4；
-- [ ] 只检查 `A3-A2` 与 `A4-A3` 是否发生方向反转。
+- [x] 并列报告 best-anchor 与 last-epoch 的 A2/A3/A4；
+- [x] 只检查 `A3-A2` 与 `A4-A3` 是否发生方向反转。
 
-**Gate F0**：若当前 A3 survivor 没被实质推翻，记录 `formal_survivor=A3`；若被推翻，只在 A2/A3/A4 现有候选中重选，不新增结构或训练。
+**Gate F0 结果**：`A3−A2=+4.18 点`保持正向；但 `A4−A3` 由 −0.81 反转为 **+5.34**，
+且该反转伴随 H0 FAR +64.5 点的护栏崩溃（8.33%→72.83%）。按冻结判据完成候选内
+重选：survivor 维持 **A3**；A4 排除理由由"无增益"改写为"H0 护栏失效 + 终点不稳定"。
+门禁字面已触发，正式 cohort 发射前等待人工确认两点（见 `research/F0-decision.md`）：
+survivor 维持是否接受、正式矩阵是否维持仅 A2/A3。
 
 ## Phase F1 — Register A2/A3 Formal Cohort
 

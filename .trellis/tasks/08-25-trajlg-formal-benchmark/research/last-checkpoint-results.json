@@ -1,0 +1,211 @@
+{
+  "generated_utc": "2026-08-26T03:15:48.953778Z",
+  "purpose": "Phase F0 strict last-epoch (epoch=4, global_step=6750) reconciliation of the five P1 screening checkpoints with the unified evaluator; complements, never replaces, the historical best_anchor table.",
+  "evaluator_identity": {
+    "metric_version": "unified-eval-v1",
+    "threshold": 0.5,
+    "population": {
+      "anchor": 3000,
+      "robust": 600,
+      "h0": 600
+    },
+    "flags": "--no-widths (identical to the original screening endpoint evaluation)",
+    "artifacts": "runs/trajlg/P1_<rung>_seed7777/eval/last/{counts,metrics,efficiency}.json ; historical best_anchor untouched"
+  },
+  "checkpoint_semantics": {
+    "best_anchor": "training-time ModelCheckpoint selection by val_anchor_f1 (legacy dashboard metric); epochs differ per rung (B0 epoch0, A1 epoch3, A2 epoch1, A3 epoch3, A4 epoch3)",
+    "last_epoch": "strict end-of-training checkpoint, epoch index 4 of 5, global_step=6750 identical across all five runs"
+  },
+  "table": {
+    "best_anchor": {
+      "B0": {
+        "checkpoint": "/workplace/exp_lite/runs/trajlg/P1_B0_seed7777/lightning_logs/version_0/checkpoints/best_anchor-epoch=000-val_anchor_f1=0.5529.ckpt",
+        "exact_f1_overall": 0.5122517838783434,
+        "precision": 0.41695501280620584,
+        "recall": 0.6640151607978355,
+        "f1_2bin": 0.8268925410551058,
+        "exact_to_tolerant_gap_points": 31.4641,
+        "robust_split_f1": 0.3778002704391077,
+        "anchor_split_f1": 0.5293746888201439,
+        "h0_sample_far": 0.12166666666666667,
+        "h0_sample_n": 600.0,
+        "h0_false_component_per_hit_sample": 8.136986301369863,
+        "h0_prob_max_mean": 0.4164450172583262,
+        "h0_any_detection_count": 73.0
+      },
+      "A1": {
+        "checkpoint": "/workplace/exp_lite/runs/trajlg/P1_A1_seed7777/lightning_logs/version_0/checkpoints/best_anchor-epoch=003-val_anchor_f1=0.5020.ckpt",
+        "exact_f1_overall": 0.49000859086734844,
+        "precision": 0.4178714118131044,
+        "recall": 0.5922485026500206,
+        "f1_2bin": 0.895796506985572,
+        "exact_to_tolerant_gap_points": 40.5788,
+        "robust_split_f1": 0.46460949105142163,
+        "anchor_split_f1": 0.4944246870267961,
+        "h0_sample_far": 0.13833333333333334,
+        "h0_sample_n": 600.0,
+        "h0_false_component_per_hit_sample": 8.867469879518072,
+        "h0_prob_max_mean": 0.414422970165809,
+        "h0_any_detection_count": 83.0
+      },
+      "A2": {
+        "checkpoint": "/workplace/exp_lite/runs/trajlg/P1_A2_seed7777/lightning_logs/version_0/checkpoints/best_anchor-epoch=001-val_anchor_f1=0.5709.ckpt",
+        "exact_f1_overall": 0.5440605403106025,
+        "precision": 0.45835172152132453,
+        "recall": 0.6691958532818213,
+        "f1_2bin": 0.8847024099421577,
+        "exact_to_tolerant_gap_points": 34.0642,
+        "robust_split_f1": 0.42699226364081067,
+        "anchor_split_f1": 0.5633382139330971,
+        "h0_sample_far": 0.09833333333333333,
+        "h0_sample_n": 600.0,
+        "h0_false_component_per_hit_sample": 34.71186440677966,
+        "h0_prob_max_mean": 0.4261835664510727,
+        "h0_any_detection_count": 59.0
+      },
+      "A3": {
+        "checkpoint": "/workplace/exp_lite/runs/trajlg/P1_A3_seed7777/lightning_logs/version_0/checkpoints/best_anchor-epoch=003-val_anchor_f1=0.6829.ckpt",
+        "exact_f1_overall": 0.6193891900895818,
+        "precision": 0.5867109193816102,
+        "recall": 0.6559223577211191,
+        "f1_2bin": 0.8261054077898413,
+        "exact_to_tolerant_gap_points": 20.6716,
+        "robust_split_f1": 0.42818294884487074,
+        "anchor_split_f1": 0.652142682687713,
+        "h0_sample_far": 0.09833333333333333,
+        "h0_sample_n": 600.0,
+        "h0_false_component_per_hit_sample": 12.372881355932204,
+        "h0_prob_max_mean": 0.3730284470319748,
+        "h0_any_detection_count": 59.0
+      },
+      "A4": {
+        "checkpoint": "/workplace/exp_lite/runs/trajlg/P1_A4_seed7777/lightning_logs/version_0/checkpoints/best_anchor-epoch=003-val_anchor_f1=0.6497.ckpt",
+        "exact_f1_overall": 0.6113329004390484,
+        "precision": 0.5036954942815742,
+        "recall": 0.7774759225741402,
+        "f1_2bin": 0.8728884294815709,
+        "exact_to_tolerant_gap_points": 26.1556,
+        "robust_split_f1": 0.42941300930963605,
+        "anchor_split_f1": 0.6373805171564989,
+        "h0_sample_far": 0.08333333333333333,
+        "h0_sample_n": 600.0,
+        "h0_false_component_per_hit_sample": 8.36,
+        "h0_prob_max_mean": 0.3656744833787282,
+        "h0_any_detection_count": 50.0
+      }
+    },
+    "last_epoch": {
+      "B0": {
+        "checkpoint": "runs/trajlg/P1_B0_seed7777/lightning_logs/version_0/checkpoints/last.ckpt",
+        "exact_f1_overall": 0.3973192745350841,
+        "precision": 0.3622149289186764,
+        "recall": 0.4399581674517696,
+        "f1_2bin": 0.8662038837565936,
+        "exact_to_tolerant_gap_points": 46.8885,
+        "robust_split_f1": 0.43049187526364996,
+        "anchor_split_f1": 0.39174023689907855,
+        "h0_sample_far": 0.075,
+        "h0_sample_n": 600.0,
+        "h0_false_component_per_hit_sample": 10.177777777777777,
+        "h0_prob_max_mean": 0.32968749172985556,
+        "h0_any_detection_count": 45.0
+      },
+      "A1": {
+        "checkpoint": "runs/trajlg/P1_A1_seed7777/lightning_logs/version_0/checkpoints/last.ckpt",
+        "exact_f1_overall": 0.4681548684097322,
+        "precision": 0.3848555090808191,
+        "recall": 0.5974740702808452,
+        "f1_2bin": 0.8919161634285805,
+        "exact_to_tolerant_gap_points": 42.3761,
+        "robust_split_f1": 0.48148865065396385,
+        "anchor_split_f1": 0.4675786885949688,
+        "h0_sample_far": 0.745,
+        "h0_sample_n": 600.0,
+        "h0_false_component_per_hit_sample": 14.812080536912752,
+        "h0_prob_max_mean": 0.6040124837557475,
+        "h0_any_detection_count": 447.0
+      },
+      "A2": {
+        "checkpoint": "runs/trajlg/P1_A2_seed7777/lightning_logs/version_0/checkpoints/last.ckpt",
+        "exact_f1_overall": 0.487454915482187,
+        "precision": 0.4277016347860681,
+        "recall": 0.5666155641649355,
+        "f1_2bin": 0.8924252123980233,
+        "exact_to_tolerant_gap_points": 40.497,
+        "robust_split_f1": 0.4401219809636973,
+        "anchor_split_f1": 0.49542048326167265,
+        "h0_sample_far": 0.08666666666666667,
+        "h0_sample_n": 600.0,
+        "h0_false_component_per_hit_sample": 18.115384615384617,
+        "h0_prob_max_mean": 0.3615175506969293,
+        "h0_any_detection_count": 52.0
+      },
+      "A3": {
+        "checkpoint": "runs/trajlg/P1_A3_seed7777/lightning_logs/version_0/checkpoints/last.ckpt",
+        "exact_f1_overall": 0.5292902221736365,
+        "precision": 0.5214139931630483,
+        "recall": 0.5374080497102052,
+        "f1_2bin": 0.7915438303161935,
+        "exact_to_tolerant_gap_points": 26.2254,
+        "robust_split_f1": 0.4170672738882564,
+        "anchor_split_f1": 0.5493454941691343,
+        "h0_sample_far": 0.08333333333333333,
+        "h0_sample_n": 600.0,
+        "h0_false_component_per_hit_sample": 12.3,
+        "h0_prob_max_mean": 0.35364737793803214,
+        "h0_any_detection_count": 50.0
+      },
+      "A4": {
+        "checkpoint": "runs/trajlg/P1_A4_seed7777/lightning_logs/version_0/checkpoints/last.ckpt",
+        "exact_f1_overall": 0.5826734823541814,
+        "precision": 0.45467638620887535,
+        "recall": 0.8109723553182301,
+        "f1_2bin": 0.8695622006785727,
+        "exact_to_tolerant_gap_points": 28.6889,
+        "robust_split_f1": 0.466716653541972,
+        "anchor_split_f1": 0.6035524116621036,
+        "h0_sample_far": 0.7283333333333334,
+        "h0_sample_n": 600.0,
+        "h0_false_component_per_hit_sample": 10.837528604118994,
+        "h0_prob_max_mean": 0.6080345024665197,
+        "h0_any_detection_count": 437.0
+      }
+    }
+  },
+  "adjacent_contrasts": {
+    "best_anchor": {
+      "A2-A1": {
+        "delta_exact_f1_points": 5.41,
+        "delta_robust_f1_points": -3.76,
+        "delta_h0_far_points": -4.0
+      },
+      "A3-A2": {
+        "delta_exact_f1_points": 7.53,
+        "delta_robust_f1_points": 0.12,
+        "delta_h0_far_points": 0.0
+      },
+      "A4-A3": {
+        "delta_exact_f1_points": -0.81,
+        "delta_robust_f1_points": 0.12,
+        "delta_h0_far_points": -1.5
+      }
+    },
+    "last_epoch": {
+      "A2-A1": {
+        "delta_exact_f1_points": 1.93,
+        "delta_robust_f1_points": -4.14,
+        "delta_h0_far_points": -65.83
+      },
+      "A3-A2": {
+        "delta_exact_f1_points": 4.18,
+        "delta_robust_f1_points": -2.31,
+        "delta_h0_far_points": -0.33
+      },
+      "A4-A3": {
+        "delta_exact_f1_points": 5.34,
+        "delta_robust_f1_points": 4.96,
+        "delta_h0_far_points": 64.5
+      }
+    }
+  }
+}

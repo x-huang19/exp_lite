@@ -3,7 +3,7 @@
   "name": "trajlg-formal-benchmark",
   "title": "TrajLG formal benchmark and final model selection",
   "description": "Confirm the A2-vs-A3 core structure under the formal multi-seed curriculum, then compare the frozen TrajLG winner with current FreqLineNetV3 and BiEGPGLGNetLite under one protocol.",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,
