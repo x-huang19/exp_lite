@@ -196,6 +196,11 @@ class UnifiedSegmentationEvaluator:
 
     def _collect_width_histogram(self, prediction_mask: Tensor) -> Tensor:
         hist = torch.zeros(len(_WIDTH_BIN_EDGES), dtype=torch.float64)
+        if prediction_mask.numel() == 0:
+            return hist
+        # Row padding below mixes the mask with CPU sentinels; move once so
+        # CUDA batches never trip a device mismatch in this diagnostic path.
+        prediction_mask = prediction_mask.detach().cpu()
         for sample_index in range(prediction_mask.shape[0]):
             for frame_index in range(prediction_mask.shape[-2]):
                 predicted = prediction_mask[sample_index, 0, frame_index]
