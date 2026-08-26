@@ -1,0 +1,114 @@
+#!/usr/bin/env python
+"""Register, audit, and optionally launch one formal-cohort training run.
+
+Phase F1/F2 of 08-25-trajlg-formal-benchmark. The runner's own ``train``
+phase only prints a generic command; this wrapper performs the full
+resolve -> audit -> register sequence into a canonical run directory
+(``<protocol>_<rung>_seed<seed>``, matching the P1 naming convention) and
+translates the frozen protocol identity into the exact Hydra overrides the
+P1 screening runs used:
+
+- model seed -> ``cfg.seed`` (weights, init, online augmentation stream);
+- ``data.dataset.seed=20260724`` (frozen semantic-v3 population identity);
+- curriculum knobs (``new_snrs/new_epochs_per_snr/new_mixed_epochs``)
+  derived from the protocol state machine so P4 = 5 fixed stages x 3 epochs
+  + mixed x 12;
+- single GPU per run, cwd=run dir so lightning_logs lands inside it.
+
+Launch requires --execute; without it the wrapper stops after audit +
+command print. An existing run directory with checkpoints is refused to
+prevent accidental overwrite.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+from src.experiments.run_artifacts import (  # noqa: E402
+    audit_run_config,
+    build_provenance,
+    resolve_run_config,
+)
+
+MANIFEST = "/data/gpfs/panguanglin/cds/huangxian/freq_line_new_0724/dataset_manifest.json"
+
+
+def build_overrides(config: dict, model_seed: int, num_workers: int) -> list:
+    overrides = [
+        f"seed={model_seed}",
+        "data.dataset.seed=20260724",
+        f"data.dataloader.num_workers={num_workers}",
+        "gpus=1",
+        f"trainer.max_epochs={config['total_epochs']}",
+    ]
+    fixed = [s for s in config["stage_boundaries"] if s["kind"] == "fixed"]
+    mixed = [s for s in config["stage_boundaries"] if s["kind"] == "mixed"]
+    if fixed:
+        # The callback expects positive magnitudes; it negates internally.
+        snrs = ",".join(str(abs(int(s["snrs"][0]))) for s in fixed)
+        overrides.append(f"new_snrs=[{snrs}]")
+        overrides.append(f"new_epochs_per_snr={fixed[0]['epochs']}")
+    if mixed:
+        overrides.append(f"new_mixed_epochs={mixed[0]['epochs']}")
+    family = config.get("family")
+    if family == "trajlg":
+        overrides.append(f"model.pglg.experiment_variant={config['experiment_variant']}")
+    elif family == "bi_eg_pglg_lite":
+        overrides.append("model=bi_eg_pglg_lite")
+    else:
+        raise ValueError(f"no launch mapping for family {family!r} yet")
+    return overrides
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rung", required=True, choices=["B0", "A1", "A2", "A3", "A4"])
+    parser.add_argument("--model-seed", type=int, required=True)
+    parser.add_argument("--protocol", default="P4")
+    parser.add_argument("--run-root", default=os.path.join(REPO_ROOT, "runs", "trajlg"))
+    parser.add_argument("--manifest", default=MANIFEST)
+    parser.add_argument("--config-name", default="train_bi_eg_traj_lg")
+    parser.add_argument("--num-workers", type=int, default=12)
+    parser.add_argument("--gpu", default="0", help="CUDA_VISIBLE_DEVICES for --execute")
+    parser.add_argument("--execute", action="store_true", help="launch training after audit passes")
+    args = parser.parse_args()
+
+    config = resolve_run_config(args.rung, args.protocol, args.model_seed)  # validates seeds/epochs
+    run_name = f"{args.protocol}_{args.rung}_seed{args.model_seed}"
+    run_dir = os.path.join(args.run_root, run_name)
+
+    ckpt_dir = os.path.join(run_dir, "lightning_logs", "version_0", "checkpoints")
+    if os.path.isdir(ckpt_dir) and os.listdir(ckpt_dir):
+        print(f"REFUSING: {run_dir} already holds checkpoints", file=sys.stderr)
+        return 3
+    os.makedirs(run_dir, exist_ok=True)
+
+    audit_run_config(config, run_dir=run_dir, manifest_path=args.manifest)  # raises on problems
+    with open(os.path.join(run_dir, "run_config.json"), "w", encoding="utf-8") as handle:
+        json.dump({**config, "provenance": build_provenance(REPO_ROOT)}, handle, indent=2)
+
+    command = (
+        f"CUDA_VISIBLE_DEVICES={args.gpu} {sys.executable} "
+        f"{os.path.join(REPO_ROOT, 'train.py')} --config-name {args.config_name} "
+        + " ".join(build_overrides(config, args.model_seed, args.num_workers))
+    )
+    print("# run dir:", run_dir)
+    print(command)
+    if not args.execute:
+        print("# dry-run: pass --execute to launch from inside the run directory")
+        return 0
+
+    with open(os.path.join(run_dir, "launch.log"), "w", encoding="utf-8") as log:
+        proc = subprocess.run(command, shell=True, cwd=run_dir, stdout=log, stderr=subprocess.STDOUT)
+    print(f"# exit code: {proc.returncode}; log: {os.path.join(run_dir, 'launch.log')}")
+    return proc.returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

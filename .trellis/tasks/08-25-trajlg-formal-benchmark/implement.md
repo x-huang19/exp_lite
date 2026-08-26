@@ -34,22 +34,26 @@ survivor 维持是否接受、正式矩阵是否维持仅 A2/A3。
 
 ### F1.1 Freeze protocol
 
-- [ ] protocol=`P4`；
-- [ ] model seeds=`6,42,7777`；
-- [ ] data seed=`20260724`；
-- [ ] 27 epochs=`[-20,-22,-24,-26,-28] × 3 + mixed[-28,-19] × 12`；
-- [ ] 固定 optimizer、batch/data pipeline、validation population；
-- [ ] 固定 evaluator version、threshold 与 post-processing；
-- [ ] 固定 cohort code commit 与环境信息。
+- [x] protocol=`P4`；
+- [x] model seeds=`6,42,7777`；
+- [x] data seed=`20260724`（运行时 `data.dataset.seed` 与模型种子 `cfg.seed` 分离，同 P1）；
+- [x] 27 epochs=`[-20,-22,-24,-26,-28] × 3 + mixed[-28,-19] × 12`；
+- [x] 固定 optimizer、batch/data pipeline、validation population；
+- [x] 固定 evaluator version、threshold 与 post-processing；
+- [x] 固定 cohort code commit（`2e06808`）与环境信息。
 
 ### F1.2 Dry resolve/audit
 
 依次 dry-resolve：
 
-- [ ] A2 seed 6 / 42 / 7777；
-- [ ] A3 seed 6 / 42 / 7777。
+- [x] A2 seed 6 / 42 / 7777；
+- [x] A3 seed 6 / 42 / 7777。
 
 检查项只包括会影响可比性的身份：variant、model seed、data seed、manifest hash、protocol total epochs、evaluator identity。不要增加与模型结论无关的额外 launch gate。
+
+六行 audit 全部通过：manifest 前缀 367b13 实测一致、身份字段仅 variant/seed 不同。
+协议冻结详情见 `research/F1-protocol-freeze.md`；启动器为
+`scripts/trajlg_formal_launch.py`（resolve→audit→注册→发射，复刻 P1 启动配方）。
 
 ## Phase F2 — Train A2/A3
 
