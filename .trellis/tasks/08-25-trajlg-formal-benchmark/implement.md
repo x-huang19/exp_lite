@@ -2,177 +2,336 @@
 
 ## Execution Principle
 
-执行顺序严格按照“先消除已有证据歧义 -> 再确认核心结构 -> 最后做外部基线比较”推进。每一步只解决一个会改变最终模型选择的问题，不为表格完整度增加无必要训练。
+严格按照：
+
+```text
+恢复正式 cohort 完整性
+→ 完成 A2/A3 核心结构确认
+→ 冻结 TrajLG-final
+→ 训练 current-code baselines
+→ 汇总正式主表
+→ 做无新增训练的机制/叙事验证
+```
+
+推进。
+
+每一步只解决一个会改变最终模型选择或论文 claim 强度的问题。不为表格完整度增加无必要训练，不在正式 cohort 中继续搜索 A4/A5/DSwin/loss/hyperparameter。
+
+当前最优先执行点不是新设计，而是：**从六个已保留的 A2/A3 `last.ckpt` same-identity resume，补齐 P4 27 epochs。**
+
+---
 
 ## Phase F0 — Existing Checkpoint Reconciliation
 
 ### F0.1 Locate checkpoints
 
-- [x] 列出 `runs/trajlg/P1_{B0,A1,A2,A3,A4}_seed7777/` 的 `best_anchor` 与 last/epoch-4 checkpoint（last.ckpt 均 epoch=4、global_step=6750）；
-- [x] 核对每个 run 的 `config_final.yaml`、variant identity、data seed、semantic-v3 manifest/hash（五 run 身份一致：367b13 / 20260724 / seed7777 / P1×5）；
+- [x] 列出 `runs/trajlg/P1_{B0,A1,A2,A3,A4}_seed7777/` 的 `best_anchor` 与 last/epoch-4 checkpoint；
+- [x] 核对 `config_final.yaml`、variant identity、data seed、semantic-v3 manifest/hash；
 - [x] 不修改历史 `eval/best_anchor/` 工件。
 
 ### F0.2 Unified last-epoch evaluation
 
-- [x] 用 `scripts/trajlg_evaluate_checkpoint.py` 评估五个 last checkpoint（`--role last`，与原筛查相同 flag `--no-widths`；发现 width 直方图路径存在未被原筛查触发的 CPU/CUDA 设备 bug，见 research/F0-decision.md 注记）；
-- [x] 使用相同 anchor/robust/H0 population（3000/600/600）、threshold=0.5；
-- [x] 保存到独立目录 `eval/last/`（role=last 即严格第 5 轮终点，未覆盖 best_anchor）；
-- [x] 生成 `research/last-checkpoint-table.md` 与 machine-readable JSON（`research/last-checkpoint-results.json`）。
+- [x] 使用 `scripts/trajlg_evaluate_checkpoint.py` 统一评估五个 last checkpoint；
+- [x] 使用相同 anchor/robust/H0 population 与 threshold=0.5；
+- [x] 保存独立 `eval/last/`；
+- [x] 生成 `research/last-checkpoint-table.md` 与 machine-readable JSON。
 
 ### F0.3 Survivor confirmation
 
-- [x] 并列报告 best-anchor 与 last-epoch 的 A2/A3/A4；
-- [x] 只检查 `A3-A2` 与 `A4-A3` 是否发生方向反转。
+- [x] 并列 best-anchor 与 strict last-epoch；
+- [x] 检查 `A3-A2` 与 `A4-A3` 方向；
+- [x] 结果：A3−A2 保持正向；A4 虽 Exact 反转，但 H0 FAR 严重恶化，survivor 维持 A3；
+- [x] 正式矩阵维持仅 A2/A3。
 
-**Gate F0 结果**：`A3−A2=+4.18 点`保持正向；但 `A4−A3` 由 −0.81 反转为 **+5.34**，
-且该反转伴随 H0 FAR +64.5 点的护栏崩溃（8.33%→72.83%）。按冻结判据完成候选内
-重选：survivor 维持 **A3**；A4 排除理由由"无增益"改写为"H0 护栏失效 + 终点不稳定"。
-门禁字面已触发，正式 cohort 发射前等待人工确认两点（见 `research/F0-decision.md`）：
-survivor 维持是否接受、正式矩阵是否维持仅 A2/A3。
+**Scientific role of F0:** 只消除 checkpoint-selection 歧义，不形成新的论文主实验。
 
-## Phase F1 — Register A2/A3 Formal Cohort
+---
 
-### F1.1 Freeze protocol
+## Phase F1 — Freeze Formal A2/A3 Cohort
+
+### F1.1 Frozen identity
 
 - [x] protocol=`P4`；
 - [x] model seeds=`6,42,7777`；
-- [x] data seed=`20260724`（运行时 `data.dataset.seed` 与模型种子 `cfg.seed` 分离，同 P1）；
+- [x] data seed=`20260724`；
 - [x] 27 epochs=`[-20,-22,-24,-26,-28] × 3 + mixed[-28,-19] × 12`；
-- [x] 固定 optimizer、batch/data pipeline、validation population；
-- [x] 固定 evaluator version、threshold 与 post-processing；
-- [x] 固定 cohort code commit（`2e06808`）与环境信息。
+- [x] optimizer、batch/data pipeline、validation population 冻结；
+- [x] evaluator、threshold、post-processing 冻结；
+- [x] cohort code commit=`2e06808`；
+- [x] run provenance 已登记。
 
-### F1.2 Dry resolve/audit
+### F1.2 Dry resolve / audit
 
-依次 dry-resolve：
+- [x] A2 seeds 6/42/7777；
+- [x] A3 seeds 6/42/7777；
+- [x] manifest/variant/model seed/data seed/protocol/evaluator identity 检查通过。
 
-- [x] A2 seed 6 / 42 / 7777；
-- [x] A3 seed 6 / 42 / 7777。
+这里只检查可比性身份，不增加结果导向 launch gate。
 
-检查项只包括会影响可比性的身份：variant、model seed、data seed、manifest hash、protocol total epochs、evaluator identity。不要增加与模型结论无关的额外 launch gate。
+---
 
-六行 audit 全部通过：manifest 前缀 367b13 实测一致、身份字段仅 variant/seed 不同。
-协议冻结详情见 `research/F1-protocol-freeze.md`；启动器为
-`scripts/trajlg_formal_launch.py`（resolve→audit→注册→发射，复刻 P1 启动配方）。
+## Phase F2 — Resume and Complete A2/A3 Formal Training
 
-## Phase F2 — Train A2/A3
+### F2.0 Current incident state
 
-建议按 seed 成对启动，便于后续 same-seed delta：
+2026-08-26 用户指令停止全部训练：
 
-1. [x] A2-seed6 + A3-seed6；
-2. [x] A2-seed42 + A3-seed42；
-3. [x] A2-seed7777 + A3-seed7777。
+- A2×3 中断于 epoch 16 左右，已进入 mixed 阶段；
+- A3×3 中断于 epoch 13 左右，位于 `-28 dB` 阶段；
+- 六个 `last.ckpt`、optimizer state、run config、audit、launch log 均保留；
+- 当前中断 checkpoint **不是** 正式 P4 endpoint，不得用于最终 G1 判定。
 
-（2026-08-26 六行已并行发射于 GPU0–5，首检健康：epoch 9–11/27、课程阶段切换
-正确、loss 有限。运行登记、工件布局差异与结束后整理步骤见
-`research/F2-run-registry.md`。）
+详见 `research/F2-interruption-record.md`。
 
-**[2026-08-26 中断]** 用户指令停止全部训练：六行分别中断于 epoch 13（A3×3，
--28 段第 1 轮）与 epoch 16（A2×3，mixed 段第 2 轮）。P4 cohort 未完成，
-中断点 checkpoint 不具正式终点效力，Gate F3 判定材料不存在。现场、影响与
-三个后续选项见 `research/F2-interruption-record.md`，待用户决定，
-未做任何静默处置。
+### F2.1 G0 — Resume integrity check
+
+在恢复任何训练前，仅核对会影响 cohort 身份和课程连续性的项目：
+
+- [ ] run path 与 variant 对应正确；
+- [ ] model seed / data seed 与冻结协议一致；
+- [ ] semantic-v3 manifest/hash 一致；
+- [ ] `last.ckpt` 可加载，optimizer state 存在；
+- [ ] restored `current_epoch/global_step` 与中断记录一致；
+- [ ] curriculum callback/state 能从 restored epoch 进入正确阶段；
+- [ ] code/evaluator identity 与冻结 P4 cohort 一致。
+
+**G0 判定：**
+
+- 全部可可靠恢复 → same-identity resume；
+- 任一关键状态无法恢复 → 不拼接不完整 run，记录 incident，并使用完全相同 frozen identity 重跑该 run；
+- 禁止因为结果差或曲线慢而改协议、补 epoch、改单独 seed。
+
+### F2.2 Resume order
+
+优先按 same-seed pair 恢复，便于后续 paired delta：
+
+1. [ ] A2-seed6 + A3-seed6；
+2. [ ] A2-seed42 + A3-seed42；
+3. [ ] A2-seed7777 + A3-seed7777。
+
+允许按可用 GPU 并行，但不得修改每个 run 的 identity。
+
+### F2.3 Runtime handling
 
 每个 run：
 
-- [x] 记录 resolved config / git state / manifest / seed / stage trace（audit.json/run_config.json/launch.log）；
-- [ ] 训练 27 epochs，不根据中途曲线改变预算；
-- [ ] 保存正式 checkpoint 与 raw count artifacts；
-- [ ] 统一评估 Exact、±2bin、robust/per-SNR、H0；
-- [ ] 记录参数量与同一硬件下效率。
+- [ ] resume 后只做一次启动健康检查：checkpoint 加载、epoch/global_step、当前 curriculum stage、loss finite、显存/进程正常；
+- [ ] 健康后后台持续训练，不高频轮询，不根据中间指标干预；
+- [ ] 训练到严格 epoch 27；
+- [ ] 保存 last/final checkpoint 与已有 raw count/eval artifacts；
+- [ ] 若基础设施异常，记录 incident，按 frozen identity 恢复；
+- [ ] 若只是模型表现差，不停止、不修改。
 
-## Phase F3 — Decide Final TrajLG Structure
+### F2.4 Formal evaluation after completion
 
-生成：
+六个 run 全部完成后，统一产出：
 
-- [ ] A2/A3 per-seed table；
+- [ ] Exact precision / recall / F1；
+- [ ] ±2bin F1 与 exact-to-tolerant gap；
+- [ ] robust F1 / per-SNR；
+- [ ] H0 sample FAR；
+- [ ] 参数量与统一硬件 latency/throughput；
+- [ ] raw counts 与 evaluator provenance。
+
+---
+
+## Phase F3 — Critical Experiment E2: Decide A2 vs A3
+
+这是本文最关键的结构因果实验。
+
+### F3.1 Required tables
+
+- [ ] A2/A3 per-seed formal table；
 - [ ] `A3-A2` same-seed delta table；
 - [ ] mean/std；
 - [ ] robust/per-SNR/H0 supporting table；
 - [ ] Exact-vs-tolerant gap table。
 
-**Gate F1/F3**：
+### F3.2 G1 — Final structure gate
 
-- A3 总体保持正向且没有系统性 robust/H0 退化 -> `TrajLG-final=A3`；
-- 否则 -> `TrajLG-final=A2`。
+Primary：Exact F1 的 three-seed paired evidence。
 
-决策后冻结结构。不要继续 A4/A5，也不要在这里引入 DSwin、改 loss 或补 epoch。
+Supporting：robust/per-SNR、±2bin gap、H0 FAR。
 
-## Phase F4 — Train Current Baselines
+判定：
 
-最终 TrajLG 已经有三个正式 seed，不重复训练。
+- A3 在三种子总体保持对 A2 的正向价值，且不存在系统性的 robust/H0 退化 → `TrajLG-final=A3`；
+- 否则 → `TrajLG-final=A2`。
 
-新增：
+G1 不设置机械的逐指标数值阈值；重点看方向是否跨 seed 稳定、是否存在明显系统性代价。
 
-- [ ] FreqLineNetV3-current seed 6；
-- [ ] FreqLineNetV3-current seed 42；
-- [ ] FreqLineNetV3-current seed 7777；
-- [ ] BiEGPGLGNetLite-current seed 6；
-- [ ] BiEGPGLGNetLite-current seed 42；
-- [ ] BiEGPGLGNetLite-current seed 7777。
+### F3.3 Freeze after G1
 
-使用与 F2 相同的数据身份、P4 protocol、验证 population 和统一 evaluator。若某模型需要 family-specific construction adapter，只允许改变模型构造所必需的字段，不改变训练难度或评价规则。
+- [ ] 写明最终 `TrajLG-final=A2` 或 `A3`；
+- [ ] 冻结结构；
+- [ ] 不继续 A4/A5；
+- [ ] 不引入 DSwin/deformable sampling；
+- [ ] 不改 loss；
+- [ ] 不根据结果补 epoch。
+
+---
+
+## Phase F4 — Critical Experiment E3: Current-code Baseline Benchmark
+
+最终 TrajLG 的三个正式 seeds 直接复用 F2 winner，不重复训练。
+
+新增 baseline：
+
+- [ ] `FreqLineNetV3-current` seed 6；
+- [ ] `FreqLineNetV3-current` seed 42；
+- [ ] `FreqLineNetV3-current` seed 7777；
+- [ ] `BiEGPGLGNetLite-current` seed 6；
+- [ ] `BiEGPGLGNetLite-current` seed 42；
+- [ ] `BiEGPGLGNetLite-current` seed 7777。
+
+统一：
+
+- P4 data identity；
+- model seeds；
+- validation population；
+- threshold/post-processing；
+- evaluator；
+- hardware efficiency measurement protocol。
+
+若某模型需要 family-specific construction adapter，只允许修改模型构造必需字段，不改变训练难度或评价规则。
+
+---
 
 ## Phase F5 — Final Benchmark Report
 
-### F5.1 Main table
+### F5.1 Main model-family table
 
-三模型 × 三 seed：
+三模型 × 三 seeds：
 
-- FreqLineNetV3-current；
-- BiEGPGLGNetLite-current；
-- TrajLG-final。
+- `FreqLineNetV3-current`；
+- `BiEGPGLGNetLite-current`；
+- `TrajLG-final`。
 
 报告：
 
 - Exact precision/recall/F1；
-- ±2bin F1 / gap；
-- robust F1 / per-SNR；
-- H0 FAR；
 - mean/std；
-- same-seed TrajLG-vs-B0、TrajLG-vs-FreqLine delta；
-- 参数量、统一硬件 latency/throughput。
+- same-seed TrajLG-vs-B0 / TrajLG-vs-FreqLine delta；
+- ±2bin F1 / gap；
+- robust/per-SNR；
+- H0 FAR；
+- params；
+- unified latency/throughput。
 
 ### F5.2 Historical context
 
-- [ ] 将旧 FreqLine `0.9303` 只放入独立 historical-reference section；
-- [ ] 明确它与当前 semantic-v3/evaluator/protocol 不同，不进入正式统计。
+- [ ] 旧 FreqLine `val_line_f1=0.9303` 只放在 historical-reference 区域；
+- [ ] 明确其 protocol/data/evaluator 身份不同；
+- [ ] 不进入 current-code mean/std 或 paired delta。
 
-## Phase F6 — Mechanism Probes and Qualitative Evidence
+---
 
-不新增训练：
+## Phase F6 — Critical Evidence E1/E4 and Mechanism Validation
 
-- [ ] 对 TrajLG-final seed 6/42/7777 运行适用 inference probes；
-- [ ] 汇总 baseline vs No-Alignment / No-Memory / No-Restore 的 Exact F1 与输出变化；
-- [ ] 判断 ablation invariance 是否跨 seed 持续；
-- [ ] 若现有 metadata 可靠，按固定规则选少量 stable/drift/weak-or-reappearance/H0 案例；
-- [ ] 生成用于父任务/论文讨论的机制说明，不用案例重新选择模型。
+全部基于现有 checkpoint / validation data，**不新增训练**。
 
-## Phase F7 — Handoff to Parent
+### F6.1 E1 — Trajectory alignment necessity
+
+- [ ] 从已有统一 screening / strict endpoint 工件抽取 A1 vs A2；
+- [ ] 明确 A1=blind L3 temporal control，A2=explicit cross-time/cross-frequency alignment；
+- [ ] 只用于支持“trajectory correspondence/alignment 必要”，不把 A1 重新加入正式 cohort。
+
+### F6.2 E4 — Where does global trajectory evidence help?
+
+若现有 metadata 可靠：
+
+- [ ] 固定规则拆分 stable/easy、weak/low-SNR、drift、interrupted/reappearance、H0；
+- [ ] 比较 A2 vs A3，重点记录 `A3-A2`；
+- [ ] 检查 global evidence 的收益是否集中在 local evidence 弱、漂移或短时缺失场景；
+- [ ] 不用这些子集重新选择模型。
+
+若 metadata 不可靠：
+
+- [ ] 不重新生成数据；
+- [ ] 使用 per-SNR formal metrics + 少量固定 qualitative examples 替代；
+- [ ] 在文档中显式记录该限制。
+
+### F6.3 G2 — Claim-strength gate
+
+对 `TrajLG-final` seed 6/42/7777 运行适用的 inference probes：
+
+- [ ] No-Alignment；
+- [ ] No-Memory；
+- [ ] No-Restore；
+- [ ] 汇总 Exact F1 与输出变化；
+- [ ] 判断 ablation dependence / invariance 是否跨 seed 可重复。
+
+判定：
+
+- 若关闭模块后跨 seed 均有可重复变化 → 可按实际幅度表述 runtime global-to-local restoration；
+- 若 inference ablation invariance 持续 → 机制表述收敛为 `trajectory-consistent representation shaping / local-global co-adaptation`；
+- 不得在缺乏证据时声称 runtime 主动“找回缺失线谱”。
+
+### F6.4 Qualitative cases
+
+按固定规则选少量案例：
+
+- stable line；
+- drift line；
+- weak / low-SNR；
+- interrupted/reappearance（仅 metadata 可靠时）；
+- H0。
+
+用于展示：
+
+```text
+input
+→ local evidence
+→ trajectory/global evidence or diagnostics
+→ restored/final prediction
+```
+
+案例只解释机制，不用于重新挑选模型。
+
+---
+
+## Phase F7 — Paper-facing Handoff
 
 - [ ] 写 `research/formal-benchmark-summary.md`；
 - [ ] 写 artifact index；
-- [ ] 明确最终结构是 A2 或 A3；
-- [ ] 给每个保留模块写一句“为什么需要”和对应实验依据；
-- [ ] 给删除/未继续模块写一句“为什么不保留”；
-- [ ] 明确机制限制：runtime retrieval 是否得到证据；
-- [ ] 把最终结果交回 `08-25-trajlg-structure-validation` 做论文故事汇总。
+- [ ] 更新 `research/paper-story-and-critical-evidence.md` 的最终结果段；
+- [ ] 明确最终结构 A2/A3；
+- [ ] 为每个保留模块写“科学问题 → 模块 → 关键实验 → 证据”；
+- [ ] 为 A4/A5/DSwin 写清楚为什么不进入本任务；
+- [ ] 明确 G2 对机制 claim 的约束；
+- [ ] handoff 到父任务 `08-25-trajlg-structure-validation`。
 
-## Minimal Gates
+最终论文叙事固定为三个递进问题：
 
-本任务只有两个性能相关 gate：
+1. **Local evidence is precise but fragile**；
+2. **Trajectory correspondence answers where the same line moved**；
+3. **Trajectory-level global evidence selectively restores uncertain local evidence**。
 
-1. F0：严格 5 轮 checkpoint 是否推翻当前 survivor；
-2. F3：A3 多种子正式结果是否稳定值得保留。
+术语约束：使用 `trajectory-level existence evidence` / `global trajectory-consistency evidence`，不写不存在的独立 `global existence prediction head`。
 
-其余 audit 只用于保证不同模型确实在同一实验身份下运行，不新增结果导向的防御性门禁。
+---
+
+## Minimal Gates Summary
+
+本任务只有：
+
+1. **G0 Cohort integrity**：中断 run 是否能 same-identity resume；
+2. **G1 Final structure**：A3 是否在正式三种子下值得相对 A2 保留；
+3. **G2 Claim strength**：inference probe 证据允许多强的 runtime restoration 叙述。
+
+其中 G0 是执行完整性检查，G2 只约束论文 claim；真正决定结构的性能门禁只有 G1。
+
+---
 
 ## Explicitly Not Run
 
-- A1 三种子；
+- A1 三种子正式训练；
 - A4 三种子；
 - A5a/A5b；
 - A3+ThinDecoder 临时变体；
-- DSwin/deformable offset；
+- DSwin / deformable fractional offset；
+- memory token/head/layer/lag sweep；
 - loss/hyperparameter sweep；
-- outcome-driven epoch extensions。
+- dataset regeneration；
+- outcome-driven epoch extensions；
+- 因中间曲线好坏选择性停止或只重跑表现差的 seed。
