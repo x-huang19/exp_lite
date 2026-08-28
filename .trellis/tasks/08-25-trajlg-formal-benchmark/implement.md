@@ -87,13 +87,13 @@
 
 在恢复任何训练前，仅核对会影响 cohort 身份和课程连续性的项目：
 
-- [ ] run path 与 variant 对应正确；
-- [ ] model seed / data seed 与冻结协议一致；
-- [ ] semantic-v3 manifest/hash 一致；
-- [ ] `last.ckpt` 可加载，optimizer state 存在；
-- [ ] restored `current_epoch/global_step` 与中断记录一致；
-- [ ] curriculum callback/state 能从 restored epoch 进入正确阶段；
-- [ ] code/evaluator identity 与冻结 P4 cohort 一致。
+- [x] run path 与 variant 对应正确；
+- [x] model seed / data seed 与冻结协议一致；
+- [x] semantic-v3 manifest/hash 一致；
+- [x] `last.ckpt` 可加载，optimizer state 存在；
+- [x] restored `current_epoch/global_step` 与中断记录一致；
+- [x] curriculum callback/state 能从 restored epoch 进入正确阶段；
+- [x] code/evaluator identity 与冻结 P4 cohort 一致。
 
 **G0 判定：**
 
@@ -105,9 +105,9 @@
 
 优先按 same-seed pair 恢复，便于后续 paired delta：
 
-1. [ ] A2-seed6 + A3-seed6；
-2. [ ] A2-seed42 + A3-seed42；
-3. [ ] A2-seed7777 + A3-seed7777。
+1. [x] A2-seed6 + A3-seed6；
+2. [x] A2-seed42 + A3-seed42；
+3. [x] A2-seed7777 + A3-seed7777。
 
 允许按可用 GPU 并行，但不得修改每个 run 的 identity。
 
@@ -115,7 +115,7 @@
 
 每个 run：
 
-- [ ] resume 后只做一次启动健康检查：checkpoint 加载、epoch/global_step、当前 curriculum stage、loss finite、显存/进程正常；
+- [x] resume 后只做一次启动健康检查：checkpoint 加载、epoch/global_step、当前 curriculum stage、loss finite、显存/进程正常；
 - [ ] 健康后后台持续训练，不高频轮询，不根据中间指标干预；
 - [ ] 训练到严格 epoch 27；
 - [ ] 保存 last/final checkpoint 与已有 raw count/eval artifacts；

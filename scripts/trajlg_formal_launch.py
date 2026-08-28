@@ -77,26 +77,42 @@ def main() -> int:
     parser.add_argument("--num-workers", type=int, default=12)
     parser.add_argument("--gpu", default="0", help="CUDA_VISIBLE_DEVICES for --execute")
     parser.add_argument("--execute", action="store_true", help="launch training after audit passes")
+    parser.add_argument("--resume", action="store_true", help="resume from existing last.ckpt in run dir")
     args = parser.parse_args()
 
     config = resolve_run_config(args.rung, args.protocol, args.model_seed)  # validates seeds/epochs
     run_name = f"{args.protocol}_{args.rung}_seed{args.model_seed}"
     run_dir = os.path.join(args.run_root, run_name)
 
-    ckpt_dir = os.path.join(run_dir, "lightning_logs", "version_0", "checkpoints")
-    if os.path.isdir(ckpt_dir) and os.listdir(ckpt_dir):
-        print(f"REFUSING: {run_dir} already holds checkpoints", file=sys.stderr)
-        return 3
+    resume_ckpt = None
+    if args.resume:
+        import glob
+        ckpts = glob.glob(os.path.join(run_dir, "**", "last.ckpt"), recursive=True)
+        if not ckpts:
+            print(f"ERROR: No last.ckpt found in {run_dir} to resume", file=sys.stderr)
+            return 2
+        resume_ckpt = os.path.abspath(ckpts[0])
+        print(f"# Found resume checkpoint: {resume_ckpt}")
+    else:
+        ckpt_dir = os.path.join(run_dir, "lightning_logs", "version_0", "checkpoints")
+        if os.path.isdir(ckpt_dir) and os.listdir(ckpt_dir):
+            print(f"REFUSING: {run_dir} already holds checkpoints; pass --resume to continue", file=sys.stderr)
+            return 3
     os.makedirs(run_dir, exist_ok=True)
 
     audit_run_config(config, run_dir=run_dir, manifest_path=args.manifest)  # raises on problems
     with open(os.path.join(run_dir, "run_config.json"), "w", encoding="utf-8") as handle:
         json.dump({**config, "provenance": build_provenance(REPO_ROOT)}, handle, indent=2)
 
+    overrides = build_overrides(config, args.model_seed, args.num_workers)
+    if resume_ckpt:
+        overrides.append(f"checkpoint={resume_ckpt}")
+        overrides.append("resume=true")
+
     command = (
         f"CUDA_VISIBLE_DEVICES={args.gpu} {sys.executable} "
         f"{os.path.join(REPO_ROOT, 'train.py')} --config-name {args.config_name} "
-        + " ".join(build_overrides(config, args.model_seed, args.num_workers))
+        + " ".join(overrides)
     )
     print("# run dir:", run_dir)
     print(command)
@@ -104,7 +120,11 @@ def main() -> int:
         print("# dry-run: pass --execute to launch from inside the run directory")
         return 0
 
-    with open(os.path.join(run_dir, "launch.log"), "w", encoding="utf-8") as log:
+    log_mode = "a" if args.resume else "w"
+    with open(os.path.join(run_dir, "launch.log"), log_mode, encoding="utf-8") as log:
+        if args.resume:
+            log.write(f"\n\n# --- RESUMING FROM {resume_ckpt} ---\n")
+            log.flush()
         proc = subprocess.run(command, shell=True, cwd=run_dir, stdout=log, stderr=subprocess.STDOUT)
     print(f"# exit code: {proc.returncode}; log: {os.path.join(run_dir, 'launch.log')}")
     return proc.returncode

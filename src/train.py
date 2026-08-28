@@ -228,6 +228,12 @@ def save_best_checkpoint_manifest(trainer, cfg: DictConfig, run_dir=None):
 
 
 def fit_and_save(trainer, task, dataset, cfg: DictConfig, ckpt_path: str = None) -> None:
+    if ckpt_path is None:
+        ckpt_path = cfg.get("resume_checkpoint", None)
+        if ckpt_path is None and bool(cfg.get("resume", False)):
+            ckpt_path = cfg.get("checkpoint", None)
+        if ckpt_path is None:
+            ckpt_path = cfg.get("ckpt_path", None)
     trainer.fit(task, datamodule=dataset, ckpt_path=ckpt_path)
     if bool(getattr(trainer, "is_global_zero", _is_main_process())):
         log_dir = Path(trainer.logger.log_dir)
