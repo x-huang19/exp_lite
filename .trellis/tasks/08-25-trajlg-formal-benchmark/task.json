@@ -1,8 +1,8 @@
 {
   "id": "trajlg-formal-benchmark",
   "name": "trajlg-formal-benchmark",
-  "title": "TrajLG formal benchmark and final model selection",
-  "description": "Confirm the A2-vs-A3 core structure under the formal multi-seed curriculum, then compare the frozen TrajLG winner with current FreqLineNetV3 and BiEGPGLGNetLite under one protocol.",
+  "title": "TrajLG formal benchmark and adaptive final model selection",
+  "description": "Finish the frozen P4 A2-vs-A3 core on GPU4-5, run only necessary Exact/H0 diagnostics, then follow the predefined minimal branch to final TrajLG and a two-seed current-code benchmark with third seed only on disagreement.",
   "status": "in_progress",
   "dev_type": null,
   "scope": null,
@@ -24,12 +24,18 @@
     ".trellis/tasks/08-25-trajlg-formal-benchmark/prd.md",
     ".trellis/tasks/08-25-trajlg-formal-benchmark/design.md",
     ".trellis/tasks/08-25-trajlg-formal-benchmark/implement.md",
+    ".trellis/tasks/08-25-trajlg-formal-benchmark/research/adaptive-gpu45-execution-plan.md",
+    ".trellis/tasks/08-25-trajlg-formal-benchmark/research/dsh-background-job-execution.md",
     ".trellis/tasks/08-25-trajlg-formal-benchmark/research/paper-story-and-critical-evidence.md",
-    ".trellis/tasks/08-25-trajlg-formal-benchmark/research/F2-interruption-record.md",
-    ".trellis/tasks/08-25-trajlg-formal-benchmark/research/F2-run-registry.md"
+    ".trellis/tasks/08-25-trajlg-formal-benchmark/research/F1-protocol-freeze.md",
+    ".trellis/tasks/08-25-trajlg-formal-benchmark/research/F2-run-registry.md",
+    ".trellis/tasks/08-25-trajlg-formal-benchmark/research/F2-gpu0-3-interruption-record.md"
   ],
-  "notes": "Current execution point: same-identity resume the six interrupted A2/A3 P4 runs from their preserved last.ckpt, complete strict 27 epochs, then apply G1. Do not expand A4/A5/DSwin/loss/hyperparameter search in this task.",
+  "notes": "Hard compute contract: use GPU4 and GPU5 only. Current execution point: resume P4_A2_seed42 on GPU4 and P4_A3_seed42 on GPU5 from preserved last.ckpt, complete strict epoch 27, then evaluate all six strict-last checkpoints and apply G1. Follow-up experiments use seed42 -> seed6 -> seed7777 only on disagreement. Do not expand A4/A5/DSwin/loss/hyperparameter search. Use DSH run_in_background + tool-jobs completion wakeup; do not busy-poll long training.",
   "meta": {
-    "depends_on": "08-25-trajlg-structure-screening"
+    "depends_on": "08-25-trajlg-structure-screening",
+    "allowed_gpus": [4, 5],
+    "seed_policy": "42->6->7777_only_on_disagreement",
+    "execution_plan": "research/adaptive-gpu45-execution-plan.md"
   }
 }
