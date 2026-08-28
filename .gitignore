@@ -19,6 +19,7 @@ model/*
 *.onnx
 *logs/
 outputs/
+.codegraph/
 # # folder
 # /analysis
 # /data
