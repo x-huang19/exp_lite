@@ -20,8 +20,15 @@
   "subtasks": [],
   "children": [],
   "parent": "08-25-trajlg-structure-validation",
-  "relatedFiles": [],
-  "notes": "",
+  "relatedFiles": [
+    ".trellis/tasks/08-25-trajlg-formal-benchmark/prd.md",
+    ".trellis/tasks/08-25-trajlg-formal-benchmark/design.md",
+    ".trellis/tasks/08-25-trajlg-formal-benchmark/implement.md",
+    ".trellis/tasks/08-25-trajlg-formal-benchmark/research/paper-story-and-critical-evidence.md",
+    ".trellis/tasks/08-25-trajlg-formal-benchmark/research/F2-interruption-record.md",
+    ".trellis/tasks/08-25-trajlg-formal-benchmark/research/F2-run-registry.md"
+  ],
+  "notes": "Current execution point: same-identity resume the six interrupted A2/A3 P4 runs from their preserved last.ckpt, complete strict 27 epochs, then apply G1. Do not expand A4/A5/DSwin/loss/hyperparameter search in this task.",
   "meta": {
     "depends_on": "08-25-trajlg-structure-screening"
   }
