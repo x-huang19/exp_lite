@@ -87,11 +87,11 @@ def main() -> int:
     resume_ckpt = None
     if args.resume:
         import glob
-        ckpts = glob.glob(os.path.join(run_dir, "**", "last.ckpt"), recursive=True)
+        ckpts = sorted(glob.glob(os.path.join(run_dir, "**", "last.ckpt"), recursive=True), key=os.path.getmtime)
         if not ckpts:
             print(f"ERROR: No last.ckpt found in {run_dir} to resume", file=sys.stderr)
             return 2
-        resume_ckpt = os.path.abspath(ckpts[0])
+        resume_ckpt = os.path.abspath(ckpts[-1])
         print(f"# Found resume checkpoint: {resume_ckpt}")
     else:
         ckpt_dir = os.path.join(run_dir, "lightning_logs", "version_0", "checkpoints")

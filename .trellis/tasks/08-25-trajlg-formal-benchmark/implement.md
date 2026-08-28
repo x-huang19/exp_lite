@@ -121,12 +121,12 @@ wait "$pid_a3"; s2=$?
 
 ## F2.3 One startup health check only
 
-- [ ] checkpoint 路径正确；
-- [ ] restored epoch/global_step 与 interruption record 一致；
-- [ ] optimizer state 恢复；
-- [ ] curriculum 处于正确 mixed stage；
-- [ ] loss finite；
-- [ ] GPU4/5 进程正确。
+- [x] checkpoint 路径正确；
+- [x] restored epoch/global_step 与 interruption record 一致；
+- [x] optimizer state 恢复；
+- [x] curriculum 处于正确 mixed stage；
+- [x] loss finite；
+- [x] GPU4/5 进程正确。
 
 健康后不看中间 F1 干预训练。
 
