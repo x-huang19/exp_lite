@@ -45,13 +45,31 @@ PROTOCOLS: Dict[str, Dict[str, Any]] = {
         ],
         "model_seeds": [6, 42, 7777],
     },
+    # P5_H0 single-factor protocol correction (h0_ratio 0.10 -> 0.20).
+    "P5_H0": {
+        "stages": [
+            {"kind": "fixed", "snrs": [-20], "epochs": 3},
+            {"kind": "fixed", "snrs": [-22], "epochs": 3},
+            {"kind": "fixed", "snrs": [-24], "epochs": 3},
+            {"kind": "fixed", "snrs": [-26], "epochs": 3},
+            {"kind": "fixed", "snrs": [-28], "epochs": 3},
+            {"kind": "mixed", "snrs": [-28, -19], "epochs": 12},
+        ],
+        "model_seeds": [6, 42, 7777],
+        "overrides": [
+            "data.dataset.h0_ratio=0.20",
+            "data.dataset.target_h0_ratio=0.20",
+        ],
+    },
 }
 
 RUNG_REGISTRY: Dict[str, Dict[str, Any]] = {
     "B0": {"family": "bi_eg_pglg_lite", "model_target": "src.model.BiEGPGLGNetLite.BiEGPGLGNetLiteConfig"},
+    "FREQ": {"family": "freq_line_v3", "model_target": "src.model.FreqLineNetV3.FreqLineNetV3Config"},
     "A1": {"family": "trajlg", "experiment_variant": "A1"},
     "A2": {"family": "trajlg", "experiment_variant": "A2"},
     "A3": {"family": "trajlg", "experiment_variant": "A3"},
+    "A3LP": {"family": "trajlg", "experiment_variant": "A3LP"},
     "A4": {"family": "trajlg", "experiment_variant": "A4"},
     "A5a": {"family": "trajlg", "experiment_variant": "A5a"},
     "A5b": {"family": "trajlg", "experiment_variant": "A5b"},

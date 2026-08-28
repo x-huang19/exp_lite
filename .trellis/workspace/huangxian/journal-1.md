@@ -81,10 +81,50 @@
 
 ### Status
 
-[OK] **In Progress** (Phase F2/F3)
+[OK] **Completed**
 
 ### Next Steps
 
-- 待 GPU 0-3 算力空闲后，同身份续训完成 `P4_A2_seed42` (补 6 轮) 与 `P4_A3_seed42` (补 10 轮)；
-- 汇总 3-seed paired delta 主表，执行 G1 结构门禁决策（冻结 TrajLG-final）；
-- 统一运行 current-code baseline（FreqLineNetV3 与 BiEGPGLGNetLite）三 Seed 评测，产出最终模型主表。
+- 推进 Phase F3/F4 判定与 Phase FP 协议修正探测
+
+
+
+## Session 3: P4 六组全量严格终点评估、G1 判定、D1 阈值扫描与 P5_H0 探测启动
+
+**Date**: 2026-08-28
+**Task**: TrajLG formal benchmark and adaptive model selection (`08-25-trajlg-formal-benchmark`)
+**Branch**: `exp`
+
+### Summary
+
+完成 P4 cohort 全部 6 个 run（A2/A3 × 3 seeds）的严格第 27 轮终点评估，输出完整成对对照主表；执行 Gate G1 结构分类判定为 `G1_CLASS = LOCALIZATION_MISMATCH`；执行 D1 H0 阈值扫描判定为 `PROTOCOL_STATE = P4_H0_PROTOCOL_FAILURE`；按自适应计划注册 `P5_H0` 单因子修正协议并实现 `A3LP` 结构，成功在 GPU 4 启动单 run 探测 `P5_H0 A2 seed42`。
+
+### Main Progress & Key Findings
+
+1. **P4 严格终点成对评估 (Phase F3)**:
+   - 全 6 个 run 均已完成严格 27 轮训练并在统一评估器下完成 strict last 评测；
+   - A2 Strict-Last Exact F1: Seed 6=`0.4705`, Seed 42=`0.6458`, Seed 7777=`0.5353` (均值 `0.5505 ± 0.0724`)；
+   - A3 Strict-Last Exact F1: Seed 6=`0.4141`, Seed 42=`0.6016`, Seed 7777=`0.5028` (均值 `0.5062 ± 0.0766`)；
+   - **成对差分 $\Delta(A3 - A2)$**:
+     - $\Delta\text{Exact F1} = -4.43 \pm 0.97$ 点（3/3 seeds 均为负）；
+     - $\Delta\text{F1@2bin} = +1.03 \pm 1.83$ 点（2/3 seeds 为正：Seed 6 为 $+2.16$, Seed 7777 为 $+2.48$）；
+     - $\Delta\text{Gap} = -5.47 \pm 2.02$ 点；
+   - **Gate G1 判定**: 满足 G1-B 准则，正式分类为 **`G1_CLASS = LOCALIZATION_MISMATCH`**（轨迹 Memory 提供宽松容差长程增益，但加性恢复损伤窄带精确坐标）。
+
+2. **D1 H0 阈值扫描诊断 (Phase F4)**:
+   - A2 / A3 的 3-seed 中位数 H0 FAR 分别为 `0.7383` 和 `0.8667`（均 $>0.50$），触发 D1 阈值扫描；
+   - 实现 `scripts/trajlg_threshold_diagnostic.py` 并对 6 组运行执行 0.50~0.70 阈值扫描；
+   - 结果表明：抑制 H0 FAR 至 $\le 0.20$ 需提高阈值至 0.70，但此时 Exact F1 剧烈恶化超过 20 点（远超 $\le 0.02$ 容忍度）；
+   - **协议判定**: 确认为 **`PROTOCOL_STATE = P4_H0_PROTOCOL_FAILURE`**（非单纯校准偏移，系训练期负样本暴露不足）。
+
+3. **Phase FP 协议修正与 A3LP 结构实现**:
+   - 依据自适应执行计划，注册 `P5_H0` 单因子修正协议（唯一变量：`h0_ratio=0.20`, `target_h0_ratio=0.20`）；
+   - 在 `src/module/blocks/relation_gated_restore.py` 与 `src/model/BiEGTrajLGNet.py` 中实现 `A3LP`（`local_modulation` 乘性一致性校准分支）；
+   - 单元测试全量 129 项通过（`pytest tests/` 100% PASS）；
+   - 在 GPU 4 启动单 run 探测 `P5_H0 A2 seed42`（DSH Job ID: `bash-5`），首检显示 `actual_h0_ratio=0.20` 正常加载，损失平稳收敛。
+
+### Next Steps
+
+- 等待 `P5_H0 A2 seed42` 训练与严格评估完成；
+- 检查 P5-1 探测门禁：H0 FAR 是否下降 $\ge 50\%$ 且 Exact F1 下降 $\le 0.02$；
+- 探测通过后推进 `P5_H0 A3LP seed42` 与后续基线横评。

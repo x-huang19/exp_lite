@@ -89,7 +89,8 @@ def resolve_run_config(rung: str, protocol: str, model_seed: int) -> Dict[str, A
     """Single source of truth for one experiment row (no training side effects)."""
     rung_info = get_rung(rung)
     machine = ProtocolStateMachine(protocol)
-    seeds = get_protocol(protocol)["model_seeds"]
+    protocol_info = get_protocol(protocol)
+    seeds = protocol_info["model_seeds"]
     if int(model_seed) not in [int(s) for s in seeds]:
         raise ValueError(f"model_seed {model_seed} not declared for {protocol}: {seeds}")
     return {
@@ -100,6 +101,7 @@ def resolve_run_config(rung: str, protocol: str, model_seed: int) -> Dict[str, A
         "model_seed": int(model_seed),
         "data_seed": DATA_SEED,
         "total_epochs": machine.total_epochs,
+        "protocol_overrides": list(protocol_info.get("overrides", [])),
         "stage_boundaries": [
             {"start_epoch": start, **stage} for start, stage in machine.boundaries()
         ],

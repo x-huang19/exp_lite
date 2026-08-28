@@ -119,16 +119,18 @@ _TRAJLG_VARIANT_PLANS: Dict[str, Dict[str, Any]] = {
     # A2: A1 + correlation volume and soft trajectory alignment, same readout.
     "A2": {"correlation": True, "mixer": True, "memory": False, "restore_stages": [], "thin_decoder": False, "thin_head": False},
     # A3: A2 + compact memory with the minimal Restore-L3 readout.
-    "A3": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2], "thin_decoder": False, "thin_head": False},
+    "A3": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2], "thin_decoder": False, "thin_head": False, "restore_mode": "additive"},
+    # A3LP: A3 with local-modulation restore (multiplicative agreement calibration without additive drift).
+    "A3LP": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2], "thin_decoder": False, "thin_head": False, "restore_mode": "local_modulation"},
     # A4: A3 + Restore-L2 fine-scale readout.
-    "A4": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2, 1], "thin_decoder": False, "thin_head": False},
+    "A4": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2, 1], "thin_decoder": False, "thin_head": False, "restore_mode": "additive"},
     # A5a: A4 + directional thin-line decoder refinement.
-    "A5a": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2, 1], "thin_decoder": True, "thin_head": False},
+    "A5a": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2, 1], "thin_decoder": True, "thin_head": False, "restore_mode": "additive"},
     # A5b: A5a + ThinLineHead.
-    "A5b": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2, 1], "thin_decoder": True, "thin_head": True},
+    "A5b": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2, 1], "thin_decoder": True, "thin_head": True, "restore_mode": "additive"},
 }
 _TRAJLG_VARIANT_PREDECESSOR: Dict[str, Optional[str]] = {
-    "A1": None, "A2": "A1", "A3": "A2", "A4": "A3", "A5a": "A4", "A5b": "A5a",
+    "A1": None, "A2": "A1", "A3": "A2", "A3LP": "A3", "A4": "A3", "A5a": "A4", "A5b": "A5a",
 }
 
 
@@ -229,6 +231,7 @@ class BiEGTrajLGNet(nn.Module):
         # Restore modules for inactive rungs are omitted entirely (S1): no
         # shell parameters, no optimizer entries, no DDP unused-parameter risk.
         self.restore_modules = nn.ModuleDict()
+        restore_mode = str(plan.get("restore_mode", "additive") if plan is not None else "additive")
         for stage in self.restore_stages:
             self.restore_modules[str(stage)] = RelationGatedRestore(
                 local_channels=self.local_channels[stage],
@@ -240,6 +243,7 @@ class BiEGTrajLGNet(nn.Module):
                 use_local_uncertainty=bool(_cfg_get(restore_cfg, "use_local_uncertainty", True)),
                 use_agreement=bool(_cfg_get(restore_cfg, "use_agreement", True)),
                 use_neighborhood_support=bool(_cfg_get(restore_cfg, "use_neighborhood_support", True)),
+                restore_mode=restore_mode,
                 enable=bool(_cfg_get(restore_cfg, "enable", True)),
             )
 

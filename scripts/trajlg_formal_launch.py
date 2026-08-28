@@ -56,11 +56,16 @@ def build_overrides(config: dict, model_seed: int, num_workers: int) -> list:
         overrides.append(f"new_epochs_per_snr={fixed[0]['epochs']}")
     if mixed:
         overrides.append(f"new_mixed_epochs={mixed[0]['epochs']}")
+    for ov in config.get("protocol_overrides", []):
+        overrides.append(ov)
     family = config.get("family")
     if family == "trajlg":
         overrides.append(f"model.pglg.experiment_variant={config['experiment_variant']}")
     elif family == "bi_eg_pglg_lite":
         overrides.append("model=bi_eg_pglg_lite")
+    elif family == "freq_line_v3":
+        overrides.append("model=FreqLineNetV3")
+        overrides.append("find_unused_parameters=true")
     else:
         raise ValueError(f"no launch mapping for family {family!r} yet")
     return overrides
@@ -68,7 +73,7 @@ def build_overrides(config: dict, model_seed: int, num_workers: int) -> list:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rung", required=True, choices=["B0", "A1", "A2", "A3", "A4"])
+    parser.add_argument("--rung", required=True, choices=["B0", "FREQ", "A1", "A2", "A3", "A3LP", "A4", "A5a", "A5b"])
     parser.add_argument("--model-seed", type=int, required=True)
     parser.add_argument("--protocol", default="P4")
     parser.add_argument("--run-root", default=os.path.join(REPO_ROOT, "runs", "trajlg"))

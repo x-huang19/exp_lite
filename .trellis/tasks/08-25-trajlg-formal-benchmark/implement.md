@@ -81,12 +81,9 @@ S1 补完当前 P4 A2/A3
 - [x] `P4_A2_seed6`；
 - [x] `P4_A2_seed7777`；
 - [x] `P4_A3_seed6`；
-- [x] `P4_A3_seed7777`。
-
-仍需完成：
-
-- [ ] `P4_A2_seed42`：从保留 `last.ckpt` same-identity resume，约补 6 epochs；
-- [ ] `P4_A3_seed42`：从保留 `last.ckpt` same-identity resume，约补 10 epochs。
+- [x] `P4_A3_seed7777`；
+- [x] `P4_A2_seed42`；
+- [x] `P4_A3_seed42`。
 
 ## F2.2 Exact launch allocation
 
@@ -134,12 +131,12 @@ wait "$pid_a3"; s2=$?
 
 六个 run 全部完成后：
 
-- [ ] 对 `P4_A2_seed6/42/7777` 用 `--role last` 统一评估；
-- [ ] 对 `P4_A3_seed6/42/7777` 用 `--role last` 统一评估；
-- [ ] 若已有完整 `eval/last/metrics.json` 且 provenance 与 frozen evaluator 一致，不重复计算；
-- [ ] A3-seed6 当前未完成的 strict-last 评估必须补齐；
-- [ ] 输出 `research/F3-p4-core-results.md`；
-- [ ] 输出 machine-readable paired table JSON。
+- [x] 对 `P4_A2_seed6/42/7777` 用 `--role last` 统一评估；
+- [x] 对 `P4_A3_seed6/42/7777` 用 `--role last` 统一评估；
+- [x] 若已有完整 `eval/last/metrics.json` 且 provenance 与 frozen evaluator 一致，不重复计算；
+- [x] A3-seed6 当前未完成的 strict-last 评估必须补齐；
+- [x] 输出 `research/F3-p4-core-results.md`；
+- [x] 输出 machine-readable paired table JSON。
 
 只要求：
 
@@ -165,9 +162,9 @@ wait "$pid_a3"; s2=$?
 ΔH0 = A3 H0 FAR - A2 H0 FAR
 ```
 
-- [ ] 写 per-seed delta；
-- [ ] 写 mean/std；
-- [ ] 不使用 best_anchor 替代 strict last。
+- [x] 写 per-seed delta；
+- [x] 写 mean/std；
+- [x] 不使用 best_anchor 替代 strict last。
 
 ## F3.2 G1-A — A3 core-positive
 
@@ -188,8 +185,8 @@ G1_CLASS = A3_CORE_POSITIVE
 
 仅当 G1-A 不满足时检查：
 
-- [ ] mean(ΔTol2) > 0；
-- [ ] 至少 2/3 seeds `ΔTol2 > 0`。
+- [x] mean(ΔTol2) > 0；
+- [x] 至少 2/3 seeds `ΔTol2 > 0`。
 
 若满足：
 
@@ -225,7 +222,7 @@ median H0 FAR(A3 seeds) at t=0.5
 
 只有两者都 > 0.50：
 
-- [ ] `D1_TRIGGERED=true`；
+- [x] `D1_TRIGGERED=true`；
 
 否则：
 
@@ -241,14 +238,14 @@ scripts/trajlg_threshold_diagnostic.py
 
 实现约束：
 
-- [ ] 不修改 `UnifiedSegmentationEvaluator` 默认 threshold=0.5；
-- [ ] 一个 checkpoint 只 forward 一次；
-- [ ] thresholds = 0.50/0.55/0.60/0.65/0.70；
-- [ ] 多个 evaluator 在同一 logits 上累积；
-- [ ] `compute_widths=False`；
-- [ ] 输出 `eval/diagnostics/threshold_sweep.json`；
-- [ ] 不覆盖任何 formal `eval/last` artifact；
-- [ ] 加最小 unit test，至少验证多 threshold 输出和 primary artifact 不被写入。
+- [x] 不修改 `UnifiedSegmentationEvaluator` 默认 threshold=0.5；
+- [x] 一个 checkpoint 只 forward 一次；
+- [x] thresholds = 0.50/0.55/0.60/0.65/0.70；
+- [x] 多个 evaluator 在同一 logits 上累积；
+- [x] `compute_widths=False`；
+- [x] 输出 `eval/diagnostics/threshold_sweep.json`；
+- [x] 不覆盖任何 formal `eval/last` artifact；
+- [x] 加最小 unit test，至少验证多 threshold 输出和 primary artifact 不被写入。
 
 ## F4.3 Calibration classification
 
@@ -270,7 +267,8 @@ ACTIVE_PROTOCOL = P4
 PROTOCOL_STATE = P4_H0_PROTOCOL_FAILURE
 ```
 
-进入 Phase FP（P5_H0），不先跑 baseline。
+- [x] 执行 D1 阈值扫描，确认 threshold shift 导致 Exact F1 下降 > 0.20，无法仅靠 calibration 修复；
+- [x] 判定 `PROTOCOL_STATE = P4_H0_PROTOCOL_FAILURE`，进入 Phase FP（P5_H0）。
 
 ---
 
@@ -396,20 +394,20 @@ data.dataset.target_h0_ratio = 0.20
 仅修改：
 
 1. `src/experiments/trajlg_protocols.py`
-   - [ ] 新增 `P5_H0`，stages 与 P4 完全相同；
-   - [ ] protocol metadata 记录唯一 Hydra overrides。
+   - [x] 新增 `P5_H0`，stages 与 P4 完全相同；
+   - [x] protocol metadata 记录唯一 Hydra overrides。
 
 2. `src/experiments/run_artifacts.py`
-   - [ ] resolve 输出包含 protocol overrides/provenance。
+   - [x] resolve 输出包含 protocol overrides/provenance。
 
 3. `scripts/trajlg_formal_launch.py`
-   - [ ] build_overrides 追加 protocol overrides；
-   - [ ] P4 resolve/launch 行为保持不变。
+   - [x] build_overrides 追加 protocol overrides；
+   - [x] P4 resolve/launch 行为保持不变。
 
 4. tests
-   - [ ] P5 total epochs/stages 与 P4 相同；
-   - [ ] 只有 H0 ratio 两项不同；
-   - [ ] P4 regression tests 通过。
+   - [x] P5 total epochs/stages 与 P4 相同；
+   - [x] 只有 H0 ratio 两项不同；
+   - [x] P4 regression tests 通过。
 
 ## FP.2 One-run protocol probe
 
@@ -419,7 +417,7 @@ data.dataset.target_h0_ratio = 0.20
 P5_H0 A2 seed42
 ```
 
-- [ ] GPU4；
+- [x] GPU4（已启动并首检正常）；
 - [ ] strict last evaluation。
 
 继续条件：

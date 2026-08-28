@@ -18,5 +18,5 @@ def test_trajectory_model_uses_continuous_new_data_curriculum():
         },
     }
     assert _uses_new_bi_eg_curriculum(cfg)
-    cfg["model"]["_target_"] = "src.model.BiEGPGLGNetLite.BiEGPGLGNetLiteConfig"
+    cfg["model"]["_target_"] = "src.model.FreqLineNetV3.FreqLineNetV3Config"
     assert not _uses_new_bi_eg_curriculum(cfg)

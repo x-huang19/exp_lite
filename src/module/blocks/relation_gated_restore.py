@@ -34,6 +34,7 @@ class RelationGatedRestore(nn.Module):
         use_local_uncertainty: bool = True,
         use_agreement: bool = True,
         use_neighborhood_support: bool = True,
+        restore_mode: str = "additive",
         enable: bool = True,
     ):
         super().__init__()
@@ -43,6 +44,9 @@ class RelationGatedRestore(nn.Module):
         self.use_local_uncertainty = bool(use_local_uncertainty)
         self.use_agreement = bool(use_agreement)
         self.use_neighborhood_support = bool(use_neighborhood_support)
+        self.restore_mode = str(restore_mode).strip().lower()
+        if self.restore_mode not in ("additive", "local_modulation"):
+            raise ValueError(f"unknown restore_mode {restore_mode!r}; expected 'additive' or 'local_modulation'")
         self.enable = bool(enable)
         self.alpha_init = float(alpha_init)
         self.alpha_max = float(alpha_max)
@@ -153,7 +157,10 @@ class RelationGatedRestore(nn.Module):
         relation_gate = self.gate_mlp(gate_input)  # [B, C, T, F]
 
         alpha = self.alpha_max * torch.sigmoid(self.alpha_param)
-        restored = local_feature + alpha * relation_gate * global_context
+        if self.restore_mode == "local_modulation":
+            restored = local_feature * (1.0 + alpha * relation_gate * agreement)
+        else:
+            restored = local_feature + alpha * relation_gate * global_context
 
         with torch.no_grad():
             # Four-state gate buckets based on local evidence and global norm.
@@ -187,5 +194,6 @@ class RelationGatedRestore(nn.Module):
     def extra_repr(self) -> str:
         return (
             f"local_channels={self.local_channels}, memory_dim={self.memory_dim}, "
-            f"alpha_init={self.alpha_init}, alpha_max={self.alpha_max}, enable={self.enable}"
+            f"alpha_init={self.alpha_init}, alpha_max={self.alpha_max}, "
+            f"restore_mode={self.restore_mode!r}, enable={self.enable}"
         )
