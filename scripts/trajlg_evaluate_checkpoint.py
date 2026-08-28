@@ -42,16 +42,24 @@ def load_model(cfg, checkpoint_path: str, device: str):
 
 def evaluate_run(run_dir: str, role: str = "best_anchor", device: str = "cuda:0",
                  inject_h0: bool = True, compute_widths: bool = False) -> dict:
+    import glob
+    run_dir = os.path.abspath(run_dir)
     version_dir = os.path.join(run_dir, "lightning_logs", "version_0")
+    if not os.path.isdir(version_dir):
+        candidates = sorted(glob.glob(os.path.join(run_dir, "outputs", "**", "lightning_logs", "version_0"), recursive=True), key=os.path.getmtime)
+        if candidates:
+            version_dir = candidates[-1]
     config_path = os.path.join(version_dir, "config_final.yaml")
     ckpt_path = os.path.join(version_dir, "checkpoints", f"{role}.ckpt")
     if not os.path.isfile(ckpt_path):
         # Lightning embeds the score in the filename; find by prefix.
-        for name in os.listdir(os.path.dirname(ckpt_path)):
-            if name.startswith(f"{role}-"):
-                ckpt_path = os.path.join(os.path.dirname(ckpt_path), name)
-                break
-    assert os.path.isfile(ckpt_path), f"checkpoint not found for {role} in {run_dir}"
+        ckpt_dir = os.path.join(version_dir, "checkpoints")
+        if os.path.isdir(ckpt_dir):
+            for name in os.listdir(ckpt_dir):
+                if name.startswith(f"{role}-") or name == f"{role}.ckpt":
+                    ckpt_path = os.path.join(ckpt_dir, name)
+                    break
+    assert os.path.isfile(ckpt_path), f"checkpoint not found for {role} in {run_dir} (searched {version_dir})"
 
     cfg = OmegaConf.load(config_path)
     # Wire the semantic-v3 H0 validation population when the run did not
