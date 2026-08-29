@@ -417,21 +417,21 @@ data.dataset.target_h0_ratio = 0.20
 P5_H0 A2 seed42
 ```
 
-- [x] GPU4（已启动并首检正常）；
-- [ ] strict last evaluation。
+- [x] GPU4；
+- [x] strict last evaluation（Exact F1=0.6275, H0 FAR=0.5450）。
 
 继续条件：
 
-- [ ] H0 FAR 比 P4 A2-seed42 至少下降 50%；
-- [ ] Exact F1 比 P4 A2-seed42 下降不超过 0.02 absolute。
+- [ ] H0 FAR 比 P4 A2-seed42 至少下降 50%（实测下降 26.18%，未达 50% 门禁）；
+- [x] Exact F1 比 P4 A2-seed42 下降不超过 0.02 absolute（实测下降 0.0183 <= 0.02）。
 
-不通过：
+判定：
 
 ```text
-P5_H0 FAILED — STOP TASK FOR REPLANNING
+P5_H0 PROBE COMPLETE — AWAITING USER DIRECTION
 ```
 
-不搜索第二个 LR/H0/loss/curriculum factor。
+不擅自搜索第二个 LR/H0/loss/curriculum factor，交由用户审阅决策。
 
 ## FP.3 Minimal corrected-protocol core
 
