@@ -157,3 +157,32 @@
 ### Next Steps
 
 - 供用户审阅：决定是否认可 `P5_H0`（0.20 负样本比例）继续推进 `A3LP seed42` 结构验证，或保持 `P4` 直接完成基线横评。
+
+## Session 5: P5_H0 A3LP seed42 核心对比完成，seed42 candidate 锁定 A2
+
+**Date**: 2026-08-29
+**Task**: TrajLG formal benchmark and adaptive model selection (`08-25-trajlg-formal-benchmark`)
+**Branch**: `exp`
+
+### Summary
+
+按用户路线 A 决策，在 GPU 5 完成 `P5_H0 A3LP seed42`（27 轮全课程 + strict-last 评估）。结果：A3LP（local-modulation 乘性调制）在 P5_H0 下未超越 A2——Exact −1.35 pt、F1@2bin −0.96 pt、Robust −1.65 pt、H0 FAR +5.33 pt，四维全面落后；seed42 candidate 锁定为 **A2**。跨协议对照确认 `h0_ratio=0.20` 协议修正因子是 H0 FAR 的主导杠杆（A3 族 H0 FAR 从 0.8667 降至 0.5983，−26.8 pt）。
+
+### Main Progress & Key Findings
+
+1. **`P5_H0 A3LP seed42` 严格终点读数**（strict last）:
+   - Exact F1 = `0.6140`（vs A2 `0.6275`，Δ −1.35 pt）；
+   - F1@2bin = `0.9162`（vs A2 `0.9258`，Δ −0.96 pt）；
+   - Robust F1 = `0.4918`；H0 FAR = `0.5983`（A2 为 `0.5450`）。
+2. **FP.3 结构判定逻辑**（与 G1 相同的 Exact/tolerant 逻辑）:
+   - G1-A（A3LP core positive）：ΔExact < 0 → FAIL；
+   - G1-B（localization mismatch）：ΔTol2 < 0 → FAIL（P5_H0 下 A3LP 连容差增益都未保留）；
+   - **seed42 candidate = A2**。
+3. **跨协议因子分析**: P4 A3 seed42 0.6016/0.9004/0.8667 → P5_H0 A3LP seed42 0.6140/0.9162/0.5983：协议修正带来 Exact +1.24 pt、Tol2 +1.58 pt、H0 FAR −26.84 pt，证明 `h0_ratio` 是 H0 虚警的主导杠杆。
+4. **进展状态**: GPU4（P5_H0 A2 seed42 已测）、GPU5（P5_H0 A3LP seed42 已测），双卡空闲。
+
+### Next Steps
+
+- GPU4/5 跑 `P5_H0 A2 seed6`（candidate seed6）确认方向一致性；
+- seed42/6 同方向即冻结 `TrajLG-final = A2`、`ACTIVE_PROTOCOL = P5_H0`；
+- 推进 Phase F6/F7 基线（FREQ、B0）与 F8 论文证据表。

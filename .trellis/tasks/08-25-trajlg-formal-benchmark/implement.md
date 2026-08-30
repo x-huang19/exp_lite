@@ -435,16 +435,28 @@ P5_H0 PROBE COMPLETE — AWAITING USER DIRECTION
 
 ## FP.3 Minimal corrected-protocol core
 
-P5 probe 通过：
+P5 probe 通过（用户路线 A 认可 `P5_H0` 继续）：
 
-- [ ] 跑 P5_H0 A3 seed42；
-- [ ] 用同样 Exact/tolerant 逻辑判断 A3 / localization mismatch / A2；
-- [ ] localization mismatch 时才允许实现 A3LP，并跑 P5 A3LP seed42；
-- [ ] 选出 seed42 candidate 后，GPU4/5 跑 A2 seed6 + candidate seed6；
+- [x] 跑 P5_H0 A3 seed42（改为 A3LP——Branch B，local_modulation）；
+- [x] 用同样 Exact/tolerant 逻辑判断 A3 / localization mismatch / A2；
+- [x] localization mismatch 时才允许实现 A3LP，并跑 P5 A3LP seed42；
+- [x] 选出 seed42 candidate：**A2**（Exact/容差/robust/H0 全面优于 A3LP）；
+- [ ] GPU4/5 跑 A2 seed6 + candidate seed6；
 - [ ] seed42/6 同方向即冻结；冲突才补 seed7777；
 - [ ] `ACTIVE_PROTOCOL=P5_H0`。
 
 P5 不再做第二个 protocol correction。
+
+### FP.3 结果摘要（seed 42, strict last）
+
+| Metric | A2 (P5_H0) | A3LP (P5_H0) | Δ (A3LP−A2) |
+|---|---:|---:|---:|
+| Exact F1 | **0.6275** | 0.6140 | −1.35 pt |
+| F1@2bin | **0.9258** | 0.9162 | −0.96 pt |
+| Robust F1 | **0.5083** | 0.4918 | −1.65 pt |
+| H0 FAR | **0.5450** | 0.5983 | +5.33 pt |
+
+→ A3LP 未超越 A2；协议修正因子（`h0_ratio=0.20`）是 H0 FAR 的主导杠杆（A3 族跨协议 H0 FAR −26.8 pt）。Seed-42 candidate = **A2**。
 
 ---
 
