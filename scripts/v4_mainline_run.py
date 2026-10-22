@@ -10,7 +10,6 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
-import select
 import statistics
 import threading
 from pathlib import Path
@@ -158,19 +157,14 @@ def main():
     parser.add_argument('--run-root', type=Path, default=ROOT / 'runs/v4_mainline')
     parser.add_argument('--num-workers', type=int, default=12)
     parser.add_argument('--report-only', action='store_true')
-    parser.add_argument('--after-pid', type=int, action='append', default=[], help='wait for owned jobs to exit using Linux pidfd')
+    parser.add_argument('--after-pid', type=int, action='append', default=[], help='wait for owned jobs to exit before the final report')
     args = parser.parse_args()
     root = args.run_root.resolve()
     if args.report_only:
         for pid in args.after_pid:
-            try:
-                descriptor = os.pidfd_open(pid)
-            except ProcessLookupError:
-                continue
-            try:
-                select.select([descriptor], [], [])
-            finally:
-                os.close(descriptor)
+            # The frozen Python build lacks os.pidfd_open. GNU tail provides
+            # a native wait without repeatedly querying training/GPU state.
+            subprocess.run(["tail", f"--pid={pid}", "--sleep-interval=60", "-f", "/dev/null"], check=True)
         write_report(root)
         return
     if not (root / 'data/manifest.json').exists():
