@@ -4,7 +4,7 @@ defaults:
   - _self_
 
 # Same 5400 x 27 samples and batch=4 as P5_H0; physical semantics are new.
-new_data_root: /workplace/exp_lite/runs/v4_mainline/data
+new_data_root: /data/gpfs/huangxian/cds/exp_lite/runs/v4_mainline/data
 new_epochs_per_snr: 3
 new_mixed_epochs: 12
 seed: 42
