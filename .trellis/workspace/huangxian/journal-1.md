@@ -186,3 +186,25 @@
 - GPU4/5 跑 `P5_H0 A2 seed6`（candidate seed6）确认方向一致性；
 - seed42/6 同方向即冻结 `TrajLG-final = A2`、`ACTIVE_PROTOCOL = P5_H0`；
 - 推进 Phase F6/F7 基线（FREQ、B0）与 F8 论文证据表。
+
+
+## Session 2: v4 mainline implementation and seed42 formal launch
+
+**Date**: 2026-10-22
+**Task**: v4 mainline implementation and seed42 formal launch
+**Branch**: `exp`
+
+### Summary
+
+Implemented physical A/B/C/D v4 pairs, split manifests, common per-component evaluator, A2S null reading and single correspondence loss; minimal physics/isolation/fp16 backward checks pass. Preserved batch30 missing-retry startup failure, fixed and relaunched full seed42 on GPU4/5; one no-corr plus shared6/7777 queued. HMM evaluating. CAU and verified real waveform decoder/labels missing. Formal results pending, task intentionally remains in_progress.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d81a068` | (see git log) |
+| `87941f1` | (see git log) |
+
+### Status
+
+[OK] **Completed**
