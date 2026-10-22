@@ -63,3 +63,9 @@ From `src/data/training_batch.py` (`SpecLineDataSample`/`SpecLineDataBatch`, :14
 - Don't add per-worker RNG dependence; any new randomness must route through semantic streams.
 - Don't move spectrogram extraction or OTA smoothing into datasets/models inconsistently with §1.
 - Don't edit `preprocess_copy/` or v1 simulators (see `.trellis/spec/architecture/legacy-zones.md`).
+
+## v4-mainline (opt-in)
+
+`simulation.version=line_sim_v4_mainline` selects the independent physical protocol; v3 defaults stay unchanged. `DatasetOnlineGenerate.v4_sample_descriptor` is the authoritative split/scene/SNR recipe used by rendering and manifests. Train has the frozen 30/20/20/10/20 mixture, val/test contain A/B/C/D/H0 quartets plus noise with independent seeds. Validation SNR is fixed mixed [-28,-19] across epochs.
+
+Weak nonzero amplitudes keep positive labels; true-off is negative; unknown and fixed transition boundaries are ignored with known-positive priority. `line_tracks` contains actual emitted frequencies, physical states and exact sample-envelope recipes; metadata is loss/evaluation-only. Add neighbors after fixing base clean power and background. Base-scene failures use bounded deterministic retries of scene RNG only, preserving all pair members' background and state streams.

@@ -58,6 +58,17 @@ def build_overrides(config: dict, model_seed: int, num_workers: int) -> list:
         overrides.append(f"new_mixed_epochs={mixed[0]['epochs']}")
     for ov in config.get("protocol_overrides", []):
         overrides.append(ov)
+    if config["protocol"] == "V4_MAINLINE":
+        overrides.extend(["data/simulation=line_sim_v4", "data.dataset.h0_ratio=0.20",
+                          "data.dataset.target_h0_ratio=0.20"])
+        if config["rung"].startswith("A2-S"):
+            overrides.extend([
+                "+model.pglg.trajectory_correlation.null_enabled=true",
+                "+model.pglg.trajectory_correlation.structure_channels=28",
+                "model.pglg.trajectory_correlation.temporal_lags=[-8,-4,-2,-1,1,2,4,8]",
+                "+model.pglg.corr_supervision.enable=true",
+                "+model.loss.corr.weight=" + ("0.0" if config["rung"] == "A2-S-no-corr" else "0.1"),
+            ])
     family = config.get("family")
     if family == "trajlg":
         overrides.append(f"model.pglg.experiment_variant={config['experiment_variant']}")
@@ -73,7 +84,7 @@ def build_overrides(config: dict, model_seed: int, num_workers: int) -> list:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rung", required=True, choices=["B0", "FREQ", "A1", "A2", "A3", "A3LP", "A4", "A5a", "A5b"])
+    parser.add_argument("--rung", required=True, choices=["B0", "FREQ", "A1", "A2-S", "A2-S-no-corr", "A2", "A3", "A3LP", "A4", "A5a", "A5b"])
     parser.add_argument("--model-seed", type=int, required=True)
     parser.add_argument("--protocol", default="P4")
     parser.add_argument("--run-root", default=os.path.join(REPO_ROOT, "runs", "trajlg"))
@@ -105,7 +116,14 @@ def main() -> int:
             return 3
     os.makedirs(run_dir, exist_ok=True)
 
-    audit_run_config(config, run_dir=run_dir, manifest_path=args.manifest)  # raises on problems
+    if args.protocol == "V4_MAINLINE":
+        # Physical-label/isolation checks are performed once by the v4 runner.
+        # Never compare the v4 manifest hash to the semantic-v3 population.
+        audit_run_config(config, run_dir=run_dir, manifest_path=None)
+        config["manifest"] = os.path.abspath(args.manifest)
+    else:
+        audit_run_config(config, run_dir=run_dir, manifest_path=args.manifest)
+
     with open(os.path.join(run_dir, "run_config.json"), "w", encoding="utf-8") as handle:
         json.dump({**config, "provenance": build_provenance(REPO_ROOT)}, handle, indent=2)
 

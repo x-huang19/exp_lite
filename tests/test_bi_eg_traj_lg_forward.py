@@ -162,3 +162,41 @@ def test_default_full_size_forward_cuda():
     for name, value in outputs.items():
         if name.startswith(("traj/", "memory/", "restore/")):
             assert torch.isfinite(value).all(), name
+
+
+def test_a2s_forward_train_corr_metadata_and_gradients():
+    cfg = _tiny_config(frame_num_max=16, freq_num=32)
+    cfg.pglg["experiment_variant"] = "A2S"
+    cfg.pglg["trajectory_correlation"]["temporal_lags"] = [1, 2]
+    cfg.pglg["trajectory_correlation"]["frequency_offsets"] = [-3, -2, -1, 0, 1, 2, 3]
+    cfg.pglg["trajectory_correlation"]["structure_channels"] = 64
+    cfg.pglg["corr_supervision"] = {"enable": True, "stride": [4, 2]}
+    cfg.loss["corr"] = {"weight": 0.1}
+    model = BiEGTrajLGNet(cfg)
+    assert model.trajectory_correlation.temporal_lags == (-2, -1, 1, 2)
+    assert model.trajectory_correlation.structure_encoder[0].out_channels == 28
+    assert model.trajectory_correlation.confidence_head is None
+
+    x = torch.randn(1, 1, 16, 32)
+    label = torch.zeros(1, 1, 16, 32)
+    label[:, :, :, 15:18] = 1.
+    line_metadata = [{
+        "weak_mask": torch.zeros(16, 32, dtype=torch.bool),
+        "unknown_mask": torch.zeros(16, 32, dtype=torch.bool),
+        "boundary_mask": torch.zeros(16, 32, dtype=torch.bool),
+        "line_tracks": [{
+            "component_id": 0,
+            "f_emit_hz": torch.full((16,), 16.),
+            "amplitude": torch.ones(16),
+            "active": torch.ones(16, dtype=torch.bool),
+            "fade": torch.tensor([False] * 4 + [True] * 4 + [False] * 8),
+            "true_off": torch.zeros(16, dtype=torch.bool),
+        }],
+    }]
+    _, loss = model.forward_train(x, label, line_metadata=line_metadata)
+    assert torch.isfinite(loss)
+    assert model.last_loss_logs["corr/positive_count"] > 0
+    assert model.last_loss_logs["loss_corr"] > 0
+    loss.backward()
+    assert model.trajectory_correlation.offset_logits_head.weight.grad is not None
+    assert torch.isfinite(model.trajectory_correlation.offset_logits_head.weight.grad).all()

@@ -971,8 +971,13 @@ def _generate_base_spec_v2(
         excursion = float(np.ptp(latent))
         if track_type == "constant" and excursion > 1e-4:
             raise InvalidSceneError(f"constant track excursion changed to {excursion:.6f} Hz")
-        if track_type != "constant" and not (2.0 - 1e-3 <= excursion <= 5.0 + 1e-3):
-            raise InvalidSceneError(f"{track_type} track excursion {excursion:.6f} Hz is outside [2, 5]")
+        expected_range = variation_cfg.get(track_type, (2.0, 5.0))
+        expected_low, expected_high = map(float, expected_range)
+        if track_type != "constant" and not (expected_low - 1e-3 <= excursion <= expected_high + 1e-3):
+            raise InvalidSceneError(
+                f"{track_type} track excursion {excursion:.6f} Hz is outside "
+                f"[{expected_low:g}, {expected_high:g}]"
+            )
     amp_cfg = amplitude_config or {}
     amps = generate_amp_weights(
         len(line_seqs), rng,
@@ -1155,6 +1160,278 @@ def _generate_spec_v2(snr=-10, num_lines_type='S', intermittency=True, freq_shif
 generate_base_spec = _generate_base_spec_v2
 render_spec_from_base = _render_spec_from_base_v2
 generate_spec = _generate_spec_v2
+
+
+def generate_spec_v4_mainline(
+    snr=-20,
+    variant="A",
+    seed=7777,
+    split="train",
+    scene_id=None,
+    n_freq=256,
+    n_frames=256,
+    sample_rate=2000,
+    frame_length_ms=1000,
+    frame_shift_ms=1000,
+    num_lines_type="L",
+    track_types=None,
+    variation_ranges=None,
+    cluster_config=None,
+    amplitude_config=None,
+    fade_frames=(1, 2, 4),
+    fade_db=(6.0, 12.0, 18.0),
+    neighbor_spacing_hz=(1.0, 2.0, 4.0),
+    neighbor_delta_db=12.0,
+    background_boost_db=6.0,
+    unknown_frame_range=None,
+    max_scene_attempts=100,
+):
+    """Generate one paired v4 scene variant with fixed additive background.
+
+    A/B/C/D differ only in the target fade/off and optional close strong line.
+    The white-noise waveform and scale are seeded by the scene, so A/B/C/D
+    share the exact same background. H0 contains white noise only.
+    """
+    variant = str(variant).upper()
+    if variant not in {"A", "B", "C", "D", "H0"}:
+        raise ValueError(f"unsupported v4 variant: {variant!r}")
+    if frame_length_ms != 1000 or frame_shift_ms != 1000:
+        raise ValueError("v4-mainline fixes the STFT at 1 s window and 1 s shift")
+    if int(sample_rate) != 2000:
+        raise ValueError("v4-mainline currently fixes sample_rate=2000 Hz")
+
+    seed = int(seed)
+    scene_rng = np.random.default_rng(seed + 101)
+    amp_rng = np.random.default_rng(seed + 211)
+    state_rng = np.random.default_rng(seed + 307)
+    phase_rng = np.random.default_rng(seed + 401)
+    noise_rng = np.random.default_rng(seed + 503)
+    variation_ranges = variation_ranges or {
+        "constant": (0.0, 0.0), "linear": (1.0, 3.0),
+        "smooth_random_walk": (2.0, 5.0), "piecewise_linear": (2.0, 5.0),
+        "low_rate_modulation": (2.0, 5.0),
+    }
+    cluster_config = cluster_config or {"enabled": True, "sample_probability": 0.5,
+                                        "size_range": [2, 4], "spacing_hz_range": [2.0, 4.0],
+                                        "shared_motion": True, "independent_drift_scale": 0.0}
+    attempt_limit = max(1, int(max_scene_attempts))
+    base = None
+    last_scene_error = None
+    for scene_attempt in range(attempt_limit):
+        try:
+            base = _generate_base_spec_v2(
+                num_lines_type=num_lines_type, group=bool(cluster_config.get("enabled", True)),
+                strong_weak=True, n_freq=int(n_freq), n_frames=int(n_frames), res=1,
+                sample_rate=int(sample_rate), frame_length_ms=int(frame_length_ms),
+                frame_shift_ms=int(frame_shift_ms), track_types=track_types,
+                variation_ranges=variation_ranges, prevent_crossing=True, min_track_gap=1.0,
+                rng=scene_rng, cluster_config=cluster_config, amplitude_config=amplitude_config,
+            )
+            break
+        except InvalidSceneError as exc:
+            last_scene_error = exc
+    if base is None:
+        raise RuntimeError(
+            f"failed to generate a valid v4 scene after {attempt_limit} attempts: {last_scene_error}"
+        ) from last_scene_error
+
+    frame_samples = int(sample_rate * frame_length_ms / 1000)
+    total_samples = int(n_frames) * frame_samples
+    tracks = [np.asarray(pair[1], dtype=np.float64) for pair in base["line_seqs"]]
+    n_lines = len(tracks)
+    amplitudes = np.asarray(base["base_amps"], dtype=np.float64)[:, None] * np.stack(
+        [generate_smooth_log_ar(int(n_frames), amp_rng, rho=0.995, sigma=0.035)
+         for _ in range(n_lines)], axis=0
+    ) if n_lines else np.empty((0, int(n_frames)), dtype=np.float64)
+    target_idx = int(np.argmin(np.mean(amplitudes, axis=1))) if n_lines else -1
+    weak_start = weak_end = -1
+    attenuation_db = 0.0
+    if target_idx >= 0:
+        length = int(state_rng.choice(np.asarray(fade_frames, dtype=np.int64)))
+        length = min(max(1, length), max(1, int(n_frames) - 2))
+        weak_start = int(state_rng.integers(1, max(2, int(n_frames) - length)))
+        weak_end = weak_start + length
+        attenuation_db = float(state_rng.choice(np.asarray(fade_db, dtype=np.float64)))
+
+    source_waves = []
+    per_frame_power = []
+    amplitude_envelopes = []
+    reference_signal_power = 0.0
+    for line_idx, track in enumerate(tracks):
+        inst_freq = np.repeat(track, frame_samples)
+        phase = phase_rng.uniform(0.0, 2.0 * np.pi) + 2.0 * np.pi * np.cumsum(
+            np.concatenate(([0.0], inst_freq[:-1])) / float(sample_rate)
+        )
+        amp = np.repeat(amplitudes[line_idx], frame_samples)
+        reference_signal_power += float(np.mean((amp * np.cos(phase)) ** 2))
+        if line_idx == target_idx and variant in {"B", "C"}:
+            start_sample, end_sample = weak_start * frame_samples, weak_end * frame_samples
+            ramp = min(int(0.1 * sample_rate), frame_samples // 2)
+            weak_gain = 10.0 ** (-attenuation_db / 20.0)
+            gain = np.ones(total_samples, dtype=np.float64)
+            gain[start_sample:end_sample] = weak_gain
+            if ramp:
+                gain[start_sample-ramp:start_sample] = np.linspace(1.0, weak_gain, ramp, endpoint=False)
+                gain[end_sample:end_sample+ramp] = np.linspace(weak_gain, 1.0, ramp, endpoint=False)
+            amp *= gain
+        elif line_idx == target_idx and variant == "D":
+            start_sample, end_sample = weak_start * frame_samples, weak_end * frame_samples
+            ramp = min(int(0.1 * sample_rate), frame_samples // 2)
+            amp[start_sample:end_sample] = 0.0
+            if ramp:
+                amp[start_sample-ramp:start_sample] *= np.linspace(1.0, 0.0, ramp, endpoint=False)
+                amp[end_sample:end_sample+ramp] *= np.linspace(0.0, 1.0, ramp, endpoint=False)
+        wave = amp * np.cos(phase)
+        source_waves.append(wave)
+        amplitude_envelopes.append(amp)
+        per_frame_power.append(np.mean(wave.reshape(int(n_frames), frame_samples) ** 2, axis=1))
+
+    neighbor_idx = -1
+    neighbor_offset = 0.0
+    neighbor_ratio = 0.0
+    if variant == "C" and target_idx >= 0:
+        target_track = tracks[target_idx]
+        spacing = float(state_rng.choice(np.asarray(neighbor_spacing_hz, dtype=np.float64)))
+        direction = 1.0 if float(np.max(target_track)) + spacing < n_freq - 1 else -1.0
+        neighbor_offset = direction * spacing
+        neighbor_track = target_track + neighbor_offset
+        inst_freq = np.repeat(neighbor_track, frame_samples)
+        phase = phase_rng.uniform(0.0, 2.0 * np.pi) + 2.0 * np.pi * np.cumsum(
+            np.concatenate(([0.0], inst_freq[:-1])) / float(sample_rate)
+        )
+        neighbor_amp = amplitudes[target_idx] * 10.0 ** (float(neighbor_delta_db) / 20.0)
+        neighbor_wave = np.repeat(neighbor_amp, frame_samples) * np.cos(phase)
+        neighbor_idx = len(source_waves)
+        source_waves.append(neighbor_wave)
+        amplitude_envelopes.append(np.repeat(neighbor_amp, frame_samples))
+        per_frame_power.append(np.mean(neighbor_wave.reshape(int(n_frames), frame_samples) ** 2, axis=1))
+        tracks.append(neighbor_track)
+        amplitudes = np.concatenate([amplitudes, neighbor_amp[None, :]], axis=0)
+
+    base_power = reference_signal_power
+    if base_power <= 1e-12:
+        base_power = float(np.sum(np.mean(amplitudes[:n_lines] ** 2, axis=1)) / 2.0) if n_lines else 1.0
+    noise_power = base_power / max(10.0 ** (float(snr) / 10.0), 1e-12)
+    noise = generate_background_noise(total_samples, noise_power, noise_rng).astype(np.float64)
+    background_gain = np.ones(total_samples, dtype=np.float64)
+    if target_idx >= 0 and float(background_boost_db) > 0.0:
+        start_sample, end_sample = weak_start * frame_samples, weak_end * frame_samples
+        gain = 10.0 ** (float(background_boost_db) / 20.0)
+        ramp = min(int(0.1 * sample_rate), frame_samples // 2)
+        background_gain[start_sample:end_sample] = gain
+        if ramp:
+            background_gain[start_sample-ramp:start_sample] = np.linspace(1.0, gain, ramp, endpoint=False)
+            background_gain[end_sample:end_sample+ramp] = np.linspace(gain, 1.0, ramp, endpoint=False)
+    noise *= background_gain
+    if variant == "H0":
+        clean = np.zeros(total_samples, dtype=np.float64)
+    else:
+        clean = np.sum(np.stack(source_waves, axis=0), axis=0) if source_waves else np.zeros(total_samples)
+    spec = extract_spectrogram((clean + noise).astype(np.float32), int(sample_rate),
+                               int(frame_length_ms), int(frame_shift_ms), int(n_freq))[:int(n_frames), :int(n_freq)]
+
+    label = np.zeros((int(n_frames), int(n_freq)), dtype=np.float32)
+    mask_latent = np.zeros_like(label)
+    weak_mask = np.zeros_like(label, dtype=bool)
+    unknown_mask = np.zeros_like(label, dtype=bool)
+    boundary_mask = np.zeros_like(label, dtype=bool)
+    line_tracks = []
+    for line_idx, track in enumerate(tracks):
+        bins = np.floor(track).astype(np.int64)
+        bins = np.clip(bins, 0, int(n_freq) - 1)
+        mask_latent[np.arange(int(n_frames)), bins] = 1.0
+        active = np.ones(int(n_frames), dtype=bool)
+        weak = np.zeros(int(n_frames), dtype=bool)
+        true_off = np.zeros(int(n_frames), dtype=bool)
+        boundary = np.zeros(int(n_frames), dtype=bool)
+        if line_idx == target_idx and variant in {"B", "C"}:
+            weak[weak_start:weak_end] = True
+            weak_mask[weak, bins[weak]] = True
+        if line_idx == target_idx and variant == "D":
+            active[weak_start:weak_end] = False
+            true_off[weak_start:weak_end] = True
+            boundary[max(0, weak_start - 1)] = True
+            boundary[min(int(n_frames) - 1, weak_end)] = True
+            boundary_mask[np.flatnonzero(boundary), bins[np.flatnonzero(boundary)]] = True
+        unknown = np.zeros(int(n_frames), dtype=bool)
+        if line_idx == target_idx and unknown_frame_range is not None:
+            start, end = map(int, unknown_frame_range)
+            unknown[max(0, start):min(int(n_frames), end)] = True
+            unknown_mask[np.flatnonzero(unknown), bins[np.flatnonzero(unknown)]] = True
+        label_active = active & ~unknown
+        if line_idx == target_idx and variant == "D":
+            label_active &= ~boundary
+        label[label_active, bins[label_active]] = 1.0
+        power = np.asarray(per_frame_power[line_idx]) if line_idx < len(per_frame_power) else np.zeros(int(n_frames))
+        sample_amp = amplitude_envelopes[line_idx].reshape(int(n_frames), frame_samples)
+        frame_amp = np.sqrt(np.mean(sample_amp ** 2, axis=1))
+        base_amp = np.asarray(amplitudes[line_idx], dtype=np.float64)
+        fade_gain = frame_amp / np.maximum(base_amp, 1e-12)
+        frame_noise = np.mean(noise.reshape(int(n_frames), frame_samples) ** 2, axis=1)
+        local_snr = 10.0 * np.log10(np.maximum(power, 1e-12) / np.maximum(frame_noise, 1e-12))
+        line_tracks.append({
+            "component_id": int(line_idx),
+            "role": "target" if line_idx == target_idx else ("background_neighbor" if line_idx == neighbor_idx else "line"),
+            "f_emit_hz": np.asarray(track, dtype=np.float32),
+            "amplitude": np.asarray(frame_amp, dtype=np.float32),
+            "base_amplitude": np.asarray(base_amp, dtype=np.float32),
+            "fade_gain": np.asarray(fade_gain, dtype=np.float32),
+            "active": active,
+            "weak": weak,
+            "fade": weak.copy(),
+            "true_off": true_off,
+            "unknown": unknown,
+            "boundary": boundary,
+            "weak_snr_db": np.asarray(local_snr, dtype=np.float32),
+            "activity_coverage": active.astype(np.float32),
+            "active_fraction": float(active.mean()),
+            "neighbor_group_id": int(target_idx if variant == "C" and line_idx in (target_idx, neighbor_idx) else -1),
+            "near_strong": bool(variant == "C" and line_idx in (target_idx, neighbor_idx)),
+            "neighbor_strength_ratio": float(10.0 ** ((float(neighbor_delta_db) + attenuation_db) / 20.0)) if variant == "C" and line_idx in (target_idx, neighbor_idx) else 0.0,
+        })
+    valid_mask = np.ones_like(label, dtype=np.float32)
+    valid_mask[boundary_mask | unknown_mask] = 0.0
+    # Any known positive from another component keeps positive supervision.
+    valid_mask[label > 0.5] = 1.0
+    if variant == "H0":
+        label.fill(0.0)
+        mask_latent.fill(0.0)
+        valid_mask.fill(1.0)
+        line_tracks = []
+
+    target_power = float(np.mean(source_waves[target_idx] ** 2)) if target_idx >= 0 and variant != "H0" else 0.0
+    neighbor_power = float(np.mean(source_waves[neighbor_idx] ** 2)) if neighbor_idx >= 0 and variant != "H0" else 0.0
+    metadata = {
+        "scene_id": str(scene_id if scene_id is not None else f"{split}:{seed}"),
+        "pair_id": str(scene_id if scene_id is not None else f"{split}:{seed}"),
+        "sample_id": f"{scene_id if scene_id is not None else f'{split}:{seed}'}:{variant}",
+        "split": str(split), "variant": variant,
+        "background_recording_id": f"white:{split}:{seed + 503}",
+        "noise_seed": int(seed + 503), "seed": int(seed),
+        "sample_rate": int(sample_rate), "frame_length_ms": int(frame_length_ms),
+        "frame_shift_ms": int(frame_shift_ms), "frequency_bin_rule": "floor_hz",
+        "requested_snr_db": float(snr), "snr": float(snr),
+        "measured_snr_db": float(10.0 * np.log10(max(base_power, 1e-12) / max(float(np.mean(noise ** 2)), 1e-12))),
+        "track_types": list(base["track_type_names"]), "track_type": list(base["track_type_names"]),
+        "line_tracks": line_tracks, "weak_mask": weak_mask,
+        "unknown_mask": unknown_mask, "boundary_mask": boundary_mask,
+        "mask_obs": label.copy(), "mask_latent": mask_latent,
+        "valid_mask": valid_mask, "target_component_id": None if variant == "H0" else int(target_idx),
+        "target_power": target_power, "neighbor_power": neighbor_power,
+        "background_power": float(np.mean(noise ** 2)), "noise_power": float(noise_power),
+        "background_boost_db": float(background_boost_db) if target_idx >= 0 else 0.0,
+        "background_boost_mask": np.isclose(background_gain.reshape(int(n_frames), frame_samples).mean(axis=1), 1.0, atol=1e-6) == 0,
+        "target_neighbor_delta_db": float(10.0 * np.log10(max(neighbor_power, 1e-12) / max(target_power, 1e-12))) if neighbor_power else None,
+        "num_lines": len(line_tracks), "is_noise_only": variant == "H0",
+        "fade_start_frame": int(weak_start), "fade_end_frame": int(weak_end),
+        "fade_frames": int(weak_end - weak_start) if weak_start >= 0 else 0,
+        "fade_db": float(attenuation_db) if variant in {"B", "C"} else 0.0,
+        "neighbor_spacing_hz": float(abs(neighbor_offset)),
+        "sample_envelope": {"amplitude_mode": "piecewise_frame_constant", "frequency_mode": "piecewise_frame_constant", "transition_ramp_ms": 100},
+        "base_signal_power": base_power,
+        "scene_attempts": scene_attempt + 1,
+    }
+    return spec.astype(np.float32), label, metadata
 
 
 def generate_structured_noise_only_spec(

@@ -63,7 +63,7 @@ class RenderConfig:
     structured_h0_ratio: float = 0.5
 
 
-TRACK_TYPES = ("constant", "linear", "smooth_random_walk", "piecewise_linear", "low_rate_modulation")
+TRACK_TYPES = ("constant", "linear", "smooth_random_walk", "piecewise_linear", "low_rate_modulation", "local_bump")
 DEFAULT_TRACK_TYPES = {
     "constant": 0.30,
     "linear": 0.25,
@@ -78,6 +78,7 @@ DEFAULT_VARIATION_RANGES = {
     "smooth_random_walk": (2.0, 5.0),
     "piecewise_linear": (2.0, 5.0),
     "low_rate_modulation": (2.0, 5.0),
+    "local_bump": (1.0, 3.0),
 }
 
 
@@ -185,6 +186,19 @@ def generate_stateful_track(
         raw_span = float(np.ptp(raw))
         center = float(np.clip(start, low + span / 2.0, high - span / 2.0))
         track = center + (raw - raw.mean()) * (span / raw_span if raw_span > 1e-8 else 0.0)
+    elif track_type == "local_bump":
+        # A compact 8–16 frame smooth excursion stresses local matching while
+        # staying inside the declared ±6 Hz correspondence search domain.
+        ramp = min(max(2, int(rng.integers(8, 17))), max(2, n_frames // 2))
+        plateau = max(0, n_frames - 2 * ramp)
+        bump = np.concatenate((
+            np.linspace(0.0, span, ramp, endpoint=False),
+            np.full(plateau, span),
+            np.linspace(span, 0.0, n_frames - ramp - plateau),
+        ))[:n_frames]
+        direction = -1.0 if rng.random() < 0.5 else 1.0
+        center = float(np.clip(start, low + span, high - span))
+        track = center + direction * bump
     else:  # smooth_random_walk
         velocity = float(rng.uniform(-max_velocity, max_velocity))
         track = np.empty(n_frames, dtype=np.float64)

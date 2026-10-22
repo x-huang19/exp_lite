@@ -9,6 +9,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from src.loss.bi_eg_pglg_loss import BiEGPGLGLoss
+from src.loss.trajectory_correlation_loss import TrajectoryCorrelationLoss
 from src.module.PGLGNet import PhysicsInputAdapter, _cfg_get
 from src.module.blocks.plain_unet_decoder import PlainUNetDecoder
 from src.module.blocks.ridge_encoder import NarrowbandRidgeEncoder
@@ -36,6 +37,8 @@ def _default_cfg() -> Dict[str, Any]:
         },
         "trajectory_correlation": {
             "enable": True,
+            "null_enabled": False,
+            "structure_channels": None,
             "stage": 2,
             "embed_dim": 32,
             "temporal_lags": [1, 2, 4, 8],
@@ -44,6 +47,7 @@ def _default_cfg() -> Dict[str, Any]:
             "temperature": 0.2,
             "correlation_conv_kernel": [3, 3],
         },
+        "corr_supervision": {"enable": False, "stride": [4, 2]},
         "trajectory_mixer": {
             "enable": True,
             "align_channels": 32,
@@ -116,8 +120,10 @@ class BiEGTrajLGNetConfig:
 _TRAJLG_VARIANT_PLANS: Dict[str, Dict[str, Any]] = {
     # A1: matched scaffold, direct non-aligned L3 temporal readout.
     "A1": {"correlation": False, "mixer": True, "memory": False, "restore_stages": [], "thin_decoder": False, "thin_head": False},
-    # A2: A1 + correlation volume and soft trajectory alignment, same readout.
+    # A2: A1 + legacy correlation volume and soft trajectory alignment.
     "A2": {"correlation": True, "mixer": True, "memory": False, "restore_stages": [], "thin_decoder": False, "thin_head": False},
+    # A2S keeps the A2 scaffold and opts into signed, null-aware correspondence.
+    "A2S": {"correlation": True, "mixer": True, "memory": False, "restore_stages": [], "thin_decoder": False, "thin_head": False},
     # A3: A2 + compact memory with the minimal Restore-L3 readout.
     "A3": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2], "thin_decoder": False, "thin_head": False, "restore_mode": "additive"},
     # A3LP: A3 with local-modulation restore (multiplicative agreement calibration without additive drift).
@@ -172,11 +178,31 @@ class BiEGTrajLGNet(nn.Module):
 
         corr_cfg = _cfg_get(pglg, "trajectory_correlation", {})
         self.corr_stage = int(_cfg_get(corr_cfg, "stage", 2))
+        self.null_correspondence_enabled = (
+            self.experiment_variant == "A2S" or bool(_cfg_get(corr_cfg, "null_enabled", False))
+        )
+        trajectory_lags = tuple(int(v) for v in _cfg_get(corr_cfg, "temporal_lags", [1, 2, 4, 8]))
+        if self.null_correspondence_enabled and not any(v < 0 for v in trajectory_lags):
+            trajectory_lags = tuple(-v for v in reversed(trajectory_lags)) + trajectory_lags
+        self.trajectory_lags = trajectory_lags
+        corr_supervision_cfg = _cfg_get(pglg, "corr_supervision", {})
+        self.corr_supervision_enabled = self.null_correspondence_enabled and bool(_cfg_get(corr_supervision_cfg, "enable", False))
+        corr_loss_cfg = _cfg_get(_cfg_get(cfg, "loss", {}), "corr", {})
+        self.corr_loss_weight = float(_cfg_get(corr_loss_cfg, "weight", 0.0))
+        corr_stride = _cfg_get(corr_supervision_cfg, "stride", [4, 2])
+        self.corr_supervision = (
+            TrajectoryCorrelationLoss(
+                self.trajectory_lags,
+                _cfg_get(corr_cfg, "frequency_offsets", [-3, -2, -1, 0, 1, 2, 3]),
+                stride=corr_stride,
+            )
+            if self.corr_supervision_enabled else None
+        )
         corr_enable = bool(plan["correlation"]) if plan is not None else bool(_cfg_get(corr_cfg, "enable", True))
         self.trajectory_correlation = TrajectoryCorrelation(
             in_channels=self.local_channels[self.corr_stage],
             embed_dim=int(_cfg_get(corr_cfg, "embed_dim", 32)),
-            temporal_lags=_cfg_get(corr_cfg, "temporal_lags", [1, 2, 4, 8]),
+            temporal_lags=self.trajectory_lags,
             frequency_offsets=_cfg_get(corr_cfg, "frequency_offsets", [-3, -2, -1, 0, 1, 2, 3]),
             normalize_qk=bool(_cfg_get(corr_cfg, "normalize_qk", True)),
             temperature=float(_cfg_get(corr_cfg, "temperature", 0.2)),
@@ -184,13 +210,18 @@ class BiEGTrajLGNet(nn.Module):
             norm=_cfg_get(nre_cfg, "norm", "group"),
             activation=_cfg_get(nre_cfg, "activation", "gelu"),
             enable=corr_enable,
+            null_enabled=self.null_correspondence_enabled,
+            structure_channels=(
+                28 if self.experiment_variant == "A2S"
+                else _cfg_get(corr_cfg, "structure_channels", 28 if self.null_correspondence_enabled else None)
+            ),
         )
 
         mixer_cfg = _cfg_get(pglg, "trajectory_mixer", {})
         mixer_enable = bool(plan["mixer"]) if plan is not None else bool(_cfg_get(mixer_cfg, "enable", True))
         self.trajectory_mixer = TrajectoryAlignedMixer(
             channels=self.local_channels[self.corr_stage],
-            temporal_lags=_cfg_get(corr_cfg, "temporal_lags", [1, 2, 4, 8]),
+            temporal_lags=self.trajectory_lags,
             frequency_offsets=_cfg_get(corr_cfg, "frequency_offsets", [-3, -2, -1, 0, 1, 2, 3]),
             short_kernel=int(_cfg_get(mixer_cfg, "short_kernel", 5)),
             long_kernel=int(_cfg_get(mixer_cfg, "long_kernel", 9)),
@@ -204,6 +235,7 @@ class BiEGTrajLGNet(nn.Module):
             residual_scale_max=float(_cfg_get(mixer_cfg, "residual_scale_max", 0.30)),
             enable=mixer_enable,
             enable_alignment=corr_enable,
+            null_enabled=self.null_correspondence_enabled,
         )
 
         memory_cfg = _cfg_get(pglg, "trajectory_memory", {})
@@ -388,7 +420,8 @@ class BiEGTrajLGNet(nn.Module):
                 l3,
                 alignment_logits=corr_out["offset_logits"],
                 valid_mask=corr_out["correlation_valid_mask"],
-                confidence=corr_out["trajectory_confidence"],
+                confidence=corr_out.get("trajectory_confidence"),
+                correspondence_probs=corr_out.get("correspondence_probs"),
             )
         l3_aligned = mixer_out["output"]
 
@@ -453,6 +486,9 @@ class BiEGTrajLGNet(nn.Module):
             "trajectory_correlation": corr_out.get("trajectory_correlation"),
             "trajectory_memory": memory,
         }
+        if self.null_correspondence_enabled and corr_out:
+            outputs["correspondence_probs"] = corr_out["correspondence_probs"]
+            outputs["non_null_mass"] = mixer_out["non_null_mass"]
         # Merge diagnostic logs.
         for source in (corr_out, mixer_out, memory_out, restore_logs):
             if source is None:
@@ -463,16 +499,56 @@ class BiEGTrajLGNet(nn.Module):
 
         return outputs if self.return_dict else outputs["seg"]
 
-    def _loss(self, outputs, target, valid):
+    def _loss(self, outputs, target, valid, line_metadata=None):
         loss, logs = self.loss(outputs, target, valid)
+        if self.corr_supervision is not None:
+            loss_corr, corr_logs = self.corr_supervision(
+                outputs["correspondence_probs"], line_metadata, target, valid
+            )
+            loss = loss + self.corr_loss_weight * loss_corr
+            logs.update(corr_logs)
+            logs["config_corr_weight"] = loss.new_tensor(self.corr_loss_weight)
+            logs["loss_total"] = loss.detach()
         self.last_loss_logs = logs
-        self.last_batch_diagnostics = {k: v for k, v in outputs.items() if k.startswith(("traj/", "memory/", "restore/"))}
+        self.last_batch_diagnostics = {
+            k: v for k, v in outputs.items()
+            if k.startswith(("traj/", "memory/", "restore/")) and isinstance(v, torch.Tensor) and v.ndim == 0
+        }
         return loss
 
-    def forward_train(self, x, label, valid_mask=None, is_noise_only=None, **kwargs):
-        x, label, valid, _ = self._crop(x, label, valid_mask)
+    @staticmethod
+    def _crop_line_metadata(line_metadata, frame_start, frames, freq_num):
+        if line_metadata is None:
+            return None
+        start = int(frame_start or 0)
+        end = start + int(frames)
+        result = []
+        for item in line_metadata:
+            row = dict(item)
+            for name in ("weak_mask", "unknown_mask", "boundary_mask"):
+                value = row.get(name)
+                if value is not None:
+                    row[name] = value[start:end, :freq_num]
+            tracks = []
+            for track in row.get("line_tracks", []):
+                track_row = dict(track)
+                for name in ("f_emit_hz", "amplitude", "base_amplitude", "fade_gain", "active", "weak", "fade", "true_off", "unknown", "boundary", "weak_snr_db"):
+                    value = track_row.get(name)
+                    if value is not None:
+                        track_row[name] = value[start:end]
+                tracks.append(track_row)
+            if "line_tracks" in row:
+                row["line_tracks"] = tracks
+            result.append(row)
+        return result
+
+    def forward_train(self, x, label, valid_mask=None, is_noise_only=None, line_metadata=None, **kwargs):
+        x, label, valid, frame_start = self._crop(x, label, valid_mask)
+        line_metadata = self._crop_line_metadata(
+            line_metadata, frame_start, x.shape[-2], x.shape[-1]
+        )
         outputs = self.forward(x)
-        loss = self._loss(outputs, label, valid)
+        loss = self._loss(outputs, label, valid, line_metadata=line_metadata)
         local_loss = self.last_loss_logs.get("loss_local", loss.new_zeros(()))
         return local_loss, loss
 

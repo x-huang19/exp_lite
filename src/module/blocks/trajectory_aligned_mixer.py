@@ -90,6 +90,7 @@ class TrajectoryAlignedMixer(nn.Module):
         residual_scale_max: float = 0.30,
         enable: bool = True,
         enable_alignment: bool = True,
+        null_enabled: bool = False,
     ):
         super().__init__()
         self.channels = int(channels)
@@ -99,6 +100,7 @@ class TrajectoryAlignedMixer(nn.Module):
         self.long_mixer_type = str(long_mixer_type).lower()
         self.align_channels = int(align_channels)
         self.enable = bool(enable)
+        self.null_enabled = bool(null_enabled)
         # Alignment heads are only meaningful when a correlation stage feeds
         # them; rungs without correlation omit them entirely so no trainable
         # parameter is left out of the loss graph (semantics-fixes S1).
@@ -237,6 +239,7 @@ class TrajectoryAlignedMixer(nn.Module):
         alignment_logits: Optional[torch.Tensor] = None,
         valid_mask: Optional[torch.Tensor] = None,
         confidence: Optional[torch.Tensor] = None,
+        correspondence_probs: Optional[torch.Tensor] = None,
     ) -> Dict[str, torch.Tensor]:
         if not self.enable:
             return {"output": feature}
@@ -266,17 +269,36 @@ class TrajectoryAlignedMixer(nn.Module):
         b, c, t, f = x.shape
         if not self.enable_alignment or self.align_proj is None:
             raise RuntimeError("alignment inputs provided but alignment heads are not constructed")
-        value_feature = self.value_proj(x)
         lag_logits = self.lag_weight_proj(x)  # [B, N_lag, T, F]
         lag_weights = F.softmax(lag_logits, dim=1)  # [B, N_lag, T, F]
 
-        aligned_weighted, offset_entropy = self._soft_align(
-            value_feature,
-            alignment_logits,
-            valid_mask,
-            lag_weights,
-        )
-        aligned_weighted = self.value_out(aligned_weighted)
+        if self.null_enabled:
+            if correspondence_probs is None:
+                raise ValueError("A2-S requires correspondence_probs including a null class")
+            # Query, key, and value all refer to the same pre-Drift L3 tensor.
+            # Accumulate in bounded lag/offset blocks, never materialize BxLxOxCxTxF.
+            value_feature = self.value_proj(feature)
+            nonnull_probs = correspondence_probs[:, :, :-1]
+            nonnull_mass = nonnull_probs.sum(dim=2)
+            mass = (lag_weights * nonnull_mass).sum(dim=1, keepdim=True)
+            numerator = torch.zeros_like(value_feature)
+            for lag_idx, lag in enumerate(self.temporal_lags):
+                for offset_idx, offset in enumerate(self.frequency_offsets):
+                    weight = lag_weights[:, lag_idx : lag_idx + 1] * nonnull_probs[:, lag_idx, offset_idx : offset_idx + 1]
+                    numerator = numerator + _shift_tensor(value_feature, lag, offset) * weight
+            aligned_context = (numerator.float() / mass.float().clamp_min(1e-8)).to(value_feature.dtype)
+            aligned_weighted = self.value_out(aligned_context)
+            offset_entropy = feature.new_zeros(feature.shape[0], len(self.temporal_lags), 1, 1)
+        else:
+            value_feature = self.value_proj(x)
+            aligned_weighted, offset_entropy = self._soft_align(
+                value_feature,
+                alignment_logits,
+                valid_mask,
+                lag_weights,
+            )
+            aligned_weighted = self.value_out(aligned_weighted)
+            mass = confidence
 
         # Fuse current + aligned contexts, then apply short and long temporal mixing.
         fused = self.align_proj(torch.cat([x, aligned_weighted], dim=1))
@@ -291,7 +313,10 @@ class TrajectoryAlignedMixer(nn.Module):
 
         residual_scale = self._residual_scale()
         delta = mixed - fused
-        if confidence is not None:
+        if self.null_enabled:
+            # Null mass attenuates the complete contextual correction once.
+            delta = delta * mass
+        elif confidence is not None:
             delta = delta * confidence
         output = x + residual_scale * delta
 
@@ -315,8 +340,13 @@ class TrajectoryAlignedMixer(nn.Module):
         }
         for lag_idx, lag in enumerate(self.temporal_lags):
             logs[f"traj/lag_weight_{lag}"] = lag_weights[:, lag_idx].mean().detach()
+        if self.null_enabled:
+            logs["traj/non_null_mass_mean"] = mass.mean().detach()
 
-        return {"output": output, **logs}
+        result = {"output": output, **logs}
+        if self.null_enabled:
+            result["non_null_mass"] = mass
+        return result
 
     def _residual_scale(self) -> torch.Tensor:
         return self.residual_scale_max * torch.sigmoid(self.residual_scale_param)

@@ -66,6 +66,8 @@ class TrajectoryCorrelation(nn.Module):
         norm: str = "group",
         activation: str = "gelu",
         enable: bool = True,
+        null_enabled: bool = False,
+        structure_channels: Optional[int] = None,
     ):
         super().__init__()
         self.in_channels = int(in_channels)
@@ -75,18 +77,20 @@ class TrajectoryCorrelation(nn.Module):
         self.normalize_qk = bool(normalize_qk)
         self.temperature = float(temperature)
         self.enable = bool(enable)
+        self.null_enabled = bool(null_enabled)
 
         if not self.enable:
             self.q_proj = self.k_proj = None
             self.structure_encoder = None
             self.confidence_head = None
+            self.null_logits_head = None
             return
 
         self.q_proj = nn.Conv2d(self.in_channels, self.embed_dim, kernel_size=1, bias=False)
         self.k_proj = nn.Conv2d(self.in_channels, self.embed_dim, kernel_size=1, bias=False)
 
         num_pairs = len(self.temporal_lags) * len(self.frequency_offsets)
-        mid_ch = max(num_pairs, 16)
+        mid_ch = int(structure_channels) if structure_channels is not None else max(num_pairs, 16)
         k_t, k_f = correlation_conv_kernel
         padding_t = k_t // 2
         padding_f = k_f // 2
@@ -95,11 +99,21 @@ class TrajectoryCorrelation(nn.Module):
             build_norm(norm, mid_ch),
             build_activation(activation),
         )
-        self.offset_logits_head = nn.Conv2d(mid_ch, num_pairs, kernel_size=1, bias=True)
-        self.confidence_head = nn.Sequential(
-            nn.Conv2d(mid_ch, 1, kernel_size=1, bias=True),
-            nn.Sigmoid(),
+        # A2-S extends the existing per-lag offset projection by one null
+        # logit; it does not add a second correspondence subnetwork.
+        self.offset_logits_head = nn.Conv2d(
+            mid_ch, num_pairs + (len(self.temporal_lags) if self.null_enabled else 0),
+            kernel_size=1, bias=True,
         )
+        if self.null_enabled:
+            self.null_logits_head = None
+            self.confidence_head = None
+        else:
+            self.confidence_head = nn.Sequential(
+                nn.Conv2d(mid_ch, 1, kernel_size=1, bias=True),
+                nn.Sigmoid(),
+            )
+            self.null_logits_head = None
 
     def _compute_correlation(self, q: torch.Tensor, k: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         """Returns correlation [B,N_lag,N_offset,T,F] and valid_mask [B,N_lag,N_offset,T,F]."""
@@ -157,8 +171,17 @@ class TrajectoryCorrelation(nn.Module):
         flat_valid = valid_mask.view(b, n_lag * n_offset, t, f)
         corr_pairs_in = corr_pairs.masked_fill(~flat_valid, 0.0)
         encoded = self.structure_encoder(corr_pairs_in)
-        offset_logits = self.offset_logits_head(encoded).view(b, n_lag, n_offset, t, f)
-        confidence = self.confidence_head(encoded).view(b, 1, t, f)
+        projected_logits = self.offset_logits_head(encoded)
+        if self.null_enabled:
+            joint_logits = projected_logits.view(b, n_lag, n_offset + 1, t, f)
+            offset_logits, null_logits = joint_logits[:, :, :-1], joint_logits[:, :, -1:]
+            joint_valid = torch.cat([valid_mask, torch.ones_like(null_logits, dtype=torch.bool)], dim=2)
+            correspondence_probs = F.softmax(joint_logits.masked_fill(~joint_valid, float("-inf")), dim=2)
+            confidence = None
+        else:
+            offset_logits = projected_logits.view(b, n_lag, n_offset, t, f)
+            confidence = self.confidence_head(encoded).view(b, 1, t, f)
+            joint_logits = joint_valid = correspondence_probs = null_logits = None
 
         # Diagnostics.
         with torch.no_grad():
@@ -174,18 +197,30 @@ class TrajectoryCorrelation(nn.Module):
             "traj/correlation_max_mean": corr_max.mean().detach(),
             "traj/correlation_mean": corr_valid.mean().detach() if corr_valid.numel() else correlation.mean().detach(),
             "traj/correlation_entropy": entropy.mean().detach(),
-            "traj/confidence_mean": confidence.mean().detach(),
             "traj/valid_candidate_mean": flat_valid.float().mean().detach(),
             "traj/all_invalid_pair_ratio": (~flat_valid).all(dim=1).float().mean().detach(),
         }
 
-        return {
+        if confidence is not None:
+            logs["traj/confidence_mean"] = confidence.mean().detach()
+        if correspondence_probs is not None:
+            logs["traj/null_mass_mean"] = correspondence_probs[:, :, -1].mean().detach()
+        out = {
             "trajectory_correlation": correlation,
             "offset_logits": offset_logits,
-            "trajectory_confidence": confidence,
             "correlation_valid_mask": valid_mask,
             **logs,
         }
+        if self.null_enabled:
+            out.update({
+                "correspondence_logits": joint_logits,
+                "correspondence_valid_mask": joint_valid,
+                "correspondence_probs": correspondence_probs,
+                "null_logits": null_logits,
+            })
+        else:
+            out["trajectory_confidence"] = confidence
+        return out
 
     def extra_repr(self) -> str:
         return (

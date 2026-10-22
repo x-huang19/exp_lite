@@ -23,6 +23,7 @@ from src.data.preprocess.spec_augment import (
     generate_noise_only_spec,
     generate_structured_noise_only_spec,
     generate_spec,
+    generate_spec_v4_mainline,
     generate_base_spec,
     render_spec_from_base,
 )
@@ -209,16 +210,21 @@ class DatasetOnlineGenerate:
         self.cfg = cfg
         self.pipeline = pipeline
         self.dataset_role = str(dataset_role)
-        if self.dataset_role not in ("train", "robust"):
+        if self.dataset_role not in ("train", "robust", "validation", "test"):
             raise ValueError(f"unsupported dataset_role={self.dataset_role!r}")
         raw_simulation = getattr(cfg, "simulation", {})
         if OmegaConf.is_config(raw_simulation):
             raw_simulation = OmegaConf.to_container(raw_simulation, resolve=True)
         self.simulation = dict(raw_simulation or {})
+        self.is_v4_mainline = self.simulation.get("version") == "line_sim_v4_mainline"
         print(f'len_each_epoch: {cfg.len_each_epoch}\nnoise_type: {cfg.noise_type}\ncfg.len_each_epoch: {cfg.len_each_epoch}\n')
         self.datalist = [i for i in range(cfg.len_each_epoch)] # 用于传递给dotaloader
         self.current_epoch = 0
         self.h0_sample_count = (
+            sum(idx % 10 in (8, 9) for idx in range(len(self.datalist)))
+            if self.is_v4_mainline and self.dataset_role in ("train", "robust") else
+            sum(idx % 5 == 4 for idx in range(len(self.datalist)))
+            if self.is_v4_mainline else
             int(round(len(self.datalist) * float(getattr(cfg, "h0_ratio", 0.0))))
             if bool(getattr(cfg, "allow_noise_only", False)) else 0
         )
@@ -232,13 +238,18 @@ class DatasetOnlineGenerate:
         self.noise_type_list = ['white', 'jtc_noise']
 
     def set_epoch(self, epoch: int):
-        self.current_epoch = int(epoch)
+        if self.dataset_role == "train":
+            self.current_epoch = int(epoch)
 
     def __len__(self):
         return len(self.datalist)                       
 
     def _is_noise_only(self, idx: int) -> bool:
         """Choose H0 deterministically so every epoch has the requested ratio."""
+        if self.is_v4_mainline:
+            if self.dataset_role in ("train", "robust"):
+                return int(idx) % 10 in (8, 9)
+            return int(idx) % 5 == 4
         if not bool(getattr(self.cfg, "allow_noise_only", False)):
             return False
         return _is_h0_index(
@@ -247,7 +258,81 @@ class DatasetOnlineGenerate:
             float(getattr(self.cfg, "h0_ratio", 0.0)),
         )
 
+    def v4_sample_descriptor(self, idx: int, epoch=None):
+        """Return the deterministic v4 scene assignment without rendering it.
+
+        This is the single source of truth for variant pairing, split seeds,
+        epoch identity, and matched SNR. Manifests can enumerate full runs by
+        calling this method instead of synthesizing every spectrogram.
+        """
+        if not self.is_v4_mainline:
+            raise RuntimeError("v4_sample_descriptor is only available for v4-mainline")
+        idx = int(idx)
+        if idx < 0 or idx >= len(self):
+            raise IndexError(idx)
+
+        training_layout = self.dataset_role in ("train", "robust")
+        roles = ("A", "A", "A", "B", "B", "C", "C", "D", "H0", "H0") if training_layout else ("A", "B", "C", "D", "H0")
+        block_index, slot = divmod(idx, len(roles))
+        variant = roles[slot]
+        if training_layout:
+            # One complete A/B/C/D quartet per ten samples; the other slots
+            # contribute distinct A/B/C scenes and the fixed H0 fraction.
+            train_pair_groups = (0, 1, 2, 0, 3, 0, 4, 0, 5, 6)
+            pair_index = block_index * 7 + train_pair_groups[slot]
+        else:
+            pair_index = block_index
+
+        split = str(self.simulation.get("split", "train")) if self.dataset_role == "train" else {
+            "validation": "val", "test": "test", "robust": "robust"
+        }[self.dataset_role]
+        if self.dataset_role == "train":
+            base_seed = int(self.simulation.get("seed", getattr(self.cfg, "seed", 7777)))
+            sample_epoch = self.current_epoch if epoch is None else int(epoch)
+        elif self.dataset_role == "robust":
+            base_seed = int(self.simulation.get(
+                "robust_seed", getattr(self.cfg, "robust_val_seed", self.simulation.get("seed", getattr(self.cfg, "seed", 7777)))
+            ))
+            sample_epoch = 0
+        else:
+            seed_name = f"{self.dataset_role}_seed"
+            base_seed = int(self.simulation.get(seed_name, getattr(self.cfg, "seed", 7777)))
+            sample_epoch = 0
+
+        scene_seed = make_seed(base_seed, pair_index, sample_epoch, "scene")
+        snr_seed = make_seed(base_seed, pair_index, sample_epoch, "render")
+        if bool(getattr(self.cfg, "random_snr", False)):
+            snr_low, snr_high = [int(value) for value in self.cfg.snr_range]
+            snr = int(np.random.default_rng(snr_seed).integers(
+                min(snr_low, snr_high), max(snr_low, snr_high) + 1
+            ))
+        else:
+            snr = int(getattr(self.cfg, "snr", -20))
+
+        scene_id = f"{split}:{base_seed}:e{sample_epoch}:p{pair_index}"
+        noise_seed = int(scene_seed + 503)
+        return {
+            "dataset_index": idx,
+            "dataset_role": self.dataset_role,
+            "base_seed": int(base_seed),
+            "scene_id": scene_id,
+            "pair_id": scene_id,
+            "sample_id": f"{scene_id}:{variant}",
+            "variant": variant,
+            "split": split,
+            "seed": int(scene_seed),
+            "scene_seed": int(scene_seed),
+            "snr_seed": int(snr_seed),
+            "noise_seed": noise_seed,
+            "background_recording_id": f"white:{split}:{noise_seed}",
+            "requested_snr_db": float(snr),
+            "epoch": int(sample_epoch),
+            "is_noise_only": variant == "H0",
+        }
+
     def __getitem__(self, idx):
+        if self.is_v4_mainline:
+            return self._getitem_v4_mainline(idx)
         is_robust = self.dataset_role == "robust"
         base_seed = int(getattr(self.cfg, "robust_val_seed", getattr(self.cfg, "seed", 7777))) if is_robust else int(getattr(self.cfg, "seed", 7777))
         mode = str(getattr(self.cfg, "data_mode", "dynamic_online"))
@@ -396,6 +481,63 @@ class DatasetOnlineGenerate:
         )
 
         return sample
+
+    def _getitem_v4_mainline(self, idx):
+        """Render one deterministic member of a split-isolated paired scene."""
+        descriptor = self.v4_sample_descriptor(idx)
+        variant = descriptor["variant"]
+        split = descriptor["split"]
+        scene_seed = descriptor["scene_seed"]
+        snr = descriptor["requested_snr_db"]
+        scene_cfg = dict(self.simulation.get("scene", {}))
+        fade_cfg = dict(self.simulation.get("fade", {}))
+        neighbor_cfg = dict(self.simulation.get("neighbor", {}))
+        background_cfg = dict(self.simulation.get("background", {}))
+        n_freq = int(self.simulation.get("n_freq", getattr(self.cfg, "n_freq", 256)))
+        n_frames = int(self.simulation.get("n_frames", getattr(self.cfg, "n_frames", 256)))
+        if n_frames != 256 or n_freq != 256 or int(getattr(self.cfg, "res", 1)) != 1:
+            raise ValueError("v4-mainline currently requires 256x256 at res=1")
+        spec, label, metadata = generate_spec_v4_mainline(
+            snr=snr, variant=variant, seed=scene_seed, split=split, scene_id=descriptor["scene_id"],
+            n_freq=n_freq, n_frames=n_frames,
+            sample_rate=int(self.simulation.get("sample_rate", 2000)),
+            frame_length_ms=int(self.simulation.get("frame_length_ms", 1000)),
+            frame_shift_ms=int(self.simulation.get("frame_shift_ms", 1000)),
+            num_lines_type=str(scene_cfg.get("num_lines_type", "L")),
+            track_types=scene_cfg.get("track_type_probabilities"),
+            variation_ranges=scene_cfg.get("variation_ranges", None),
+            cluster_config=scene_cfg.get("cluster"),
+            amplitude_config=scene_cfg.get("amplitude"),
+            fade_frames=fade_cfg.get("duration_frames", [1, 2, 4]),
+            fade_db=fade_cfg.get("attenuation_db", [6, 12, 18]),
+            neighbor_spacing_hz=neighbor_cfg.get("spacing_hz", [1, 2, 4]),
+            neighbor_delta_db=float(neighbor_cfg.get("delta_db", 12.0)),
+            background_boost_db=float(background_cfg.get("burst_db", 6.0)),
+        )
+        metadata.update(descriptor)
+        # Training duplication implements the frozen 30/20/20/10/20 mixture;
+        # evaluation uses one each of A/B/C/D/H0 for every pair_id.
+        sample_rng = np.random.default_rng(make_seed(descriptor["base_seed"], int(idx), descriptor["epoch"], "time_mask"))
+        spec_tensor = torch.as_tensor(spec, dtype=torch.float32).unsqueeze(0)
+        label_tensor = torch.as_tensor(label, dtype=torch.float32).unsqueeze(0)
+        valid_mask = torch.as_tensor(metadata["valid_mask"], dtype=torch.float32).unsqueeze(0)
+        if bool(getattr(self.cfg, "time_masking", False)) and variant != "H0":
+            spec_tensor, time_valid = self.pipeline[0].process_spec_time_masking(
+                spec_tensor, return_valid_mask=True, rng=sample_rng
+            )
+            valid_mask = valid_mask * time_valid
+            label_tensor = label_tensor * time_valid
+        metadata["mask_obs"] = label_tensor.squeeze(0).cpu().numpy()
+        metadata["valid_mask"] = valid_mask.squeeze(0).cpu().numpy()
+        return SLDS(
+            key=descriptor["sample_id"],
+            ground_truth=label_tensor,
+            network_input=spec_tensor,
+            is_noise_only=variant == "H0",
+            valid_mask=valid_mask,
+            mask_latent=torch.as_tensor(metadata["mask_latent"], dtype=torch.float32).unsqueeze(0),
+            metadata=metadata,
+        )
     
     @property
     def sample_num(self):
@@ -729,6 +871,27 @@ class WavDataModule(LightningDataModule):
         self.robust_cfg = None
     
     def setup(self, *args, **kwargs):
+
+        simulation_cfg = getattr(self.cfg, "simulation", {})
+        if OmegaConf.is_config(simulation_cfg):
+            simulation_cfg = OmegaConf.to_container(simulation_cfg, resolve=True)
+        if isinstance(simulation_cfg, dict) and simulation_cfg.get("version") == "line_sim_v4_mainline":
+            if not (self.cfg.Online and self.cfg.Generate) or self.cfg.RandomLenth:
+                raise ValueError("line_sim_v4_mainline requires Online=true, Generate=true, RandomLenth=false")
+            self.dataset = DatasetOnlineGenerate(self.cfg, self.pipeline, dataset_role="train")
+            self.valid_set = None
+            if self.cfg.has_valid:
+                val_cfg = copy.deepcopy(self.cfg)
+                val_cfg.len_each_epoch = int(simulation_cfg.get("eval_samples", 600))
+                val_cfg.seed = int(simulation_cfg.get("validation_seed", int(getattr(self.cfg, "seed", 7777)) + 101))
+                val_cfg.random_snr = True
+                val_cfg.snr_range = [-28, -19]
+                val_cfg.simulation = copy.deepcopy(simulation_cfg)
+                val_cfg.simulation["split"] = "val"
+                self.valid_set = DatasetOnlineGenerate(val_cfg, self.pipeline, dataset_role="validation")
+            self.h0_valid_set = None
+            self.robust_set = None
+            return
 
         if self.cfg.Online:
             if self.cfg.Generate:

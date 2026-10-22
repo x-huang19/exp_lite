@@ -346,11 +346,12 @@ def train(cfg: DictConfig):
             # The trajectory model follows one continuous BiEG curriculum.
             # Do not enter the legacy per-SNR loop below, which rebuilds the
             # Trainer and overwrites CLI max_epochs at every stage.
-            _set_fixed_freq_validation(
-                cfg,
-                "/workplace/exp_lite/data/simulate_data_test_frame256",
-                [20, 22, 24, 26, 28],
-            )
+            if cfg.data.dataset.get("simulation", {}).get("version") != "line_sim_v4_mainline":
+                _set_fixed_freq_validation(
+                    cfg,
+                    "/workplace/exp_lite/data/simulate_data_test_frame256",
+                    [20, 22, 24, 26, 28],
+                )
             task = build_task(cfg)
             dataset = build_dataset(cfg)
             trainer = build_trainer(cfg)

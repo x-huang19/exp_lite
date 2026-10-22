@@ -743,9 +743,10 @@ class LineSpecDetecTask(BaseTask):
             self._log_train_ls_loss(batch_idx)
             self._log_train_acc(pos_prob.detach(), y_cls.detach(), batch_idx)
         elif self.is_bi_eg:
-            _, loss = self.model.forward_train(
-                audio_input, label, valid_mask=valid_mask, is_noise_only=is_noise_only
-            )
+            train_kwargs = dict(valid_mask=valid_mask, is_noise_only=is_noise_only)
+            if getattr(self.model, "corr_supervision_enabled", False):
+                train_kwargs["line_metadata"] = getattr(batch, "metadata", None)
+            _, loss = self.model.forward_train(audio_input, label, **train_kwargs)
             self._log_train_loss(loss, batch_idx)
             self._log_model_loss_components(batch_idx)
             metadata = getattr(batch, "metadata", None) or []

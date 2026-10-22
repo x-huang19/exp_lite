@@ -31,3 +31,7 @@ These are deliberate design choices repeated across generations — keep them:
 - Don't copy speaker-era modules from `src/module/` root (~40 legacy files); check `.trellis/spec/architecture/legacy-zones.md` first.
 - Don't apply sigmoid/softmax in decoders or heads that feed losses.
 - Don't hardcode norm/activation choices when a `build_norm`-style factory already exists in the file family you're extending.
+
+## A2-S bounded correspondence
+
+`experiment_variant=A2S` preserves A2 topology and fixes correlation hidden width to28. Signed lags ±{1,2,4,8}, offsets -3..3, learned null and strict candidate validity define one joint distribution. Q/K/V use pre-Drift L3. Lag weights are not renormalized at boundaries; C=N/max(m,eps), exact-zero C at zero mass; final residual is x+alpha*m*(mixed-fused), x=Drift(L3). No old confidence head is constructed on this path. Accumulate/divide and log probability CE in FP32 under autocast to avoid zero-probability FP16 underflow.

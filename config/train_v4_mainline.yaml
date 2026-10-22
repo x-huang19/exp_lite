@@ -1,0 +1,33 @@
+defaults:
+  - train_bi_eg_traj_lg
+  - override data/simulation: line_sim_v4
+  - _self_
+
+# Same 5400 x 27 samples and batch=4 as P5_H0; physical semantics are new.
+new_data_root: /workplace/exp_lite/runs/v4_mainline/data
+new_epochs_per_snr: 3
+new_mixed_epochs: 12
+seed: 42
+gpus: 1
+project_name: v4_mainline
+experiment_name: v4_mainline
+
+data:
+  dataset:
+    seed: 20260724
+    h0_ratio: 0.20
+    target_h0_ratio: 0.20
+    structured_h0_ratio: 0.0
+    robust_validation: false
+    has_h0_valid: false
+    time_masking: false
+    simulation: ${data.simulation.simulation}
+  dataloader:
+    num_workers: 12
+
+model:
+  pglg:
+    experiment_variant: A2
+
+trainer:
+  max_epochs: 27

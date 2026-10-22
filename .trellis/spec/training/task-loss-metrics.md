@@ -43,3 +43,7 @@ Conventions that hold across all three:
 
 - Don't compute metrics per-batch-mean then average means — the codebase deliberately sums counts for global weighting.
 - Don't add a new loss term without: enable flag, weight key, graph-connected zero when disabled, detached log keys, and a test (see exemplar tests above).
+
+## v4 correspondence metadata
+
+Task passes `batch.metadata` as `line_metadata` only to a wrapper with `corr_supervision_enabled`. Network forward accepts only input. Wrapper samples one crop and shares it with segmentation, valid masks and per-line metadata. Only one L_corr is added; soft offsets come from actual emitted frequency differences, null from known absence/out-of-domain. Unknown, transition, coarse collision and conflicting identities are ignored only for correspondence. An inactive query sharing a coarse cell with another active component must not become background null. The optional paired evaluator in the shared segmentation adapter does per-frame one-to-one run/component matching and reports unmatched alongside frequency error.

@@ -63,11 +63,21 @@ PROTOCOLS: Dict[str, Dict[str, Any]] = {
     },
 }
 
+
+# New physical semantics are a separate protocol; historical P5 is immutable.
+PROTOCOLS["V4_MAINLINE"] = {
+    "stages": [dict(stage) for stage in PROTOCOLS["P5_H0"]["stages"]],
+    "model_seeds": [42, 6, 7777],
+    "overrides": [],
+}
+
 RUNG_REGISTRY: Dict[str, Dict[str, Any]] = {
     "B0": {"family": "bi_eg_pglg_lite", "model_target": "src.model.BiEGPGLGNetLite.BiEGPGLGNetLiteConfig"},
     "FREQ": {"family": "freq_line_v3", "model_target": "src.model.FreqLineNetV3.FreqLineNetV3Config"},
     "A1": {"family": "trajlg", "experiment_variant": "A1"},
     "A2": {"family": "trajlg", "experiment_variant": "A2"},
+    "A2-S": {"family": "trajlg", "experiment_variant": "A2S"},
+    "A2-S-no-corr": {"family": "trajlg", "experiment_variant": "A2S"},
     "A3": {"family": "trajlg", "experiment_variant": "A3"},
     "A3LP": {"family": "trajlg", "experiment_variant": "A3LP"},
     "A4": {"family": "trajlg", "experiment_variant": "A4"},

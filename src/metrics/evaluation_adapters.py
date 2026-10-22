@@ -18,14 +18,66 @@ for every comparison:
 
 import json
 import os
+from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 import torch
 
 from src.metrics.unified_evaluator import METRIC_VERSION, UnifiedSegmentationEvaluator
+from src.metrics.paired_scene_evaluator import PairedSceneEvaluator
 
 
-DEFAULT_BUCKET_FIELDS = (("snr", "snr"), ("track_type", "track"))
+DEFAULT_BUCKET_FIELDS = (("requested_snr_db", "snr"), ("track_type", "track"))
+
+
+def normalize_evaluation_metadata(metadata: Dict[str, Any]) -> Dict[str, Any]:
+    """Normalize metadata aliases used by the existing datasets and v4."""
+    normalized = dict(metadata or {})
+    if normalized.get("requested_snr_db") is None:
+        normalized["requested_snr_db"] = normalized.get("snr")
+    if normalized.get("snr") is None:
+        normalized["snr"] = normalized.get("requested_snr_db")
+    if normalized.get("track_type") is None:
+        track_types = normalized.get("track_types")
+        if isinstance(track_types, (list, tuple)):
+            normalized["track_type"] = "+".join(sorted({str(value) for value in track_types}))
+        elif track_types is not None:
+            normalized["track_type"] = str(track_types)
+    if normalized.get("track_types") is None and normalized.get("track_type") is not None:
+        normalized["track_types"] = [normalized["track_type"]]
+    if normalized.get("track_type") is None and normalized.get("type") is not None:
+        normalized["track_type"] = str(normalized["type"])
+    return normalized
+
+
+def load_track_manifest(path: str) -> Dict[str, Dict[str, Any]]:
+    """Load scene metadata from JSON/JSONL for offline evaluator datasets."""
+    source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(f"track manifest does not exist: {source}")
+    if source.suffix.lower() == ".jsonl":
+        records = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line.strip()]
+    else:
+        payload = json.loads(source.read_text(encoding="utf-8"))
+        if isinstance(payload, list):
+            records = payload
+        elif isinstance(payload, dict):
+            records = payload.get("scenes", payload.get("samples", payload.get("tracks")))
+            if records is None:
+                records = [dict(value, scene_id=key) for key, value in payload.items() if isinstance(value, dict)]
+        else:
+            records = None
+    if not isinstance(records, list):
+        raise ValueError("track manifest must contain a list of scene metadata records")
+    result = {}
+    for record in records:
+        if not isinstance(record, dict) or record.get("scene_id") is None:
+            raise ValueError("every track manifest record must be an object with scene_id")
+        key = str(record["scene_id"])
+        if key in result:
+            raise ValueError(f"duplicate scene_id in track manifest: {key}")
+        result[key] = normalize_evaluation_metadata(record)
+    return result
 
 
 class SegmentationEvaluationAdapter:
@@ -36,10 +88,14 @@ class SegmentationEvaluationAdapter:
         evaluator: Optional[UnifiedSegmentationEvaluator] = None,
         seg_key: str = "seg",
         bucket_fields: Optional[Iterable] = None,
+        paired_evaluator: Optional[PairedSceneEvaluator] = None,
+        track_manifest_path: Optional[str] = None,
     ):
         self.evaluator = evaluator or UnifiedSegmentationEvaluator()
         self.seg_key = str(seg_key)
         self.bucket_fields = tuple(bucket_fields) if bucket_fields is not None else DEFAULT_BUCKET_FIELDS
+        self.paired_evaluator = paired_evaluator
+        self.track_manifest = load_track_manifest(track_manifest_path) if track_manifest_path else None
 
     # ------------------------------------------------------------- update
 
@@ -58,6 +114,12 @@ class SegmentationEvaluationAdapter:
         if isinstance(is_noise_only, torch.Tensor):
             is_noise_only = is_noise_only.to(device)
         metadata_list = getattr(batch, "metadata", None) or [{} for _ in range(logits.shape[0])]
+        if len(metadata_list) != logits.shape[0]:
+            raise ValueError("batch.metadata count must equal logits batch size")
+        metadata_list = [self._metadata_with_tracks(meta) for meta in metadata_list]
+
+        if self.paired_evaluator is not None:
+            self.paired_evaluator.update(logits, metadata_list)
 
         extras = tuple(sorted(extra_bucket_keys or []))
         groups: Dict[tuple, List[int]] = {}
@@ -75,12 +137,24 @@ class SegmentationEvaluationAdapter:
             )
 
     def _bucket_keys_for_metadata(self, metadata: Dict[str, Any]) -> tuple:
+        metadata = normalize_evaluation_metadata(metadata)
         keys = []
         for source_field, prefix in self.bucket_fields:
             value = metadata.get(source_field)
             if value is not None:
                 keys.append(f"{prefix}={value}")
         return tuple(sorted(keys))
+
+    def _metadata_with_tracks(self, metadata: Dict[str, Any]) -> Dict[str, Any]:
+        metadata = normalize_evaluation_metadata(metadata)
+        if self.track_manifest is not None and not metadata.get("line_tracks"):
+            scene_id = metadata.get("scene_id")
+            if scene_id is not None:
+                manifest_meta = self.track_manifest.get(str(scene_id))
+                if manifest_meta is None:
+                    raise KeyError(f"scene_id {scene_id!r} missing from track manifest")
+                metadata = {**manifest_meta, **metadata}
+        return metadata
 
     def _extract_seg(self, outputs: Any) -> torch.Tensor:
         if isinstance(outputs, dict):
@@ -95,7 +169,10 @@ class SegmentationEvaluationAdapter:
         return self.evaluator.state()
 
     def compute(self) -> Dict[str, Any]:
-        return self.evaluator.compute()
+        result = self.evaluator.compute()
+        if self.paired_evaluator is not None:
+            result["paired_scene"] = self.paired_evaluator.compute()
+        return result
 
 
 def state_to_json_safe(state: Any) -> Any:
