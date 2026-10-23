@@ -137,8 +137,10 @@ def save_figures(samples, threshold, path):
                         if abs(offset) <= 3:
                             candidate = offset + 3
                     ax.scatter(candidate, li, facecolors='none', edgecolors='red', s=70)
-                ax.set_xticks(range(8), ['-3','-2','-1','0','1','2','3','null'])
-                ax.set_yticks(range(8), [-8,-4,-2,-1,1,2,4,8])
+                ax.set_xticks(list(range(8)))
+                ax.set_xticklabels(['-3','-2','-1','0','1','2','3','null'])
+                ax.set_yticks(list(range(8)))
+                ax.set_yticklabels([-8,-4,-2,-1,1,2,4,8])
                 ax.set_xlabel('L3 offset; red = actual same-line source'); ax.set_ylabel('signed lag')
                 fig.tight_layout(); fig.savefig(path / 'correspondence.png', dpi=140); plt.close(fig)
 

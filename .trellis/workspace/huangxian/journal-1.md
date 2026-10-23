@@ -208,3 +208,36 @@ Implemented physical A/B/C/D v4 pairs, split manifests, common per-component eva
 ### Status
 
 [OK] **Completed**
+
+
+## Session 3: v4 mainline seed42 formal evaluation completion and matched-budget results
+
+**Date**: 2026-10-23
+**Task**: v4 mainline seed42 formal evaluation completion and matched-budget results
+**Branch**: `exp`
+
+### Summary
+
+Fixed evaluation plot API bug, completed formal test evaluation of V4_MAINLINE_A2-S_seed42 on existing 27-epoch checkpoint, regenerated report with seed 42 matched comparison, and recorded core results.
+
+### Main Changes
+
+- Fixed matplotlib set_xticks API bug in scripts/v4_mainline_evaluate.py
+- Evaluated V4_MAINLINE_A2-S_seed42 and produced complete test metrics, validation, cost, and figures
+- Consolidated unified_results.json, results.md, and recorded research core results document
+
+### Git Commits
+
+(No commits - planning session)
+
+### Testing
+
+- [OK] Ran pytest on v4 mainline tests and correlation loss (7 passed)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Proceed with seed 6 / 7777 verification and no-corr control ablation
