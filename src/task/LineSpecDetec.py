@@ -610,7 +610,7 @@ class LineSpecDetecTask(BaseTask):
         batch_size = int(audio_input.shape[0])
         with torch.no_grad():
             kwargs = {"valid_mask": valid_mask}
-            if getattr(self.model, "corr_supervision_enabled", False):
+            if getattr(self.model, "corr_supervision_enabled", False) or getattr(self.model, "line_balanced_supervision_enabled", False):
                 kwargs["line_metadata"] = line_metadata
             _, loss, prediction, target, logits = self.model.forward_val(audio_input, label, **kwargs)
         aligned_valid = self._align_valid_mask(valid_mask, prediction)
@@ -668,7 +668,8 @@ class LineSpecDetecTask(BaseTask):
             batch_size=batch_size,
         )
         for name, value in getattr(self.model, "last_loss_logs", {}).items():
-            if name.startswith("loss_") and isinstance(value, torch.Tensor):
+            if (name.startswith("loss_") or
+                (getattr(self.model, "line_balanced_supervision_enabled", False) and name.startswith("line_"))) and isinstance(value, torch.Tensor):
                 self.log(
                     f"{prefix}/{name}",
                     value.detach(),
@@ -745,7 +746,7 @@ class LineSpecDetecTask(BaseTask):
             self._log_train_acc(pos_prob.detach(), y_cls.detach(), batch_idx)
         elif self.is_bi_eg:
             train_kwargs = dict(valid_mask=valid_mask, is_noise_only=is_noise_only)
-            if getattr(self.model, "corr_supervision_enabled", False):
+            if getattr(self.model, "corr_supervision_enabled", False) or getattr(self.model, "line_balanced_supervision_enabled", False):
                 train_kwargs["line_metadata"] = getattr(batch, "metadata", None)
             _, loss = self.model.forward_train(audio_input, label, **train_kwargs)
             self._log_train_loss(loss, batch_idx)

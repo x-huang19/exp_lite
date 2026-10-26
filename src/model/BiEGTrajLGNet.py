@@ -109,7 +109,7 @@ class BiEGTrajLGNetConfig:
     frame_num_max: int = 256
     freq_num: int = 256
     pglg: Any = field(default_factory=_default_cfg)
-    loss: Any = field(default_factory=lambda: {"seg": {"type": "asymmetric_focal", "weight": 1.0}, "local": {"type": "bce", "weight": 0.05}})
+    loss: Any = field(default_factory=lambda: {"seg": {"type": "asymmetric_focal", "weight": 1.0}, "local": {"type": "bce", "weight": 0.05, "line_balanced": {"enable": False, "support_radius_hz": 1., "location_weight": .1}}})
 
 
 # Construction-time experiment rungs (semantics-fixes S1). Each plan lists the
@@ -324,6 +324,11 @@ class BiEGTrajLGNet(nn.Module):
         }
 
         self.loss = BiEGPGLGLoss(_cfg_get(cfg, "loss", {}))
+        self.line_balanced_supervision_enabled = self.loss.line_balanced_enabled
+        if self.line_balanced_supervision_enabled:
+            first_stride = (_cfg_get(nre_cfg, 'downsample_strides', None) or [[1, 1]])[0]
+            if tuple(first_stride) != (1, 1) or self.nre.ridge_head is None:
+                raise ValueError('line-balanced local supervision requires native L1 stride (1,1)')
         self.frame_num_max = int(_cfg_get(cfg, "frame_num_max", 256))
         self.freq_num = int(_cfg_get(cfg, "freq_num", 256))
         self.is_random_length_train = bool(_cfg_get(cfg, "is_random_length_train", False))
@@ -500,7 +505,10 @@ class BiEGTrajLGNet(nn.Module):
         return outputs if self.return_dict else outputs["seg"]
 
     def _loss(self, outputs, target, valid, line_metadata=None):
-        loss, logs = self.loss(outputs, target, valid)
+        if self.line_balanced_supervision_enabled:
+            loss, logs = self.loss(outputs, target, valid, line_metadata=line_metadata)
+        else:
+            loss, logs = self.loss(outputs, target, valid)
         if self.corr_supervision is not None:
             loss_corr, corr_logs = self.corr_supervision(
                 outputs["correspondence_probs"], line_metadata, target, valid

@@ -28,6 +28,37 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+LINE-BALANCED LOCAL SUPERVISION COMPLETE2026-10-26. Read LOCAL_LINE_SUPERVISION.md.
+Default-off option in existing BiEGPGLGLoss replaces positive local BCE organization
+with equal-per-line contributions at original total positive mass; background and
+seg loss retained, ambiguous positives fall back to old pixel term. Independent
++/-1Hz windows localize seg sigmoid-mass centroid, coefficient0.1 within local0.05;
+skip physical support overlaps, off/unknown/boundary/invalid/nonrepresentable windows.
+Native local/seg256x256,1Hz; coarse/interpolated local refused. Train/val metadata
+shared-crop wired, never in inference. No architecture/data/threshold change.
+All600fixed validation caches reused:120Cpair/272weak frames; pair-local input/output
+topology observed +/-1Hz separately from original global2Hz matching. Inputtwo63;
+38output missing/shifted,20belowthreshold,2globalassignmentconflicts,3retained.
+Local above-threshold dual peaks12->final local12, original globaldual7; postprocess
+loss0, no NMS. Cweak hits exactly match prior frozen evaluator in all120pairs.
+Initial global-matching/shape conflation corrected, old attempt preserved; no new
+model forwards. Clean components absent, cannot claim physical inseparability or
+prove all observed peaks are target-specific. Cline activity lengths equal in
+120/120pairs, so strong-line annotation-weight dominance not established.
+Coverage on600cached labels:836100/1073664=77.87% positional,237564overlap skips;
+92.31%positivepixels attributed, remainder old BCE. 50CPU tests passed,1GPU skip,
+including old behavior, line weights, off/H0, crop/task wiring, mixed precision
+and diagnostic counterexamples. Compile/diff passed. Artifacts line_balance_20261026/.
+Training admission NOT established: no actual launch plan/command or job, no baseline
+retrain or short continuation. Fixed initialstate still available; any future
+authorized single treatment must match seed42/data/27epochs (or paired same-ckpt,
+same-step continuation), never extra budget for treatment. Historical test remains
+development evidence. No further probes/modules/sweeps; centered/fivepoint/queryswap
+remain stopped. User authorized this round's commit/push to exp; delivery includes
+code, tests and this evidence report. Runtime caches remain in the ignored run
+directory; no edits to other research tasks/results. Commit identity is in Git.
+DO_NOT_RELAUNCH: YES. Earlier records below are historical completed work.
+
 DELIVERY2026-10-26: user explicitly authorized commit/push with necessary caches.
 Read DELIVERY.md and evidence/trajectory-feasibility-20261026/README.md. Preserved
 remote4cea55f historical results/journal and integrated both implement.md records;

@@ -103,3 +103,7 @@ loss:
   local:
     type: bce
     weight: 0.05
+    line_balanced:
+      enable: false
+      support_radius_hz: 1.0
+      location_weight: 0.1

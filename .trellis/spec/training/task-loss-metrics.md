@@ -46,4 +46,14 @@ Conventions that hold across all three:
 
 ## v4 correspondence metadata
 
-Task passes `batch.metadata` as `line_metadata` only to a wrapper with `corr_supervision_enabled`. Network forward accepts only input. Wrapper samples one crop and shares it with segmentation, valid masks and per-line metadata. Only one L_corr is added; soft offsets come from actual emitted frequency differences, null from known absence/out-of-domain. Unknown, transition, coarse collision and conflicting identities are ignored only for correspondence. An inactive query sharing a coarse cell with another active component must not become background null. The optional paired evaluator in the shared segmentation adapter does per-frame one-to-one run/component matching and reports unmatched alongside frequency error.
+Task passes `batch.metadata` as `line_metadata` when the wrapper has `corr_supervision_enabled` or opt-in `line_balanced_supervision_enabled`. Network forward accepts only input. Wrapper samples one crop and shares it with segmentation, valid masks and per-line metadata. Only one L_corr is added; soft offsets come from actual emitted frequency differences, null from known absence/out-of-domain. Unknown, transition, coarse collision and conflicting identities are ignored only for correspondence. An inactive query sharing a coarse cell with another active component must not become background null. The optional paired evaluator in the shared segmentation adapter does per-frame one-to-one run/component matching and reports unmatched alongside frequency error.
+
+## Opt-in line-balanced local supervision
+
+`BiEGPGLGLoss.local.line_balanced` defaults off; legacy numerical behavior/logs remain unchanged.
+On native full-resolution local/seg grids only: replace local positive BCE with per-line normalized
+positive contributions, retaining the original total positive mass and background negatives.
+Ambiguous positives retain pixel BCE. Independent +/-1Hz positional windows use seg sigmoid-mass
+centroids; skip overlapping/invalid/off/unknown/boundary windows. Position coefficient0.1 inside
+the existing local weight0.05; no full-frequency softmax or other-line negatives. Coverage counts
+are detached logs. See task LOCAL_LINE_SUPERVISION.md and tests/test_line_balanced_local_loss.py.
