@@ -27,7 +27,7 @@ def _uses_new_bi_eg_curriculum(cfg: DictConfig) -> bool:
     # per-SNR loop below rebuilds the Trainer per stage and overrides
     # max_epochs itself, which breaks controlled comparisons.
     return (
-        any(name in model_target for name in ("BiEGTrajLGNet", "BiEGPGLGNetLite"))
+        any(name in model_target for name in ("BiEGTrajLGNet", "BiEGPGLGNetLite", "CAUNet"))
         and bool(cfg.get("new_data_root", ""))
     )
 

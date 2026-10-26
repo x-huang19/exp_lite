@@ -1,4 +1,5 @@
 import copy
+import json
 import random
 import math
 from typing import List, Tuple, Optional
@@ -54,6 +55,37 @@ def _is_h0_index(index: int, length: int, ratio: float) -> bool:
     # worker order and without the period/epoch-length rounding bias.
     index = int(index)
     return ((index + 1) * count) // length != (index * count) // length
+
+
+class V4ExternalDataset:
+    """Frozen injected samples using the existing batch/evaluation contract.
+
+    NPZ samples are colocated with their manifest; no source recording is copied.
+    """
+    def __init__(self, manifest, split):
+        self.manifest = Path(manifest).resolve()
+        payload = json.loads(self.manifest.read_text())
+        self.rows = [row for row in payload['samples'] if row['split'] == split]
+        if not self.rows:
+            raise ValueError(f'no external samples for {split}')
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __getitem__(self, index):
+        row = self.rows[index]
+        path = Path(row['path'])
+        if not path.is_absolute():
+            path = self.manifest.parent/path.name
+        with np.load(path,allow_pickle=False) as data:
+            metadata = json.loads(str(data['metadata_json']))
+            for name in ('weak_mask','unknown_mask','boundary_mask','valid_mask','mask_obs','mask_latent'):
+                metadata[name] = data[name].copy()
+            return SLDS(key=metadata['sample_id'],network_input=torch.from_numpy(data['network_input'].copy())[None],
+                        ground_truth=torch.from_numpy(data['ground_truth'].copy())[None],
+                        valid_mask=torch.from_numpy(data['valid_mask'].copy())[None],
+                        mask_latent=torch.from_numpy(data['mask_latent'].copy())[None],
+                        is_noise_only=metadata['is_noise_only'],metadata=metadata)
 
 
 class Dataset:
@@ -513,6 +545,8 @@ class DatasetOnlineGenerate:
             neighbor_spacing_hz=neighbor_cfg.get("spacing_hz", [1, 2, 4]),
             neighbor_delta_db=float(neighbor_cfg.get("delta_db", 12.0)),
             background_boost_db=float(background_cfg.get("burst_db", 6.0)),
+            dynamics_version=self.simulation.get("dynamics_version", "legacy_v4"),
+            motion_fade_fraction=float(fade_cfg.get("motion_fraction", 0.5)),
         )
         metadata.update(descriptor)
         # Training duplication implements the frozen 30/20/20/10/20 mixture;

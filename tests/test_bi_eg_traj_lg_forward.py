@@ -200,3 +200,16 @@ def test_a2s_forward_train_corr_metadata_and_gradients():
     loss.backward()
     assert model.trajectory_correlation.offset_logits_head.weight.grad is not None
     assert torch.isfinite(model.trajectory_correlation.offset_logits_head.weight.grad).all()
+    # Validation must use the same metadata loss path; GT stays outside forward.
+    model.eval()
+    with torch.no_grad():
+        model.forward_val(x, label, line_metadata=line_metadata)
+        outputs = model(x)
+        p = outputs['correspondence_probs'].float()
+        expected = -(p * p.clamp_min(1e-8).log()).sum(dim=2).mean()
+        assert expected > 0
+        assert torch.allclose(outputs['traj/offset_entropy'], expected)
+    assert model.last_loss_logs['corr/positive_count'] > 0
+    assert model.last_loss_logs['loss_corr'] > 0
+    with pytest.raises(ValueError, match='metadata'):
+        model.forward_val(x, label)

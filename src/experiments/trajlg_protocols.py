@@ -78,6 +78,7 @@ RUNG_REGISTRY: Dict[str, Dict[str, Any]] = {
     "A2": {"family": "trajlg", "experiment_variant": "A2"},
     "A2-S": {"family": "trajlg", "experiment_variant": "A2S"},
     "A2-S-no-corr": {"family": "trajlg", "experiment_variant": "A2S"},
+    "CAU": {"family": "cau", "model_target": "src.model.CAUNet.CAUNetConfig"},
     "A3": {"family": "trajlg", "experiment_variant": "A3"},
     "A3LP": {"family": "trajlg", "experiment_variant": "A3LP"},
     "A4": {"family": "trajlg", "experiment_variant": "A4"},

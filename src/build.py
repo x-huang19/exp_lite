@@ -131,6 +131,7 @@ def build_trainer(cfg:DictConfig) -> Trainer:
         for name in (
             "BiEGPGLGNetLite",
             "BiEGTrajLGNet",
+            "CAUNet",
         )
     )
 

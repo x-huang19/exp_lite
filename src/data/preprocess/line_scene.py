@@ -153,6 +153,7 @@ def generate_stateful_track(
     max_velocity: float = 1.5,
     max_acceleration: float = 0.25,
     variation_range: Optional[Tuple[float, float]] = None,
+    local_bump_version: str = "compact_v1",
 ) -> np.ndarray:
     """Generate a continuous track with a bounded total frequency excursion."""
     rng = rng or np.random.default_rng()
@@ -187,15 +188,25 @@ def generate_stateful_track(
         center = float(np.clip(start, low + span / 2.0, high - span / 2.0))
         track = center + (raw - raw.mean()) * (span / raw_span if raw_span > 1e-8 else 0.0)
     elif track_type == "local_bump":
-        # A compact 8–16 frame smooth excursion stresses local matching while
-        # staying inside the declared ±6 Hz correspondence search domain.
-        ramp = min(max(2, int(rng.integers(8, 17))), max(2, n_frames // 2))
-        plateau = max(0, n_frames - 2 * ramp)
-        bump = np.concatenate((
-            np.linspace(0.0, span, ramp, endpoint=False),
-            np.full(plateau, span),
-            np.linspace(span, 0.0, n_frames - ramp - plateau),
-        ))[:n_frames]
+        if local_bump_version == "legacy_v4":
+            # Exact historical RNG/shape for frozen v4 configs/checkpoints.
+            ramp = min(max(2, int(rng.integers(8, 17))), max(2, n_frames // 2))
+            plateau = max(0, n_frames - 2 * ramp)
+            bump = np.concatenate((
+                np.linspace(0.0, span, ramp, endpoint=False),
+                np.full(plateau, span),
+                np.linspace(span, 0.0, n_frames - ramp - plateau),
+            ))[:n_frames]
+        elif local_bump_version == "compact_v1":
+            # Interior raised-cosine excursion, 32–64 s on the v4 1-s grid.
+            # Keep the requested 1–3 Hz span, never enlarge it for the reader.
+            width = min(int(rng.integers(32, 65)), max(1, n_frames - 2))
+            bump = np.zeros(n_frames)
+            start_at = int(rng.integers(1, n_frames - width)) if n_frames > width + 1 else 0
+            phase = np.linspace(0., 2. * np.pi, width)
+            bump[start_at:start_at + width] = span * (1. - np.cos(phase)) / 2.
+        else:
+            raise ValueError(f"unknown local_bump version: {local_bump_version}")
         direction = -1.0 if rng.random() < 0.5 else 1.0
         center = float(np.clip(start, low + span, high - span))
         track = center + direction * bump

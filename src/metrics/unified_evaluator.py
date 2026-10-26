@@ -233,7 +233,7 @@ class UnifiedSegmentationEvaluator:
             flat_prob = sample_prob.flatten()
             k = min(self.topk, flat_prob.numel())
             counts["h0_prob_max_sum"] += float(flat_prob.max())
-            counts["h0_topk_prob_sum"] += float(flat_prob.topk(k).values.sum())
+            counts["h0_topk_prob_sum"] += float(flat_prob.topk(k).values.mean())
 
     # ------------------------------------------------------- merge / state
 

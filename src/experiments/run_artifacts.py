@@ -4,6 +4,7 @@ import datetime
 import hashlib
 import json
 import os
+from pathlib import Path
 import subprocess
 import uuid
 from typing import Any, Dict, Optional
@@ -29,6 +30,11 @@ class AuditError(RuntimeError):
 
 def build_provenance(repo_root: Optional[str] = None) -> Dict[str, Any]:
     """Capture what produced a run. Missing facts stay 'unknown', never guessed."""
+    root = Path(repo_root or os.getcwd())
+    frozen_identity = root / '.source_identity.json'
+    if frozen_identity.exists():
+        return {**json.loads(frozen_identity.read_text()),
+                'created_utc': datetime.datetime.utcnow().isoformat() + 'Z'}
     commit = "unknown"
     try:
         result = subprocess.run(
@@ -42,8 +48,17 @@ def build_provenance(repo_root: Optional[str] = None) -> Dict[str, Any]:
             commit = result.stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         pass
+    source_hash = hashlib.sha256()
+    for directory in ('src', 'scripts', 'config'):
+        for path in sorted((root / directory).rglob('*')):
+            if path.is_file() and path.suffix in ('.py', '.yaml', '.yml'):
+                source_hash.update(str(path.relative_to(root)).encode() + b'\0' + path.read_bytes())
+    entrypoint = root / 'train.py'
+    if entrypoint.exists():
+        source_hash.update(b'train.py\0' + entrypoint.read_bytes())
     return {
         "git_commit": commit,
+        "source_sha256": source_hash.hexdigest(),
         # The generator commit is not recorded inside the manifest; record the
         # limitation instead of inventing a value (parent design contract).
         "generator_commit": "unknown",

@@ -288,7 +288,9 @@ class TrajectoryAlignedMixer(nn.Module):
                     numerator = numerator + _shift_tensor(value_feature, lag, offset) * weight
             aligned_context = (numerator.float() / mass.float().clamp_min(1e-8)).to(value_feature.dtype)
             aligned_weighted = self.value_out(aligned_context)
-            offset_entropy = feature.new_zeros(feature.shape[0], len(self.temporal_lags), 1, 1)
+            # Entropy of the actual joint offset/null distribution, in nats.
+            p = correspondence_probs.float()
+            offset_entropy = -(p * p.clamp_min(1e-8).log()).sum(dim=2)
         else:
             value_feature = self.value_proj(x)
             aligned_weighted, offset_entropy = self._soft_align(

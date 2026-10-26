@@ -101,7 +101,10 @@ class TrajectoryCorrelation(nn.Module):
         )
         # A2-S extends the existing per-lag offset projection by one null
         # logit; it does not add a second correspondence subnetwork.
-        self.offset_logits_head = nn.Conv2d(
+        # With one non-null candidate the offset probability is identically
+        # one; omit the otherwise unidentifiable/dead prediction head. This
+        # keeps fixed-frequency controls on the same aligned fusion path.
+        self.offset_logits_head = None if len(self.frequency_offsets) == 1 and not self.null_enabled else nn.Conv2d(
             mid_ch, num_pairs + (len(self.temporal_lags) if self.null_enabled else 0),
             kernel_size=1, bias=True,
         )
@@ -171,7 +174,8 @@ class TrajectoryCorrelation(nn.Module):
         flat_valid = valid_mask.view(b, n_lag * n_offset, t, f)
         corr_pairs_in = corr_pairs.masked_fill(~flat_valid, 0.0)
         encoded = self.structure_encoder(corr_pairs_in)
-        projected_logits = self.offset_logits_head(encoded)
+        projected_logits = (encoded.new_zeros(b, n_lag, t, f) if self.offset_logits_head is None
+                            else self.offset_logits_head(encoded))
         if self.null_enabled:
             joint_logits = projected_logits.view(b, n_lag, n_offset + 1, t, f)
             offset_logits, null_logits = joint_logits[:, :, :-1], joint_logits[:, :, -1:]

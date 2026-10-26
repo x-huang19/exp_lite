@@ -12,6 +12,8 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import torch
 
+from src.loss.trajectory_correlation_loss import is_target_track
+
 
 _RAW_LAGS = (-32, -16, -8, -4, 4, 8, 16, 32)
 
@@ -87,6 +89,10 @@ def _empty_counts() -> Dict[str, Any]:
         "matched_line_frames": 0,
         "weak_frames": 0,
         "weak_hits": 0,
+        "strong_neighbor_hits": 0,
+        "strong_neighbor_frames": 0,
+        "weak_matched_width_sum": 0,
+        "weak_matched_width_count": 0,
         "weak_segments": 0,
         "weak_segment_hits": 0,
         "weak_longest_gap_sum": 0,
@@ -189,10 +195,14 @@ class PairedSceneEvaluator:
                 "onset_error_frames_mae": scene_metrics["onset_error_frames_mae"],
                 "end_error_frames_mae": scene_metrics["end_error_frames_mae"],
                 "timed_lines": scene_metrics["timed_lines"],
+                **{name: sample_counts[name] for name in (
+                    "strong_neighbor_hits", "strong_neighbor_frames",
+                    "weak_matched_width_sum", "weak_matched_width_count")},
             })
 
     def _evaluate_scene(self, scores: torch.Tensor, metadata: Dict[str, Any]) -> Dict[str, Any]:
         frame_count, _ = scores.shape
+        frequency_origin = float(metadata.get('frequency_origin_hz', 0.0))
         tracks = []
         for raw in metadata["line_tracks"]:
             track = dict(raw)
@@ -227,6 +237,10 @@ class PairedSceneEvaluator:
                     valid_tracks.append(track_index)
                     eligible_frames[track_index].append(frame)
             predictions = _runs(torch.sigmoid(scores[frame]), self.threshold)
+            for candidate in predictions:
+                candidate['center'] += frequency_origin
+                candidate['lo'] += frequency_origin
+                candidate['hi'] += frequency_origin
             truth_freqs = [float(tracks[index]["f_emit_hz"][frame]) for index in valid_tracks]
             assignment = _match(truth_freqs, predictions, self.tolerance_hz)
             pred_to_truth = {pred_index: truth_index for truth_index, pred_index in assignment.items()}
@@ -239,6 +253,9 @@ class PairedSceneEvaluator:
                 counts["line_frames"] += 1
                 counts["matched_line_frames"] += int(hit)
                 counts["unmatched_line_frames"] += int(not hit)
+                if track.get("role") == "background_neighbor":
+                    counts["strong_neighbor_frames"] += 1
+                    counts["strong_neighbor_hits"] += int(hit)
                 if hit:
                     candidate = predictions[assignment[local_index]]
                     error = abs(candidate["center"] - truth_freqs[local_index])
@@ -247,6 +264,9 @@ class PairedSceneEvaluator:
                 if weak:
                     counts["weak_frames"] += 1
                     counts["weak_hits"] += int(hit)
+                    if hit:
+                        counts["weak_matched_width_sum"] += candidate["hi"] - candidate["lo"] + 1
+                        counts["weak_matched_width_count"] += 1
                     weak_missed[track_index].append(not hit)
             for track_index, track in enumerate(tracks):
                 if self._is_target(track, metadata) and not bool(track["unknown"][frame]) and not bool(track["boundary"][frame]):
@@ -355,7 +375,7 @@ class PairedSceneEvaluator:
                 track for track in tracks if bool(track["active"][frame])
                 and not bool(track["unknown"][frame]) and not bool(track["boundary"][frame])
             ]
-            coarse_cells = [int(float(track["f_emit_hz"][frame]) // 2.0) for track in active]
+            coarse_cells = [int((float(track["f_emit_hz"][frame])-frequency_origin) // 2.0) for track in active]
             collisions = {cell for cell in coarse_cells if coarse_cells.count(cell) > 1}
             counts["eligible_collision_line_frames"] += len(active)
             counts["collision_line_frames"] += sum(cell in collisions for cell in coarse_cells)
@@ -380,10 +400,7 @@ class PairedSceneEvaluator:
 
     @staticmethod
     def _is_target(track: Dict[str, Any], metadata: Dict[str, Any]) -> bool:
-        target_id = metadata.get("target_component_id")
-        if target_id is None:
-            return track.get("role", "target") == "target"
-        return str(track.get("component_id")) == str(target_id)
+        return is_target_track(track, metadata)
 
     @classmethod
     def _scene_conditions(cls, metadata: Dict[str, Any], counts: Dict[str, Any]) -> Dict[str, str]:
@@ -391,8 +408,7 @@ class PairedSceneEvaluator:
         target_id = metadata.get("target_component_id")
         targets = [
             track for track in metadata.get("line_tracks", [])
-            if (str(track.get("component_id")) == str(target_id) if target_id is not None
-                else track.get("role", "target") == "target")
+            if is_target_track(track, metadata)
         ]
         weak_snrs: List[float] = []
         fade_run_max = 0
@@ -496,6 +512,8 @@ class PairedSceneEvaluator:
             "weak_longest_missed_gap_frames_max": counts["weak_longest_gap_max"],
             "weak_longest_missed_gap_frames_mean": _ratio(counts["weak_longest_gap_sum"], counts["weak_track_count"]),
             "line_frame_recall": _ratio(counts["matched_line_frames"], counts["line_frames"]),
+            "strong_neighbor_recall": _ratio(counts["strong_neighbor_hits"], counts["strong_neighbor_frames"]),
+            "weak_matched_width_bins": _ratio(counts["weak_matched_width_sum"], counts["weak_matched_width_count"]),
             "frequency_mae_hz": _ratio(sum(center_errors), len(center_errors)),
             "frequency_error_p95_hz": center_errors[min(len(center_errors) - 1, int(0.95 * len(center_errors)))] if center_errors else None,
             "frequency_matched_line_frames": len(center_errors),
@@ -520,7 +538,7 @@ class PairedSceneEvaluator:
 
     def compute(self) -> Dict[str, Any]:
         return {
-            "metric_version": "paired-scene-v1",
+            "metric_version": "paired-scene-v2-width-neighbor",
             "threshold": self.threshold,
             "tolerance_hz": self.tolerance_hz,
             "max_offset_hz": self.max_offset_hz,

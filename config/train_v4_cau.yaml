@@ -1,0 +1,7 @@
+defaults:
+  - train_v4_mainline
+  - override model: CAUNet
+  - _self_
+
+# Identical input grid, data and P5 budget. Architecture-specific WBCE+Dice.
+experiment_name: v4_cau_paper_reproduction

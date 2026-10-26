@@ -53,6 +53,8 @@ def test_paired_scene_metrics_keep_weak_off_and_neighbor_separate():
     assert result["off_false_fill_frames"] == 0
     assert result["unmatched_line_frame_ratio"] == 0.5
     assert result["weak_strong_neighbor_merge_ratio"] == 0.6
+    assert result["strong_neighbor_recall"] == 0.0
+    assert result["weak_matched_width_bins"] == 4.0  # two width-1 + three width-6 hits
     conditions = evaluator.compute()["by_condition"]
     assert conditions["weak_snr_db"]["(-25,-20]"]["scene_count"] == 1
     assert conditions["fade_frames"]["4"]["scene_count"] == 1
@@ -61,6 +63,7 @@ def test_paired_scene_metrics_keep_weak_off_and_neighbor_separate():
     row = evaluator.compute()["scenes"][0]
     assert row["pair_id"] == "p1" and row["frequency_matched_line_frames"] == 6
     assert row["line_frames"] == 12 and row["weak_segment_count"] == 1
+    assert row["strong_neighbor_frames"] == 6 and row["weak_matched_width_count"] == 5
 
 
 def test_metadata_aliases_and_offline_manifest_loading(tmp_path):

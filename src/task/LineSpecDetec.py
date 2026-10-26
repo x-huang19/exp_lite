@@ -605,13 +605,14 @@ class LineSpecDetecTask(BaseTask):
             )
         return valid_mask[:, :1, :target_frames, :target_freqs]
 
-    def _validation_step_bi_eg(self, audio_input, label, valid_mask, dataloader_idx):
+    def _validation_step_bi_eg(self, audio_input, label, valid_mask, dataloader_idx, line_metadata=None):
         """Run the complete masked metric path for the evidence-guided model."""
         batch_size = int(audio_input.shape[0])
         with torch.no_grad():
-            _, loss, prediction, target, logits = self.model.forward_val(
-                audio_input, label, valid_mask=valid_mask
-            )
+            kwargs = {"valid_mask": valid_mask}
+            if getattr(self.model, "corr_supervision_enabled", False):
+                kwargs["line_metadata"] = line_metadata
+            _, loss, prediction, target, logits = self.model.forward_val(audio_input, label, **kwargs)
         aligned_valid = self._align_valid_mask(valid_mask, prediction)
         has_robust_loader = getattr(getattr(self, "trainer", None), "datamodule", None) is not None and getattr(self.trainer.datamodule, "robust_set", None) is not None
         is_h0_loader = dataloader_idx >= 2 or (dataloader_idx == 1 and not has_robust_loader)
@@ -885,7 +886,10 @@ class LineSpecDetecTask(BaseTask):
                 self._val_rec_updated = True
         else:
             if self.is_bi_eg:
-                self._validation_step_bi_eg(audio_input, label, valid_mask, dataloader_idx)
+                self._validation_step_bi_eg(
+                    audio_input, label, valid_mask, dataloader_idx,
+                    line_metadata=getattr(batch, "metadata", None),
+                )
                 return
             batch_size_val = audio_input.shape[0]
             if getattr(self.model, "requires_input_grad", False):

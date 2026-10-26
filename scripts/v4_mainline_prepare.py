@@ -34,11 +34,15 @@ def make_dataset(cfg, role, length):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-root', type=Path, default=ROOT / 'runs/v4_mainline')
+    parser.add_argument('--simulation', choices=['line_sim_v4', 'line_sim_v4_motion'], default='line_sim_v4')
+    parser.add_argument('--recipes-only', action='store_true', help='freeze split recipes/config only; no model execution')
     args = parser.parse_args()
     out = args.run_root.resolve() / 'data'
+    if (out / 'manifest.json').exists():
+        raise FileExistsError(f'frozen manifest already exists: {out}')
     out.mkdir(parents=True, exist_ok=True)
     with initialize_config_dir(config_dir=str(ROOT / 'config'), version_base=None):
-        cfg = compose(config_name='train_v4_mainline')
+        cfg = compose(config_name='train_v4_mainline', overrides=[f'data/simulation={args.simulation}'])
     datasets = {role: make_dataset(cfg, role, size) for role, size in
                 [('train', 5400), ('validation', 600), ('test', 600)]}
     sets = {}
@@ -74,6 +78,19 @@ def main():
     assert sets['validation'].isdisjoint(sets['test'])
     for left, right in [('train','validation'),('train','test'),('validation','test')]:
         assert actual_seeds[left].isdisjoint(actual_seeds[right])
+    if args.recipes_only:
+        OmegaConf.save(cfg, out / 'config.yaml')
+        manifest = {'version': cfg.data.simulation.simulation.get('dynamics_version', 'legacy_v4'),
+                    'provenance': build_provenance(str(ROOT)), 'splits': descriptors,
+                    'config_sha256': hashlib.sha256((out/'config.yaml').read_bytes()).hexdigest(),
+                    'model_seeds_if_activated': [42], 'training_started': False,
+                    'train_samples_per_epoch': 5400, 'epochs': 27, 'batch_size': 4,
+                    'checks': {'split_isolation': True, 'model_execution': False},
+                    'threshold_rule': 'unchanged validation FAR<=0.001, frozen test',
+                    'purpose': 'opt-in supplement, old v4 regression manifest retained separately'}
+        write_json_atomic(str(out/'manifest.json'), manifest)
+        print(json.dumps(manifest, indent=2), flush=True)
+        return
     dataset = datasets['test']
     quartet = [dataset[i] for i in range(4)]
     assert [s.metadata['variant'] for s in quartet] == ['A', 'B', 'C', 'D']

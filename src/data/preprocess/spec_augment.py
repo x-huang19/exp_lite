@@ -869,7 +869,7 @@ def _generate_base_spec_v2(
     frame_shift_ms=DEFAULT_SIMULATION_CONFIG.frame_shift_ms,
     track_types=None, line_relation=None, variation_ranges=None,
     prevent_crossing=True, min_track_gap=1.0, rng=None, cluster_config=None,
-    amplitude_config=None,
+    amplitude_config=None, local_bump_version="compact_v1",
 ):
     """Create a scene with explicit latent/observed track semantics."""
     M, fs = int(n_frames), int(sample_rate)
@@ -921,7 +921,8 @@ def _generate_base_spec_v2(
                 shared_type = choose_track_type(rng, track_cfg)
                 shared_tracks[cluster_id] = (
                     generate_stateful_track(M, center, (2., n_freq - 2.), rng, shared_type,
-                                            variation_range=variation_cfg.get(shared_type)),
+                                            variation_range=variation_cfg.get(shared_type),
+                                            local_bump_version=local_bump_version),
                     shared_type,
                     center,
                 )
@@ -944,7 +945,8 @@ def _generate_base_spec_v2(
             continue
         track_type = choose_track_type(rng, track_cfg)
         latent = generate_stateful_track(M, point, (2., n_freq - 2.), rng, track_type,
-                                         variation_range=variation_cfg.get(track_type))
+                                         variation_range=variation_cfg.get(track_type),
+                                         local_bump_version=local_bump_version)
         line_seqs.append((latent, latent.copy()))
         track_type_names.append(track_type)
         cluster_ids.append(-1)
@@ -952,7 +954,8 @@ def _generate_base_spec_v2(
         low, high = intervals[int(rng.integers(0, len(intervals)))] if intervals else (10, n_freq - 5)
         track_type = choose_track_type(rng, track_cfg)
         latent = generate_stateful_track(M, rng.uniform(low, high), (2., n_freq - 2.), rng, track_type,
-                                         variation_range=variation_cfg.get(track_type))
+                                         variation_range=variation_cfg.get(track_type),
+                                         local_bump_version=local_bump_version)
         line_seqs.append((latent, latent.copy()))
         track_type_names.append(track_type)
         cluster_ids.append(-1)
@@ -1185,6 +1188,11 @@ def generate_spec_v4_mainline(
     background_boost_db=6.0,
     unknown_frame_range=None,
     max_scene_attempts=100,
+    external_background=None,
+    injected_tracks=None,
+    frequency_origin_hz=0,
+    dynamics_version="legacy_v4",
+    motion_fade_fraction=0.5,
 ):
     """Generate one paired v4 scene variant with fixed additive background.
 
@@ -1193,12 +1201,21 @@ def generate_spec_v4_mainline(
     share the exact same background. H0 contains white noise only.
     """
     variant = str(variant).upper()
+    if dynamics_version not in {"legacy_v4", "compact_motion_v1"}:
+        raise ValueError(f"unknown dynamics version: {dynamics_version}")
+    if not 0 <= motion_fade_fraction <= 1:
+        raise ValueError("motion_fade_fraction must be in [0,1]")
     if variant not in {"A", "B", "C", "D", "H0"}:
         raise ValueError(f"unsupported v4 variant: {variant!r}")
     if frame_length_ms != 1000 or frame_shift_ms != 1000:
         raise ValueError("v4-mainline fixes the STFT at 1 s window and 1 s shift")
     if int(sample_rate) != 2000:
         raise ValueError("v4-mainline currently fixes sample_rate=2000 Hz")
+    origin = int(frequency_origin_hz)
+    if origin != frequency_origin_hz or origin < 0:
+        raise ValueError('frequency origin must be a nonnegative integer on the 1Hz grid')
+    if origin and (external_background is None or injected_tracks is None):
+        raise ValueError('nonzero frequency origin is reserved for explicit measured-background injection')
 
     seed = int(seed)
     scene_rng = np.random.default_rng(seed + 101)
@@ -1218,6 +1235,17 @@ def generate_spec_v4_mainline(
     base = None
     last_scene_error = None
     for scene_attempt in range(attempt_limit):
+        if injected_tracks is not None:
+            if external_background is None:
+                raise ValueError('explicit injected tracks are reserved for measured-background external validation')
+            supplied = [np.asarray(track, dtype=np.float64) for track in injected_tracks]
+            if not supplied or any(track.shape != (int(n_frames),) or not np.isfinite(track).all()
+                                   or track.min() < origin+3 or track.max() >= origin+int(n_freq)-3 for track in supplied):
+                raise ValueError('external injected tracks must be finite frame-wise frequencies inside the physical grid')
+            base = {'line_seqs': [(None, track) for track in supplied],
+                    'base_amps': np.full(len(supplied), .3),
+                    'track_type_names': ['external_dynamic'] * len(supplied)}
+            break
         try:
             base = _generate_base_spec_v2(
                 num_lines_type=num_lines_type, group=bool(cluster_config.get("enabled", True)),
@@ -1226,6 +1254,7 @@ def generate_spec_v4_mainline(
                 frame_shift_ms=int(frame_shift_ms), track_types=track_types,
                 variation_ranges=variation_ranges, prevent_crossing=True, min_track_gap=1.0,
                 rng=scene_rng, cluster_config=cluster_config, amplitude_config=amplitude_config,
+                local_bump_version="legacy_v4" if dynamics_version == "legacy_v4" else "compact_v1",
             )
             break
         except InvalidSceneError as exc:
@@ -1245,11 +1274,23 @@ def generate_spec_v4_mainline(
     ) if n_lines else np.empty((0, int(n_frames)), dtype=np.float64)
     target_idx = int(np.argmin(np.mean(amplitudes, axis=1))) if n_lines else -1
     weak_start = weak_end = -1
+    motion_fade_selected = False
     attenuation_db = 0.0
     if target_idx >= 0:
         length = int(state_rng.choice(np.asarray(fade_frames, dtype=np.int64)))
         length = min(max(1, length), max(1, int(n_frames) - 2))
         weak_start = int(state_rng.integers(1, max(2, int(n_frames) - length)))
+        if dynamics_version == "compact_motion_v1":
+            # A separate semantic stream keeps duration, attenuation and
+            # neighbor/background pairing unchanged. Constant tracks remain.
+            motion_rng = np.random.default_rng(seed + 607)
+            if motion_rng.random() < motion_fade_fraction:
+                moving = np.abs(np.diff(tracks[target_idx], prepend=tracks[target_idx][0])) > 1e-4
+                candidates = [t for t in range(1, int(n_frames) - length)
+                              if moving[t:t+length].any()]
+                if candidates:
+                    weak_start = int(motion_rng.choice(candidates))
+                    motion_fade_selected = True
         weak_end = weak_start + length
         attenuation_db = float(state_rng.choice(np.asarray(fade_db, dtype=np.float64)))
 
@@ -1292,7 +1333,7 @@ def generate_spec_v4_mainline(
     if variant == "C" and target_idx >= 0:
         target_track = tracks[target_idx]
         spacing = float(state_rng.choice(np.asarray(neighbor_spacing_hz, dtype=np.float64)))
-        direction = 1.0 if float(np.max(target_track)) + spacing < n_freq - 1 else -1.0
+        direction = 1.0 if float(np.max(target_track)) + spacing < origin+n_freq - 1 else -1.0
         neighbor_offset = direction * spacing
         neighbor_track = target_track + neighbor_offset
         inst_freq = np.repeat(neighbor_track, frame_samples)
@@ -1312,7 +1353,13 @@ def generate_spec_v4_mainline(
     if base_power <= 1e-12:
         base_power = float(np.sum(np.mean(amplitudes[:n_lines] ** 2, axis=1)) / 2.0) if n_lines else 1.0
     noise_power = base_power / max(10.0 ** (float(snr) / 10.0), 1e-12)
-    noise = generate_background_noise(total_samples, noise_power, noise_rng).astype(np.float64)
+    if external_background is None:
+        noise = generate_background_noise(total_samples, noise_power, noise_rng).astype(np.float64)
+    else:
+        noise = np.asarray(external_background, dtype=np.float64)
+        if noise.shape != (total_samples,) or not np.isfinite(noise).all() or np.mean(noise**2) <= 0:
+            raise ValueError('measured background must be a decoded finite 2000 Hz waveform of the exact scene duration')
+        noise = noise * np.sqrt(noise_power / np.mean(noise**2))
     background_gain = np.ones(total_samples, dtype=np.float64)
     if target_idx >= 0 and float(background_boost_db) > 0.0:
         start_sample, end_sample = weak_start * frame_samples, weak_end * frame_samples
@@ -1328,7 +1375,7 @@ def generate_spec_v4_mainline(
     else:
         clean = np.sum(np.stack(source_waves, axis=0), axis=0) if source_waves else np.zeros(total_samples)
     spec = extract_spectrogram((clean + noise).astype(np.float32), int(sample_rate),
-                               int(frame_length_ms), int(frame_shift_ms), int(n_freq))[:int(n_frames), :int(n_freq)]
+                               int(frame_length_ms), int(frame_shift_ms), origin+int(n_freq))[:int(n_frames), origin:origin+int(n_freq)]
 
     label = np.zeros((int(n_frames), int(n_freq)), dtype=np.float32)
     mask_latent = np.zeros_like(label)
@@ -1337,7 +1384,7 @@ def generate_spec_v4_mainline(
     boundary_mask = np.zeros_like(label, dtype=bool)
     line_tracks = []
     for line_idx, track in enumerate(tracks):
-        bins = np.floor(track).astype(np.int64)
+        bins = np.floor(track-origin).astype(np.int64)
         bins = np.clip(bins, 0, int(n_freq) - 1)
         mask_latent[np.arange(int(n_frames)), bins] = 1.0
         active = np.ones(int(n_frames), dtype=bool)
@@ -1406,10 +1453,13 @@ def generate_spec_v4_mainline(
         "pair_id": str(scene_id if scene_id is not None else f"{split}:{seed}"),
         "sample_id": f"{scene_id if scene_id is not None else f'{split}:{seed}'}:{variant}",
         "split": str(split), "variant": variant,
-        "background_recording_id": f"white:{split}:{seed + 503}",
-        "noise_seed": int(seed + 503), "seed": int(seed),
+        "dynamics_version": dynamics_version,
+        "motion_fade_selected": motion_fade_selected,
+        "background_recording_id": f"white:{split}:{seed + 503}" if external_background is None else 'external:specified_by_caller',
+        "noise_seed": int(seed + 503) if external_background is None else None, "seed": int(seed),
         "sample_rate": int(sample_rate), "frame_length_ms": int(frame_length_ms),
-        "frame_shift_ms": int(frame_shift_ms), "frequency_bin_rule": "floor_hz",
+        "frame_shift_ms": int(frame_shift_ms), "frequency_bin_rule": "floor_hz" if origin==0 else "floor_hz_minus_origin",
+        "frequency_origin_hz": origin, "frequency_resolution_hz": 1.0,
         "requested_snr_db": float(snr), "snr": float(snr),
         "measured_snr_db": float(10.0 * np.log10(max(base_power, 1e-12) / max(float(np.mean(noise ** 2)), 1e-12))),
         "track_types": list(base["track_type_names"]), "track_type": list(base["track_type_names"]),

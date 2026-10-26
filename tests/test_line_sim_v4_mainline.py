@@ -66,6 +66,31 @@ def test_v4_unknown_mask_is_ignored_without_marking_a_true_off():
     assert spec.shape == label.shape
 
 
+def test_measured_20hz_crop_preserves_physical_frequency_and_shared_metrics():
+    from src.metrics.paired_scene_evaluator import PairedSceneEvaluator
+    from src.loss.trajectory_correlation_loss import TrajectoryCorrelationLoss
+    import torch
+    wave=np.random.default_rng(7).normal(size=16*2000).astype(np.float32)
+    rendered=[generate_spec_v4_mainline(variant='A',seed=33,n_frames=16,
+        external_background=wave,injected_tracks=[np.full(16,49.)],frequency_origin_hz=origin)
+        for origin in (0,20)]
+    assert np.array_equal(rendered[1][0][:,:236],rendered[0][0][:,20:])
+    assert np.all(rendered[0][1][:,49]==1) and np.all(rendered[1][1][:,29]==1)
+    values=[];losses=[]
+    for spectrum,label,meta in rendered:
+        assert np.all(meta['line_tracks'][0]['f_emit_hz']==49.)
+        evaluator=PairedSceneEvaluator()
+        evaluator.update(torch.as_tensor(np.where(label>0,8.,-8.))[None],[meta])
+        values.append(evaluator.compute()['overall'])
+        probability=torch.full((1,8,8,4,128),.125)
+        loss,_=TrajectoryCorrelationLoss((-8,-4,-2,-1,1,2,4,8),range(-3,4))(
+            probability,[meta],torch.as_tensor(label)[None,None])
+        losses.append(loss)
+    assert values[0]['frequency_mae_hz']==values[1]['frequency_mae_hz']==0
+    assert values[0]['unmatched_line_frame_ratio']==values[1]['unmatched_line_frame_ratio']==0
+    assert torch.allclose(*losses)
+
+
 def test_v4_descriptors_pair_snr_and_isolate_split_and_epoch():
     cfg = SimpleNamespace(
         simulation={

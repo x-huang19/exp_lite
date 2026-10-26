@@ -1,0 +1,6 @@
+_target_: src.model.CAUNet.CAUNetConfig
+frame_num_max: 256
+freq_num: 256
+is_random_length_train: false
+positive_weight: 4.0
+dice_smoothing: 1.0

@@ -31,3 +31,4 @@ model:
 
 trainer:
   max_epochs: 27
+  detect_anomaly: false

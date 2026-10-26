@@ -77,6 +77,10 @@ def build_overrides(config: dict, model_seed: int, num_workers: int) -> list:
     elif family == "freq_line_v3":
         overrides.append("model=FreqLineNetV3")
         overrides.append("find_unused_parameters=true")
+    elif family == "cau":
+        if config["protocol"] != "V4_MAINLINE":
+            raise ValueError("CAU is registered only for the authorized v4 comparison")
+        overrides.extend(["model=CAUNet", "~model.pglg"])
     else:
         raise ValueError(f"no launch mapping for family {family!r} yet")
     return overrides
@@ -84,7 +88,7 @@ def build_overrides(config: dict, model_seed: int, num_workers: int) -> list:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rung", required=True, choices=["B0", "FREQ", "A1", "A2-S", "A2-S-no-corr", "A2", "A3", "A3LP", "A4", "A5a", "A5b"])
+    parser.add_argument("--rung", required=True, choices=["B0", "FREQ", "CAU", "A1", "A2-S", "A2-S-no-corr", "A2", "A3", "A3LP", "A4", "A5a", "A5b"])
     parser.add_argument("--model-seed", type=int, required=True)
     parser.add_argument("--protocol", default="P4")
     parser.add_argument("--run-root", default=os.path.join(REPO_ROOT, "runs", "trajlg"))

@@ -1,5 +1,16 @@
 # Existing baseline and external-data availability
 
+Historical initial inspection below is retained as evidence, not live status.
+2026-10-22 continuation correction: author weights are **not** required for
+from-scratch CAU training. The primary paper was located; the reproduction,
+official Supplement S4 access failure and explicit auxiliary choices are in
+`cau-reproduction.md`. Existing verified SIO reader and uncompressed recordings
+were found read-only in cds/3d_query. Both North recordings were decoded with
+official 3276.8 Hz metadata; 60 injected samples and native qualitative figures
+exist under cds/exp_lite/runs/v4_followup/real. Native reliable labels remain
+incomplete; this does not block the semi-synthetic chain. See the versioned
+unified report and external_status.json there for current evidence.
+
 ## Reusable traditional baseline
 
 `/data/home/huangxian/hmm_line_spec/hmm_line_extractor.py` is readable in the `hx4` mount at `/workplace/hmm_line_spec/hmm_line_extractor.py`. It exports `make_line_spectrum_tuned_config` and `detect_lines_hmm`, with a frequency-by-time 256×256 interface and binary track mask. The existing local CLI in `hmm_line_spec/main.py` uses this implementation. `scripts/v4_external_baseline.py` adapts its mask to v4 `[T,F]` and preserves its tuned defaults; there is no training or newly invented scoring rule. It can run as a common baseline once passed the same paired v4 spectra and split manifests. Because its output is binary, threshold calibration for probability metrics does not apply; report its mask metrics and runtime as a separate traditional row.

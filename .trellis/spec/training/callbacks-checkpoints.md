@@ -34,3 +34,11 @@ When adding a model family, explicitly choose which checkpoint set applies — s
 - Resolved config saved as `config_final.yaml` into `trainer.logger.log_dir` on rank zero by `fit_and_save` (`src/train.py:225-237`).
 - Curriculum artifacts land under `<state_dir>/eval/<stage>/` (role ckpts, metrics.json/csv, per-sample CSVs scraped from task attributes `_freq_val_sample_rows` / `_freq_robust_sample_rows`, :305-398).
 - Generated data/checkpoints/logs stay out of Git (see `.trellis/spec/engineering/repo-hygiene.md`).
+
+## Matched A2 readout recovery
+
+- Formal v4/readout training explicitly disables full-time `detect_anomaly`; startup health checks remain. Anomaly stack extraction on NFS source paths can dominate step time.
+- `scripts/trajectory_readout_train.py --resume-attempt` is a scoped continuation of the fixed 27-epoch cohort, not a general relaunch command. It requires the old process to have exited and pins the checkpoint, config, data manifest and frozen source.
+- `ReadoutRunAudit` checks restored model, optimizer, scheduler, scaler, epoch and step before updates. A legacy checkpoint without RNG requires explicit `legacy_rng_free=True` backed by the actual fixed-size A2 and local-stream v4 data contract; never use that flag to ignore unknown stochastic state. New checkpoints retain `readout_rng_state`.
+- Preserve complete epoch progress and the sampler's seed/epoch. Keep old configs/logs and document any unsaved tail rollback. Use the exact formal checkpoint directory; CPU test checkpoints belong outside active run roots.
+- Boundary regression: `tests/test_readout_resume.py` compares uninterrupted vs resumed tiny Lightning training, state and sample order. Cohort evidence and operational constraints are in `.trellis/tasks/10-23-trajectory-feasibility/RUNTIME_REPAIR.md`.

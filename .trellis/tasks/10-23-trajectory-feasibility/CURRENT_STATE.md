@@ -1,0 +1,635 @@
+# Trajectory feasibility — execution checkpoint
+
+Parent writer: this chat. Date: 2026-10-23 Asia/Shanghai.
+DO_NOT_RELAUNCH: YES
+
+## Scope and initial audit
+
+- User baseline: `4cea55f9fe23a38bbd80d91e9c536134f4c313fc`, clean `exp` in
+  `/data/home/huangxian/exp_lite`. The durable cds checkout is independent,
+  `exp` at `e2d2647`, with pre-existing uncommitted diagnostic/CAU/real-data work.
+  Work here follows MIGRATION.md; preserve both histories and all prior changes.
+- hx4 process/GPU inspection: no exp_lite training/coordinator processes; all
+  GPUs idle. Existing continuation 2807967 terminated with
+  `V4_MAINLINE_CAU_seed42 training failed; no automatic restart`.
+- Original A2/A2-S seed42 terminal status, checkpoint and evaluation exist.
+  No no-corr artifact found under either run root; location requested from user.
+  Never manufacture a completed no-corr row or start a replacement.
+- Reuse existing metadata/entropy/physical-origin fixes. Extract their common
+  target builder without changing forward or loss targets. Disclose the
+  already-existing legal-edge target renormalization separately from 4cea55f.
+- Frozen-model diagnostics: first three validation pair_ids, B/C/D plus A/H0
+  references; identical frozen thresholds; decoder residual removal is an
+  offline causal probe only. One fixed-batch timing, no optimizer/training.
+- Correct compact local_bump in a versioned opt-in data supplement; preserve
+  old simulation streams/distribution and short 1/2/4-frame events.
+- Select at most one core change only after the audit. Stop A2-S expansion if
+  correct correspondence does not improve detection. No multi-seed/sweep/CAU work.
+
+## Next action
+
+DELIVERY2026-10-26: user explicitly authorized commit/push with necessary caches.
+Read DELIVERY.md and evidence/trajectory-feasibility-20261026/README.md. Preserved
+remote4cea55f historical results/journal and integrated both implement.md records;
+original /data/home checkout untouched. Bounded evidence archive35,987,747bytes,
+200files/35parts,214original-position vector records, no complete checkpoints/
+feature batches or raw recordings. Independent float64 score error1.79e-7,
+all hashes and empty-directory restore verified. 48focused CPU tests passed,
+changed Python compile/diff checks passed. Existing stopped scientific scope
+unchanged. No new training/experimental samples/model forwards; sampling only
+exports already-used cache positions. GitHub connector transfer replaces failed
+SSH; delivery identity/status is in Git and ignored delivery_20261026 receipts.
+This user authorization supersedes historical no-commit/push statements below;
+it does not authorize any further experiment. DO_NOT_RELAUNCH: YES.
+
+FIXED-A-SOURCE QUERY SWAP COMPLETE2026-10-26. Read QUERY_SWAP_RESULTS.md.
+No pending/automatic jobs or follow-on experiments. DO_NOT_RELAUNCH: YES.
+hx4 workplace Python CPU2threads, CUDA invisible; zero model/checkpoint/
+optimizer construction, training, modules, sample or threshold changes.
+31original A configurations(19raw+12p20L1/L2/L3); exact old fivepoint sampler,
+coordinates, source validity and all4lags. A sources identical in A/D modes.
+All31same-fixed signs unchanged, and same-mirrored signs unchanged. Target
+presence changes margins but not these wins/losses. p20rawlag32 m_A=-0.169446,
+m_D=-0.190713,delta=+0.021267: target helps but wrong ranking persists. p15
+rawlag16 m_A=+0.041115,m_D=+0.041759,delta=-0.000644: success persists without
+query target. p20L3lag32 +0.008768/+0.007054,delta+0.001714 also stays positive.
+Thus fivepoint rank success lacks established query-target specificity. Do not
+call target effect zero, pure noise causation, fundamental input ambiguity or
+unique encoding/sampling loss. Neural D queries include receptive-field/GN
+context; A sources still contain target. Stop using this criterion to locate
+encoding loss; no stage3 replay or descriptor/window/loss/readout trials.
+Artifacts query_swap_20261026/: protocol/source.py,result,31query/20lag/5pairlevel
+CSV,paired raw plot,verification. A reproduction error0,delta algebra1.15e-7,
+4zero-displacement rows exactly0,input/source hashes unchanged. Existing4sampler
+tests reused; syntax/diff checks passed. New offline script SHA
+e45745adb32fc33362d2e08f41fad422d2bee4209ecef3fa33c49ca5f0fc9ec7.
+No commit/push. Prior proposed steps below are completed historical records.
+
+A CONTROL REVIEW COMPLETE2026-10-26. Read A_CONTROL_REVIEW.md before any next step.
+Only old cached scores/descriptor geometry analyzed; no new model forwards,
+training, modules, samples, threshold or production-code changes. Small/zero
+displacements explain weak dynamic contrast in several lags, but not all:
+p20lag32 raw same/fixed source cosine0.65109, query scores0.65426/0.82371,
+mirrored0.97557. p20lag16 exactduplicate. Normal A is not clean high-SNR control:
+rawquery||A-D||/||A||~2.0-4.7%. Five-point identity readability unvalidated;
+cannot conclude input fundamentally unidentifiable or isolate encoding/sampling.
+Split old strongest-control metric from same-fixed: p15A equal-lag same-fixed
++0.003104 but only1/4positive vs strongest-0.016748; no change to old stability.
+Artifacts a_control_audit_20261026/{protocol,result,lag_table}. Reproduced A
+scores exactly(error0); all4input hashes unchanged. No pending/automatic jobs.
+Next proposed, NOT EXECUTED: one CPU cached A-query vs D-query counterfactual,
+fixed A source vectors/old coordinates/masks/all4lags;19raw A configurations
+plus12p20 neuralfeature configurations, no p15A forward. Compare same-fixed
+m_A,m_D,m_A-m_D to test query-target specificity; geometry duplicate retained
+as boundary. This is a plan, not a new approved training/readout candidate.
+Do not run stage3, change descriptors or revive centered-offset correction.
+DO_NOT_RELAUNCH: YES. Previous records below are completed historical context.
+
+INPUT->L3 CACHED AUDIT COMPLETE2026-10-24. Read INPUT_L3_RESULTS.md.
+No pending jobs/actions. DO_NOT_RELAUNCH: YES. Frozen p15/p20 B/C/D and available
+A only; no sample expansion, training, new encoder/decoder/stage3 forwards,
+model/loss/data/threshold changes. Grid anchors input/L1(t,f),L2(2t,f),L3(4t,2f);
+historical4t+2 supervision unchanged. 4focused CPU tests passed. Successful
+analysis SHA60518bdeb19d6a838ff17f119045ad508492e2206dd21c0408de092fb76b0ca8.
+BDcore concentration input/L1/L2/L3 p15 99.94/92.71/78.20/31.14%, p20
+99.89/80.38/12.93/3.55%; BD remains nonzero atL3. These are response localization
+fractions, not retained information/detection rates. p20 diffusion already atL2.
+All27path summaries fail frozen stable criterion, including available Acontrols;
+p15 neural A missing. p20L3 positive mean A/B only1/4positive lags. Input
+unidentifiability is NOT established; L2retained->L3loss NOT established;
+encoding vs sampling root cause unresolved. All4partial-replay triggers false:
+DO NOT run conditional stage3 or invent follow-on probes. Actual weak-frame
+p20lag32=-1.7232Hz,lag16=0; all selected displacements below2HzL3 grid width,
+descriptor windows overlap. Scale constraint is not causal sampling-loss proof.
+Artifacts input_l3_audit/: protocol,source/source_attempt02,attempt01 serialization
+failure record,successful result/analysis_cache,core/response/path/coordinate CSV,
+4paired PNGs andverification. 6input hashes unchanged,350file initial snapshot
+intact;2legacy non-imported tool snapshots differ from currenttree, disclosed in
+report; production model/loss/config match snapshot. No commits/push.
+Previous planning/authorization paragraphs below are historical completed records.
+
+
+2026-10-24 USER STOPPED CENTERED-OFFSET CANDIDATE. No further centered readout,
+lag/fusion repair or training. Planning-only input/L3 review complete; read
+INPUT_L3_FALSIFICATION_PLAN.md. No new model/encoder/decoder forward this turn.
+CPU inventory confirms cached L1[32,256,256],L2[64,128,256],preDriftL3[128,64,128]
+for p15/p20 B/C/D. p20Afeatures cached; p15Ainput only, features missing.
+Raw input is retained alongside equalized channel. Shared4t+2 target convention
+is not local strided-convolution grid anchor4t; do not change supervision.
+p20lag32 at semantic74=-1.5549Hz vs anchor72=-1.1657Hz, both negative. Sampling
+coordinate interpretation must be checked before info-loss attribution.
+Proposed next only: cached paired B-D/A-D response localization + fixed physical
+patch/path ranking (same/fixed/neighbor/mirrored) across input/L1/L2/L3, using raw
+weak query frames and all4lags, no best-lag/threshold/window sweep. Positive
+control failure/inconsistent evidence means inconclusive, not fundamentally
+unidentifiable. If L2 retains distinction and L3 loses it, conditional partial
+L2->L3 stage replay <=2original batches, dense preNorm linear stride-phase check;
+no full encoder/decoder/new sample. Neither scoring nor partial replay executed.
+Inventory artifact input_l3_plan/cache_inventory.json; plan has explicit exits
+and no automatic jobs. Existing source/thresholds/checkpoints unchanged.
+
+
+OFFSET-CENTERED CACHED REPLAY COMPLETE2026-10-24. Read CENTERED_OFFSET_RESULTS.md.
+PID/PGID3023356 exited successfully. Only frozen p15/p20 B/C/D, original batches
+0019/0025; zero encoder/Drift/lag/value projection calls, no training/data/
+model/loss/threshold change. Cached lag/confidence/value/Drift and alpha/skips
+preserved. Normal mixer/decoder outputs exactly equal previous cache; model
+parameter/buffer digest unchanged, no gradients. 4mixer/decoder batch calls only
+(2identity+2candidate), source SHA740accf3645719ebae969957ce27dbec11c16961149e6b645026aeec42e0b910.
+Weights flatten nearln7: p15entropy1.0695->1.9412,p20 1.3975->1.9297.
+Weak hits unchanged p15B/C0/4 each,p20B0/1,C1/1; p20same202Hz peak,error1.37569Hz,
+weak matchedwidth1bin, weak neighbor still0/1. Cfull neighbor retention p15
+98->96/256,p20 212->209/256; Dfalsefill0/5 both; backgroundFP313->322/379653.
+Conclusion: removes default preference but no net detection benefit; stop this
+candidate, no retraining or follow-on lag/fusion/module trials. Conditional2pair
+probe only, no population or matched-FAR claim. All artifacts in
+mechanism_validation_20261024/centered_offset_replay/: protocol/source/launch,
+replay_complete,2replaypt,metrics.json/core_table.csv,2pairedplots,verification.
+1focused CPU test passed; formula tests reused. No commits/push. No jobs pending.
+Prior authorization/planning paragraphs below are historical completed records.
+
+
+2026-10-24 authorized offset-only centered cached replay is starting. No encoder,
+training, data, modules or threshold change. Reuse frozen p15/p20 B/C/D and
+original batch4 caches0019/0025. Candidate removes only offset spatial-mean
+projection, retains explicitbias; original cached lag/confidence/value/Drift,
+alpha and decoder skips preserved. 1CPU test passed. GPU4 idle checked; hx4
+workplace Python, frozen centered_offset_replay/source. Prelaunch protocol.json
+records code/feature cache/selection hashes, command and budget4mixer-decoder
+batch calls (identity+candidate for2batches); zero encoder calls. Expected
+replay_complete.json then metrics.json/CSV and2paired plots. Actual PID in
+launch.json after start. DO_NOT_RELAUNCH: YES; reuse successful replay caches.
+Next collect job, summarize weak/localization/neighbor/width/D and decide whether
+candidate only flattens weights or yields net detection gain. No follow-on trial.
+
+
+P15/P20 SELECTION ROOT-CAUSE AUDIT COMPLETE2026-10-24. Read SELECTION_ROOT_CAUSE.md.
+CPU cached-head replay only; no new encoder/decoder, training, modules, threshold.
+Raw lag32 same/neighbor mass p20~25/25.6%, not clear correspondence. Structured
+head amplifies default+1: explicit bias only16.3%, mean-feature+bias70.5%; actual
+p20+1~57.4%. Offset-flat correlations still+1~62.7%. Mean encoded p15/p20 cosine
+0.99999976. All6832valid sites in each6selected B/C/D maps argmaxoffset+1 and
+lag32; local selected-case evidence only. Lag explicitbias32~28.6%, mean-feature
+98.8%, actual98.1%. p20 local deviations oppose+1/lag32 but common mean dominates.
+Only candidate proposed: center encoded spatial mean for existing offset head,
+retain bias and all lag/confidence/value/fusion/loss. Cached logit-only check
+reduces p20 neighbor69.5->23.7%, but nearly uniform, argmax0 (not negative tracking),
+and reduces p15 same mass72.8->31.5%. No detection gain established; production
+model NOT changed, no retraining justified. Optional next bounded validation
+would be this ONE candidate's cached mixer/decoder replay on same p15/p20,
+not executed or queued. Do not auto-retrain or change lag simultaneously.
+Artifacts selection_root_cause/result.json84queries/6maps, core_table.csv,
+head_diagnostics.png, centered_candidate.json, attempts/source/verification.
+2tests passed; CPU-vs-GPU max prob difference0.000202, all queried argmax stable;
+no threshold rescoring. Model parameters/buffers unchanged. No further jobs.
+
+
+2026-10-24 user authorized p20 versus p15 selection root-cause audit only.
+Use frozen p15/p20 B/C/D cached feature batches; no encoder/decoder or training.
+CPU workplace Python; exact structure/offset and lag head replay first, then
+bias + spatial-mean + local-deviation affine margin decomposition, candidate-
+flat/zero/reflected correlation sensitivity checks. Output selection_root_cause/
+result.json + core_rows.json + plot, source snapshots recorded before execution.
+No threshold, data, model edit or other sample selection. Need decide minimal
+single-interface repair only if evidence supports it; raw correlation quality
+must be assessed before treating raw softmax as an improvement. No automatic
+retraining or cached-encoder export relaunch.
+
+
+VALIDATION MECHANISM CHECK COMPLETE2026-10-24. Read VALIDATION_MECHANISM_RESULTS.md.
+Selection fixed before inference: p15/p20/p11/p0 validation B/C/D only.
+Only4full original batch4 forwards,16inputs; PID/PGID3021128 exited successfully.
+Normal cache and identity replay exact; model parameter/buffer digest unchanged;
+offset0 preserved Drift/lag logits. Fixed-model predictions reused, no newdata/
+training/optimizer/modules/threshold changes or newtest samples.
+At p20 dominant lag32 weight98.10%, same support11.57% vs neighbor69.50%,
+argmaxoffset+1 against negative true displacement-1.555Hz; adjacent cells agree.
+This establishes a local evidence-selection failure. p11 shared support73.08%
+remains ambiguous. p15 same support72.79% but source evidence usability unresolved.
+Residual0 removes p20 C202Hz hit (original/offset0 both hit with1.37569Hzerror,
+no neighbor retained); branch active, coordinate-specific detection gain absent.
+Confidence~0.96-0.98 and relative residual~0.11-0.33; no closed-gate/total bypass.
+Value source sensitivity present but no component-purity/decode-only attribution.
+All Bweak recalls0, all Dfalsefill0 in these4pairs/modes; conditional probe only.
+Artifacts mechanism_validation_20261024/: selection/protocol/launch/export_complete,
+4batch feature caches, mechanism_table.csv/json, evidence.json and48-row CSV,
+156adjacent queries, source_profiles.json and8paired/source-profile PNG figures.
+2focused tests passed, source and cache identities checked; no commits/push.
+No further jobs or sample expansion pending. DO_NOT_RELAUNCH: YES.
+Prior authorization/planning records below are completed historical records.
+
+
+2026-10-24 user authorized bounded validation mechanism check. Selection frozen
+from cached metadata only: p15 separate/center, p20 separate/offcenter, p11
+support-overlap, p0static. Only4original batches (0000,0014,0019,0025)/16inputs.
+No training/new data/threshold changes. mechanism_validation_20261024/protocol.json
+pins source/selection/thresholds and command. 2CPU replay/phase tests passed.
+GPU4 checked idle; hx4 workplace Python, UID20240803, batch4 FP32. Export once
+with read-only hooks; identity replay must match exactly; offset0/residual0
+use shared encoded features. DO_NOT_RELAUNCH: YES. Expected export_complete.json
+and4batch caches; next summarize cached features into event evidence and plots.
+Actual process identity in launch.json after launch; do not start a second export.
+
+
+2026-10-24 follow-up mechanism review complete: read READOUT_MECHANISM.md.
+No new forwards/training/data/threshold changes. CPU-expanded cached test
+p7/p26/p48 and read final alpha values; evidence under evaluation_20261024/
+failure_mechanism_details.json. p48 fixed weak hit is nearer its neighbor;
+p26 gain is C threshold crossing with missing neighbor; p7 detects only neighbor.
+All three weak events miss the defined coarse centers. Pre-Drift q/k versus
+post-Drift values and residual T(fused)-fused are verified code interfaces,
+not proven causes. No attribution to correct correspondence yet. Proposed
+next bounded check: validation geometry-only selection <=4pairs, then <=12
+original batches of read-only along-model hooks plus cached decoder replay
+(identity/offset0/residual0); fixed predictions reused. Plan NOT executed.
+
+2026-10-24: TRAINING AND FROZEN EVALUATION COMPLETE. DO_NOT_RELAUNCH: YES.
+Read READOUT_RESULTS.md for the final core comparison and stopping decision.
+Both last checkpoints verified epoch26/global_step36450; original training
+PIDs exited. Evaluation complete for600val+600compact test+600legacy test per
+model. Thresholds val-only along0.7905/fixed0.7927, unchanged on either test.
+120pair equal-weight weak recall26.354% vs26.250%; B10% vs10%, C42.708% vs42.500%.
+Dynamic[1,2)Hz15pairs13.333% vs10%, but B0% in both; >=2Hz1pair identical.
+Common matched weak localization0.94519 vs0.94009Hz; Cneighbor retention15.342%
+vs15.433%, weak-frame both-hit3.125% vs3.333%; Dpair mean3.333% both.
+Test actual background FAR0.000774693/0.000779219; H0scene3/120 both.
+Old-distribution regression weak recall23.333%/23.438%, reported separately.
+No net dynamic readout advantage established; stop current combination expansion.
+No more training, seeds, modules, sweeps or additional test selection pending.
+Do not infer a unique scale/decoder failure or correct model correspondence.
+Artifacts readout_training/evaluation_20261024: core_results.json/core_table.csv,
+per-arm threshold/validation/metrics/legacy_metrics, val verification, legacy
+summary, frozen identities/sources and3paired figures under figures_final/.
+3focused tests passed; per-scene weak counts match shared evaluator, manifest
+IDs and paired input/GT/valid checked. Summary/figures reuse cached predictions.
+No commit/push. Historical startup/repair operations below are completed records.
+
+### Completed repair operational record (historical)
+
+User now requests "修复这个问题" after the proposed matched anomaly-off/checkpoint
+recovery. This authorizes the necessary scoped pause/stop and continuation of
+these TWO jobs; no unrelated jobs, fresh training or scientific changes.
+Recovery in progress under <cohort>/runtime_repair/. First preserve each complete
+epoch0 checkpoint (1350steps,5400samples), then pause ONLY its verified owned
+PGID, preserving logs/source. A one-shot CPU controller waits at most90min,
+checks full optimizer/scheduler/scaler checkpoint and epoch-order artifact,
+and sends SIGSTOP only to PIDs/PGIDs2917390 and2917391 after identity checks.
+Command: hx4 UID20240803 /workplace/conda/bin/python
+<cohort>/runtime_repair/pause_at_checkpoint.py; CUDA_VISIBLE_DEVICES empty,
+CPU threads1, log runtime_repair/pause_controller.log. Expected terminal
+artifacts: per-arm pause.json/resume.ckpt and pause_complete.json. No training
+launched by this controller. DO_NOT_RELAUNCH: YES. Actual controller identity
+will be recorded in pause_controller.json. Prepare/test explicit matched
+resume semantics and anomaly=false before terminating the paused groups.
+Old snapshots remain immutable; continuation gets a separate frozen source,
+resolved configs, provenance, status/log files and startup throughput check.
+
+Recovery preflight passed:5 focused tests including real Lightning uninterrupted
+vs resumed state/order equality; full-size CPU A2 along/fixed forward/backward
+consume no global RNG or mutate parameters/buffers; two v4 samples are invariant
+to global RNG. Epoch0 DistributedSampler/descriptor order exactly matches the
+saved5400-sample hash. Legacy RNG absence is an explicit verified exception;
+future checkpoints persist RNG. No formal optimizer step in these CPU probes.
+Frozen recovery source SHA2569cbb708d2592f8c092b0a2250e326d79553173fffdb18a5eb74e9d49714f6976,
+346files, four scoped changes (trainer config, existing runner/audit, test).
+CPU pause controller PID/PGID2926677 is waiting for along's first checkpoint;
+fixed old group2917391 is paused with full checkpoint epoch0/step1350. Its
+latest logged step before pause1399 means an unsaved tail is rolled back;
+do not claim zero discarded computation. Resume snapshot SHA256
+67431bd9c1feaf23af2488429bc64f116c8ab8fd6e9a378660ba79901051248f.
+Planned continuation command per arm: /workplace/conda/bin/python
+<cohort>/runtime_repair/source/scripts/trajectory_readout_train.py
+--resume-attempt <cohort>/runtime_repair/<arm>, cwd recovery/source, GPU4/5,
+hx4 UID20240803, seed42, remaining26epochs (total27,36450optimizer steps).
+Only detect_anomaly is disabled; explicit checkpoint restoration and audit
+fields are added. TensorBoard version0/checkpoint directory retained so best
+callback state survives; old event files retained and purge_step1350 hides the
+discarded tail in the combined display. Per-attempt resolved config, identities,
+training.log, status.json and launch.json live under runtime_repair/<arm>;
+original startup/config-at-fit/status evidence archived there before replacing
+the live pointers. Expected completion remains original last.ckpt/config_final
+and training_complete, no autoeval. DO_NOT_RELAUNCH: YES. Terminate only the
+paused fixed group after this preflight; verify its exit and GPU5 free before
+launching that continuation once. Along remains running until its full checkpoint.
+
+Fixed continuation launched ONCE: PID/PGID2928555, MASTER_PORT54349, physicalGPU5,
+runtime_repair/fixed/launch.json and training.log. Old fixed PGID2917391 exited
+fully after SIGTERM+SIGCONT (stopped.json); GPU5 was verified0MiB before launch.
+Do not repeat launch. Verify resume state/finite updates/throughput next. Along
+old PID2917390 remains active; controller2926677 will pause it only after a
+verified complete epoch0 checkpoint. Recovery source is now frozen; do not edit
+its files or change the running fixed configuration.
+
+Fixed recovery verified through step1382 with finite gradients/loss, actual
+updates and exact next-epoch first32 sample order. Model, AdamW, StepLR and AMP
+state digests matched saved checkpoint at step1350/epoch1. Steady39s sample:
+0.26315s/step, GPU5 mean54.67% (21–65%), vs4.954s/step and0.77% before.
+Proof: runtime_repair/fixed/performance_window.json. Along at step1079 around
+19:37 CST still needs its epoch0 checkpoint (estimated34min plus validation).
+Do not use recursive checkpoint discovery: CPU regression test artifacts were
+retained outside active runs at runtime_repair/test_artifacts/.
+One-shot along continuation prepared in runtime_repair/continue_along_once.py:
+wait for the pause controller's verified checkpoint, check common order/hash,
+archive old audit artifacts, prepare the same runtime-only config delta, stop
+only old PGID2917390, require full group exit/GPU4 free, then launch ONCE from
+step1350 on the frozen recovery source. Command hx4 UID20240803
+/workplace/conda/bin/python <cohort>/runtime_repair/continue_along_once.py,
+CUDA_VISIBLE_DEVICES empty/OMP1, log along_continuation_controller.log; actual
+controller PID is written to along_continuation_controller.json. Expected
+along_continuation_launched.json plus per-arm launch.json/status.json. Maximum
+wait90min; no retry/relaunch if a check fails. DO_NOT_RELAUNCH: YES. Parent must
+verify actual restored state, first32 batches and throughput before final handoff.
+
+Fixed first resumed full epoch verified: epoch1 order5400/hash5b18661a... equals
+the registered descriptor order; last.ckpt at epoch1/step2700 includes RNG state
+and both ModelCheckpoint callback directories remain original version0 paths.
+Proof runtime_repair/fixed/full_epoch_verified.json. Do not repeat this check
+unless a new failure requires it. Along continuation controller actualPID2929464.
+
+### Preceding audit (superseded no-stop status by repair authorization above)
+
+2026-10-23 runtime audit requested by user is complete; read RUNTIME_AUDIT.md.
+Do not relaunch/terminate either job. Both original PIDs remain active, source
+and configurations unchanged. At18:58:43–46 CST, TensorBoard steps763/1147,
+epoch0, finite logged losses; recent7.462/4.954seconds per step. A39.2s/30-sample
+window measured GPU4/5 mean0.83%/0.77%, with main-thread RPC waits19/30 and17/30.
+The inherited detect_anomaly=true plus NFS source stack/stat queries is a
+demonstrated overhead mechanism: isolated CPU correlation probe0.00949s off,
+0.52511s on,1006stat calls/0.45141s; loss/gradients exactly equal. These probe
+timings are NOT live whole-training attribution or a promised speedup. Live
+ptrace stacks unavailable; no permission changes/injection were attempted.
+All345 snapshot hashes and both config hashes match; first32batch sample_ids
+and191shared-step metadata/LR records match. No epoch checkpoint exists yet.
+Audit outputs: <cohort>/runtime_audit_20261023/. No production/frozen-source,
+training/data/config changes, stop, restart or additional training occurred.
+Later runtime correction should disable anomaly detection consistently in both
+arms, but prior explicit no-stop instruction remains in force. First reconcile
+actual checkpoint/process state and implement/test explicit resume semantics;
+current harness/startup init-hash audit cannot simply restart a trained state.
+Current task is ongoing training with abnormal throughput, not training_complete.
+
+### Prior startup handoff
+
+USER STOP CONDITION MET at Unix1792747452.511820 (2026-10-23 17:24:12 CST).
+Both jobs are alive and passed normal-start verification; end interactive
+experiment work now, leave both training jobs running. along PID2917390
+verified at step12, fixed PID2917391 at step20; both rank0/world1, finite
+losses/gradients and observed parameter updates. First losses0.08257876 and
+0.08258113; first8 batches have identical sample_ids and the first input/label/
+valid tensors share SHA256 b375b3835f635836c6bc79ba12d74c698a891a820409449958c15fe4b9a02f21.
+Peak allocated memory4,143,940,096/3,943,038,464 bytes; nvidia-smi GPU4/5 memory
+5524/5318MiB. This is startup health, not model-performance evidence.
+Machine-readable proof: <cohort>/startup_verified.json; all exact command,
+source/config/init/environment/PID identities retained. No job was stopped.
+On a later resume, inspect these actual processes and per-arm status/terminal
+artifacts first. Never relaunch an active/completed run. Evaluation is pending;
+use TRAINING.md when both successful last checkpoints exist. No automatic eval,
+threshold change, test inference, extra training or completion monitor added.
+
+### Training launch record (completed)
+
+Training launch was prepared as follows. Read TRAINING.md for the protocol and
+stop condition. Cohort root runs/trajectory_feasibility_20261023/readout_training/;
+source SHA256 cca1f9660503ac7985320bdb354b4850cbe4def8e48f323e7f53b8002f83d8c8,
+345 frozen source/config/test hashes verified,15 focused tests passed,5 files
+compiled. Public297 state tensors are identical across arms; all config values
+except frequency offsets and run identity/path fields are equal. Parameter
+counts along11,431,460/fixed11,424,600. Init files are random initialization,
+not trained checkpoints; both load exactly through the production reader.
+Launched two independent27-epoch/seed42 jobs, physicalGPU4/5, hx4 Python/workplace,
+UID20240803. Commands: <cohort>/source/scripts/trajectory_readout_train.py
+--run-dir <cohort>/along (GPU4), and --run-dir <cohort>/fixed (GPU5), from the
+frozen source root. Each run has its own TMPDIR/MPLCONFIGDIR, training.log,
+MASTER_PORT, launch.json and status.json. Expected completion: training_complete
+plus last.ckpt/config_final.yaml; evaluation remains pending. DO_NOT_RELAUNCH: YES.
+Latest prelaunch resource inspection: no trainer/coordinator; GPU4/5 idle0MiB.
+Only a CPU config/hash check was active. Launch records must capture actual
+PID/PGID/start time immediately. End this turn once BOTH normal startup files,
+finite losses/gradients, parameter updates and matching initial batches are
+verified; do not wait for training to finish or schedule additional work.
+LAUNCHED ONCE: along PID/PGID2917390, physicalGPU4, MASTER_PORT57249,
+Unix start1792747280.583078; fixed PID/PGID2917391, physicalGPU5,
+MASTER_PORT42801, Unix start1792747280.621100. Both owned hx4 processes execute
+the frozen source copy with /workplace/conda/bin/python3.9. Per-arm launch.json
+records exact command/env/config/source/init identities and idle-resource
+evidence. Startup verification is recorded above; a PID alone was not treated as success.
+DO_NOT_RELAUNCH: YES. Do not stop these jobs when ending this turn.
+
+2026-10-23 latest execution authorization: continue until the matched training
+jobs have started normally, then end this turn; do not wait for completion.
+Initial read-only hx4 ps/nvidia-smi: no trainer/coordinator; GPU4/5 idle0MiB.
+Eligibility CPU job planned once: /workplace/conda/bin/python
+scripts/trajectory_readout_eligibility.py --audit-root
+runs/trajectory_feasibility_20261023. Frozen 64 train scenes (8 specified epochs
+and8 blocks) plus120 validation pairs, B/C/D only, reuse motion p20 caches;
+no test, model forward or optimization. Selection/config/generator identities
+saved before rendering. Expected 4–8min; output
+runs/trajectory_feasibility_20261023/readout_training/eligibility/result.json,
+per-sample caches and attempt01.log. hx4 UID20240803, CUDA_VISIBLE_DEVICES="",
+2 CPU threads, durable job-local TMPDIR/MPLCONFIGDIR. DO_NOT_RELAUNCH: YES.
+Only missing per-sample caches may be resumed after verifying child exit and
+the same source/selection; completed forwards/population probes stay reused.
+Eligibility attempt01 PID/PGID2915132 exited during first-pair JSON writing:
+one NumPy bool needed conversion to Python bool. Three generated sample caches
+are valid and reused. Process absence verified; attempt01.log/launch.json and
+selection/source identity retained. Analysis-only serialization repair; no
+generator, target or selection change. Resume as attempt02, same command and
+environment; launch-attempt02.json records identity, no duplicate live job.
+Attempt02 PID/PGID2915373 completed in about162s; result.json exists and process
+absence verified. All184 pairs/552 sample entries available, including reused
+motion p20; no model forward/test. Train64:16 pairs change read cell,10 also
+separate neighbor bracketing bins; validation120:34/23 respectively. Only7/11
+pairs reach1Hz,0/1 reach2Hz. Valid off negatives preserved (train158/158).
+Eight validation examples chosen by geometry before looking at raw spectra;
+input_selection.json, input_observations.json and two figures cached. They show
+both useful source differences and ambiguous/noisy sources; frequency support
+separation is not proof of input observability. decision.json records TWO arms,
+no scale/fusion/loss change, no further distribution tuning or model probes.
+Fixed read uses existing A2 aligned fusion with offsets[0], hidden width28,
+and omits the mathematically redundant singleton offset head. A new opt-in
+training audit checks exact shared initialization, data order, finite startup
+loss/gradients and actual parameter update. Current focused tests14 passed;
+the subsequently added startup-audit test is next. No training launched yet.
+
+Latest user request asks whether the observed phenomena warrant additional
+training and requests the next plan. Read NEXT_PLAN.md first. Recommendation:
+prepare one matched training comparison, after ONE bounded train/validation
+data/reading-scale eligibility audit; do not require the old frozen checkpoint
+to demonstrate weak-detection gains on the new distribution as a launch gate.
+A post-training offset0 intervention is not an independently trained control.
+Default: A2 learned read vs fixed-frequency read, same frozen compact_motion_v1,
+seed42 and 27-epoch budget. Existing A1/disable_alignment changes the fusion
+path and is not a coordinate-only control. Only if one necessary interface fix
+is evidenced, retain its matched before/after pair plus at most one fixed-read
+control (three runs total). Stop A2-S expansion; no-corr remains non-priority.
+Next executable action is the single eligibility audit and minimal control
+implementation/contract checks, NOT another completed coordinate probe.
+The plan updates the prior overly restrictive reading of the frozen probe;
+it does not rewrite its negative result. No training launch, new forward,
+production/config edit or process termination occurred in this planning turn.
+Planning handoff checks: task JSON parses, the three edited task records have
+clean whitespace and resolving relative links, git diff --check passes, and
+the original checkout remains clean at4cea55f. Documentation-only change;
+completed numerical tests were reused rather than rerun.
+
+### Completed coordinate probe (historical execution record)
+
+Stage 1 remains complete. User subsequently authorized continued progress after
+aligning the modeling/scenario discussion. ALIGNMENT.md fixes the problem map
+and a single next diagnostic before viewing its results: A2 learned-offset vs
+offset0 readout on cached validation p0/p1/p2 and compact-motion p20 only.
+At most20 full forwards; reuse encoder features for the intervention and a
+decoder identity replay. No new dataset, test selection, threshold, optimizer,
+training or A2-S extension. Old caches lack the required intermediate features.
+Do not rerun population generation, residual-removal probes or timing.
+
+The registered diagnostic is complete; read COORDINATE_PROBE.md for the new
+result, and ALIGNMENT.md for the preceding problem map and decision rules.
+Stop expanding the present A2-S combination. Coordinate selection affects
+outputs, but no additional dynamic weak-frame detection was demonstrated;
+do not select a new scale/fusion change or launch training from this result.
+Any further mechanism work must first distinguish input/representation
+separability on fixed development data. No new forward is pending in this probe.
+Environment hx4 Python/workplace, physicalGPU4. Outputs at
+runs/trajectory_feasibility_20261023/coordinate_probe/. DO_NOT_RELAUNCH: YES.
+Terminal artifacts exist: result.pt, result.json, core_table.csv and two
+preselected paired figures. Attempts/logs must be retained; use
+cached tensors for summary/plot repairs, never duplicate completed forwards.
+
+Prelaunch checks: three new deterministic CPU tests passed (4.71s); all338
+stage-1 source/config/test hashes still match. No production code changed.
+Planned command (once, attempt01.log, expected <2min): hx4 UID20240803,
+CUDA_VISIBLE_DEVICES=4, OMP_NUM_THREADS=MKL_NUM_THREADS=2, job-local TMPDIR and
+MPLCONFIGDIR; /workplace/conda/bin/python scripts/trajectory_coordinate_probe.py
+--audit-root runs/trajectory_feasibility_20261023 --device cuda:0.
+protocol.json pins checkpoint/config/input/reference-logit/script hashes before
+the first forward; launch-<pid>.json records the actual PID/PGID/start time.
+Per-scene caches retain completed forwards even if replay/summary fails.
+
+Execution completed once: PID/PGID2911978, Unix start1792743531.894789,
+host session92615 exited0; 20 full forwards, 9.23s load/inference/state checks
+plus CPU scoring/plotting. A2 checkpoint all keys matched. All20 original/cache
+and original/decoder-replay logits exactly equal; original lag logits and Drift
+unchanged; all parameters/buffers unchanged. No backward/optimizer/training.
+Process check after completion found no exp_lite training or probe. hx4 lacks
+rg; process filtering was successfully done on the host from docker exec ps.
+Legacy weak pair mean33.33% learned vs16.67% offset0, but its changed p1-C weak
+hit has unresolved neighbor support and zero strong-neighbor detections.
+Compact-motion p20 weak50% vs50%; weak-frame peak202Hz is1.3757Hz from target,
+and its strong neighbor is missed in both modes. Extra strong-line hits occur
+at other frames. Null/off remain boundary checks; no threshold/data changes.
+
+Final handoff: three focused tests passed; two new Python files compiled;
+338 previous source hashes and20 exact cache/decoder replays verified;
+28 weak-event records reconcile with the existing evaluator's scene counts;
+seven local report links resolve with the documented host/container mount map.
+git diff --check and new-file whitespace checks produced no errors. Original
+checkout remains clean at4cea55f; physicalGPU4 idle0MiB. New script/test source
+snapshots, source_manifest.json, validation.json and a325-line code-only
+coordinate_probe.patch are in coordinate_probe/. No commit/push. Only the
+research alignment/result/checkpoint records and the scoped diagnostic tool/
+tests were added in this continuation; previous user/agent edits are preserved.
+
+## Stage-1 execution record (completed)
+
+Current user steering: stage 1 only, no training. Reuse frozen A2/A2-S, old
+test metrics and three fixed legacy validation pairs. No-corr is not a blocker
+or priority. REPORT.md is the preceding audit, not the final stage-1 decision.
+Complete population displacement/collision/coverage statistics on the original
+120 test pair_ids, using the shared target builder and equal pair weighting.
+Separate data excitation, candidate ambiguity and output response. Do not infer
+a unique mechanism failure or a trajectory-vs-fixed-frequency advantage from
+the old aggregate comparison. The opt-in motion data stays outside this stage.
+
+Population audit plan (frozen before seeing results): signed raw lags
+[-32,-16,-8,-4,4,8,16,32], target weak frames B/C and true-off D; stratify by
+the original target track_type. Report pair means and between-pair quantiles,
+coarse event cells including events not at their center, overlap of same/neighbor
+offset supports, and exact final target coverage plus reasons from the builder.
+Reuse existing detection outcomes and validation predictions, no new inference.
+All missing full-test attention/residual/width/strong-neighbor metrics stay
+explicitly missing. No thresholds or data distributions are changed.
+
+CPU job: hx4 /workplace/conda/bin/python, CUDA_VISIBLE_DEVICES="", 2 Torch
+threads; source /data/gpfs/huangxian/cds/exp_lite. Outputs and logs under
+runs/trajectory_feasibility_20261023/stage1_population/. Planned command:
+`scripts/trajectory_population_audit.py --audit-root runs/trajectory_feasibility_20261023 --original /workplace/exp_lite/runs/v4_mainline`.
+Input seed/config/manifest identities come from the frozen audit; test scene
+seed recipes must equal the original test.jsonl. Estimated CPU runtime 2–10 min.
+Expected terminal artifact: stage1_population/population.json. Per-pair caches
+are resumable; an existing terminal artifact must never trigger regeneration.
+DO_NOT_RELAUNCH: YES. Launched once: hx4 Python PID 2905551, Unix start time
+1792738456.7064831; host exec session 91659. Log: stage1_population/population.log.
+600 test recipes verified before reconstruction. Focused tests: 23 target/
+diagnostic tests and 2 new population tests passed on CPU, no GPU use.
+Latest read-only process check: no exp_lite train/coordinator; GPU4/5 idle;
+GPU0 has unrelated activity and is outside the allocation.
+
+Population CPU job completed successfully in 241.4 s: population.json and
+core_table.csv exist, process exited. 120 pairs / 360 B/C/D labels, zero model
+forwards. Only test p10, p71, p109 have any valid weak-frame displacement >=2 Hz
+at the configured lags. All three were selected from geometry alone before
+examining their individual model outcomes. This is a necessary missing regime
+in the old val p0/p1/p2 cache, so the earlier zero-new-inference plan is revised:
+freeze exactly these three existing test pairs and run B/C/D once per model
+(18 forwards total), plus cached-feature residual removal. Capture spatial lag
+weights as well as conditional offset/null probabilities. No optimizer/backward,
+no calibration, no new data distribution, and no further sample selection.
+Use hx4 physical GPU4 after rechecking allocation. Planned output
+stage1_population/dynamic_probe/{selection.json,A2.pt,A2-S.pt,audit.json}; command
+`scripts/trajectory_dynamic_probe.py --audit-root runs/trajectory_feasibility_20261023 --device cuda:0`.
+Expected duration <2 min. DO_NOT_RELAUNCH: YES; completion guard and per-model
+caches prevent duplicate forwards. Launched once, hx4 PID/PGID 2906356, Unix
+start 1792739095.0411673, host exec session 6309. GPU4 UUID
+GPU-13322c39-2899-c105-1119-d94f51d10dfb was idle (2 MiB) immediately before launch.
+Log: stage1_population/dynamic_probe.log. Both checkpoint/config hashes are
+checked against frozen_models before each load; all state-dict keys matched.
+
+Dynamic probe completed in 27.8 s; both caches and audit.json exist, PID exited.
+Exactly 18 model forwards plus decoder-only residual removal, no backward or
+optimizer. All logits finite. Weak/off counts match original test; 7/18 scenes
+have 1–2 line-frame differences in matched/unmatched counts. Cause unconfirmed;
+keep old test metrics in the main table and disclose probe differences.
+Cached readout attempt01 failed on a shadowed path variable; fixed and rerendered
+from existing tensors only. No duplicate forward. Figures distinguish target
+and neighbor roles and show actual lag-weighted masses on the dynamic pairs.
+
+Stage-1 source snapshot: a745f2ec86403bb6f43cca104c47dd642e8e9047acd61751304dafe11fa00c6b
+(338 Python/YAML files under src, scripts, config, tests); source_manifest.json
+and source/ under stage1_population. stage1_incremental.patch is against the
+preceding frozen source. Main table: core_table.csv; full pair denominators:
+population.json; selected 3-pair evidence: dynamic_probe/. No training-data or
+inference-model change in this stage. STAGE1.md contains missing-evidence list,
+the one core stratified table and paired figures. Do not infer a unique decoder
+failure from a query whose coarse center is outside the one-frame weak event.
+Final verification: 338 current/frozen file hashes, 8 changed Python files
+compiled, 2880 pair/variant/lag count checks, all report links, and git diff
+--check passed (validation.json). Original checkout remains clean at4cea55f.
+No exp_lite train/coordinator/probe process remains; allocated GPU4 is idle.
+
+## Completed evidence
+
+- All output: `runs/trajectory_feasibility_20261023/`; report is the canonical
+  scientific readout, not the unrelated older continuation report.
+- Pure model inference: first three legacy val pairs (15 samples), then first
+  geometry-selected compact-motion val pair p20 (5 samples), A2/A2-S only.
+  Decoder-only removal probe reuses features. One cold-backward timing batch.
+- Data/target tests passed (15-item and 22-item groups overlap); 15 old rendered
+  samples and target/loss outputs bitwise unchanged, 20 legacy bump seeds equal.
+- Historical test metrics reused, 120 D labels regenerated only to recover the
+  missing background-pixel FAR denominator. No new test model forwards.
+- Frozen source SHA256:
+  `37bf08702c5e289decff7310752550784489453eb6dc24103828be8ee33d9ee4`.
+  No commit/push. Original checkout remains clean at4cea55f.
+- Audit attempt01 failed before model forward (dict cfg access); preserved log,
+  fixed interface, reused cached samples. Completed attempt02 and motion probe
+  terminal artifacts supersede shell/session identifiers as completion evidence.
+- Resource deviation: the 15-test group did not mask CUDA and its existing
+  full-size forward test used default GPU0. It exited; no training was started.
+  Later CPU tests explicitly used CUDA_VISIBLE_DEVICES=""; all checkpoint
+  probes used physical GPU4. Final ps/nvidia-smi found no related leftovers.
+  Do not repeat the full-size test; always set the device even for pytest.
+
+Still unproved: a unique causal bottleneck, a beneficial core change, matched
+training comparison, no-corr effect, and trajectory-specific advantage over
+ordinary temporal aggregation. Do not call this a completed new method.

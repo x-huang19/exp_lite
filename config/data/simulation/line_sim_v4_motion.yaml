@@ -1,0 +1,11 @@
+# One opt-in supplement. Existing frozen configs default to legacy_v4.
+# Seeds, split identities, short-event lengths, mixture and neighbor strengths
+# are inherited. No threshold or test-driven distribution selection.
+defaults:
+  - line_sim_v4
+  - _self_
+
+simulation:
+  dynamics_version: compact_motion_v1
+  fade:
+    motion_fraction: 0.5

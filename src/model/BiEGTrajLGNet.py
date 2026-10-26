@@ -552,10 +552,11 @@ class BiEGTrajLGNet(nn.Module):
         local_loss = self.last_loss_logs.get("loss_local", loss.new_zeros(()))
         return local_loss, loss
 
-    def forward_val(self, x, label, valid_mask=None, **kwargs):
+    def forward_val(self, x, label, valid_mask=None, line_metadata=None, **kwargs):
         x, label, valid = self._prepare_eval_input(x, label, valid_mask)
         outputs = self.forward(x)
-        loss = self._loss(outputs, label, valid)
+        line_metadata = self._crop_line_metadata(line_metadata, 0, x.shape[-2], x.shape[-1])
+        loss = self._loss(outputs, label, valid, line_metadata=line_metadata)
         pred = torch.sigmoid(outputs["seg"]).squeeze(1)
         return loss.new_zeros(()), loss, pred, label.squeeze(1), outputs["seg"]
 

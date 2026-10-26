@@ -9,6 +9,21 @@ import torch
 import torch.nn.functional as F
 
 
+TARGET_VERSION = "v4-coarse-legal-support-v2"
+
+
+def is_target_track(track, metadata):
+    """Component IDs are identities, never indices into line_tracks."""
+    target_id = metadata.get("target_component_id")
+    if target_id is None:
+        return track.get("role", "target") == "target"
+    return str(track.get("component_id")) == str(target_id)
+
+
+def target_track(metadata):
+    return next(track for track in metadata["line_tracks"] if is_target_track(track, metadata))
+
+
 class TrajectoryCorrelationLoss:
     """Build soft offset/null targets after forward; metadata never enters the net."""
 
@@ -17,14 +32,30 @@ class TrajectoryCorrelationLoss:
         self.frequency_offsets = tuple(int(x) for x in frequency_offsets)
         self.stride_t, self.stride_f = map(int, stride)
 
-    def __call__(self, probs, metadata, target, valid_mask=None):
-        # probs: [B,L,O+1,T3,F3], null is the final class.
-        b, n_lag, n_class, tc, fc = probs.shape
-        if n_lag != len(self.temporal_lags) or n_class != len(self.frequency_offsets) + 1:
-            raise ValueError("correspondence probabilities do not match configured lag/offset classes")
+    def frame_centers(self, count):
+        """Historical target convention: integer block midpoint (4t+2)."""
+        return np.arange(count) * self.stride_t + self.stride_t // 2
+
+    def frequency_cells(self, frequencies, metadata):
+        origin = float(metadata.get("frequency_origin_hz", 0.0))
+        return np.floor((np.asarray(frequencies) - origin) / self.stride_f).astype(np.int64)
+
+    def build_targets(self, metadata, target, valid_mask=None, coarse_shape=None, *, return_audit=False):
+        """CPU targets shared by train, val and offline diagnostics.
+
+        Labels are [B,L,Tc,Fc,O+1]. Mixed physical state, unknown,
+        boundary and collision queries retain the historical ignore rules.
+        Four-frame null denotes coarse correspondence, not short-off accuracy.
+        No prediction or inference feature is an input to this builder.
+        """
+        b = target.shape[0]
+        tc, fc = coarse_shape or (target.shape[-2] // self.stride_t,
+                                 target.shape[-1] // self.stride_f)
+        n_lag, n_class = len(self.temporal_lags), len(self.frequency_offsets) + 1
         if metadata is None or len(metadata) != b:
-            zero = probs.sum() * 0.
-            return zero, {"loss_corr": zero.detach(), "corr/supervised_ratio": zero.detach(), "corr/collision_ratio": zero.detach()}
+            raise ValueError("L_corr requires one metadata record per sample; H0 uses line_tracks=[]")
+        if any(item is None or "line_tracks" not in item for item in metadata):
+            raise ValueError("L_corr metadata is missing line_tracks; an empty H0 list is valid")
 
         st, sf = self.stride_t, self.stride_f
         labels = np.zeros((b, n_lag, tc, fc, n_class), dtype=np.float32)
@@ -35,6 +66,10 @@ class TrajectoryCorrelationLoss:
         metadata_unknown = np.zeros_like(active_cells)
         metadata_boundary = np.zeros_like(active_cells)
         collision_count = candidate_count = 0
+        # Optional, read-only reasons at target-component queries. Keep these
+        # beside the decisions they explain rather than duplicating validity
+        # rules in a population evaluator. They never feed the labels or net.
+        audit_queries = []
 
         # One device-to-host transfer per batch; target construction then uses
         # vectorized NumPy operations rather than thousands of per-cell kernels.
@@ -55,8 +90,9 @@ class TrajectoryCorrelationLoss:
             valid = v[:, 0].numpy().reshape(b, tc, st, fc, sf).min(axis=(2, 4)) > 0
 
         times = np.arange(tc)
-        centers = times * st + st // 2
+        centers = self.frame_centers(tc)
         for bi, item in enumerate(metadata):
+            origin = float(item.get('frequency_origin_hz',0.0))
             unknown = item.get("unknown_mask")
             boundary = item.get("boundary_mask")
             unknown = None if unknown is None else np.asarray(unknown, dtype=bool)
@@ -73,6 +109,7 @@ class TrajectoryCorrelationLoss:
                     metadata_boundary[bi, t3] = boundary[a:z, :fc * sf].reshape(z - a, fc, sf).any(axis=(0, 2))
 
             tracks = []
+            track_sources = []
             for tr in item.get("line_tracks", []):
                 freq = np.asarray(tr.get("f_emit_hz"), dtype=np.float32)
                 active = np.asarray(tr.get("active"), dtype=bool)
@@ -81,6 +118,7 @@ class TrajectoryCorrelationLoss:
                     track_unknown = None if tr.get("unknown") is None else np.asarray(tr["unknown"], dtype=bool)[:n]
                     track_boundary = None if tr.get("boundary") is None else np.asarray(tr["boundary"], dtype=bool)[:n]
                     tracks.append((freq[:n], active[:n], track_unknown, track_boundary))
+                    track_sources.append(tr)
             if not tracks:
                 continue
             frames = min(len(freq) for freq, _, _, _ in tracks)
@@ -117,12 +155,12 @@ class TrajectoryCorrelationLoss:
                 unknown_blocks = status_blocks(track_unknown)
                 boundary_blocks = status_blocks(track_boundary)
                 f_center = freq[center_idx]
-                f_cell = np.floor(f_center / sf).astype(np.int64)
+                f_cell = self.frequency_cells(f_center, item)
                 f_cell[~np.isfinite(f_center)] = -1
                 track_data.append((freq, active, unknown_blocks, boundary_blocks, block_active, block_mixed, f_center, f_cell))
                 for t3 in range(tc):
                     a, z = t3 * st, min((t3 + 1) * st, frames)
-                    cells = {int(np.floor(freq[t] / sf)) for t in range(a, z)
+                    cells = {int(np.floor((freq[t]-origin) / sf)) for t in range(a, z)
                              if active[t] and np.isfinite(freq[t])}
                     for f3 in cells:
                         if 0 <= f3 < fc:
@@ -138,7 +176,7 @@ class TrajectoryCorrelationLoss:
                     if z <= a:
                         continue
                     ts = np.arange(a, z)
-                    fs = np.floor(freq[ts]).astype(np.int64)
+                    fs = np.floor(freq[ts]-origin).astype(np.int64)
                     good = np.isfinite(freq[ts]) & (fs >= 0) & (fs < mask.shape[1])
                     line_mask[t3] = np.any(mask[ts[good], fs[good]]) if good.any() else False
                 return line_mask
@@ -181,7 +219,7 @@ class TrajectoryCorrelationLoss:
                 if not valid_queries.size:
                     continue
                 source_times = source_times[valid_queries]
-                for freq, active, unknown_blocks, boundary_blocks, block_active, block_mixed, f_center, f_cell in track_data:
+                for track_index, (freq, active, unknown_blocks, boundary_blocks, block_active, block_mixed, f_center, f_cell) in enumerate(track_data):
                     f0 = f_center[valid_queries]
                     f1 = f_center[source_times]
                     current_f = f_cell[valid_queries]
@@ -212,6 +250,19 @@ class TrajectoryCorrelationLoss:
                     good &= ~is_unknown & ~is_boundary
 
                     collision = (occupancy[qtime, qfreq] > 1) | (occupancy[stime, sfreq] > 1)
+                    if return_audit and is_target_track(track_sources[track_index], item):
+                        audit_queries.append({
+                            "sample_index": bi, "lag_index": lag_idx, "lag": lag,
+                            "query_time": qtime.copy(), "source_time": stime.copy(),
+                            "query_frequency": qfreq.copy(), "source_frequency": sfreq.copy(),
+                            "displacement_hz": f_center[stime] - f_center[qtime],
+                            "mixed": mixed.copy(), "unknown": is_unknown.copy(),
+                            "boundary": is_boundary.copy(), "collision": collision.copy(),
+                            "invalid_mask": ~(valid[bi, qtime, qfreq] & valid[bi, stime, sfreq]),
+                            "query_active": block_active[qtime], "source_active": block_active[stime],
+                            "query_occupancy": occupancy[qtime, qfreq],
+                            "source_occupancy": occupancy[stime, sfreq],
+                        })
                     if collision.any():
                         collision_count += int((good & collision).sum())
                         ignored[bi, lag_idx, qtime[collision], qfreq[collision]] = True
@@ -251,7 +302,14 @@ class TrajectoryCorrelationLoss:
                         positive_values = np.zeros((ti.size, n_class), dtype=np.float32)
                         for class_idx, offset in enumerate(self.frequency_offsets):
                             soft_weight = np.maximum(0., 1. - np.abs(offsets - offset))
+                            # Match the reader's finite frequency support. At an
+                            # edge only the legal interpolation support remains.
+                            soft_weight *= (fi + offset >= 0) & (fi + offset < fc)
                             positive_values[:, class_idx] = soft_weight
+                        mass = positive_values.sum(axis=1, keepdims=True)
+                        if np.any(mass <= 0):
+                            raise ValueError("same-line target has no legal reader interpolation support")
+                        positive_values /= mass
                         assign_targets(lag_idx, ti, fi, positive_values, is_positive=True)
 
         # Deterministic background null queries are bounded to the positive
@@ -275,11 +333,26 @@ class TrajectoryCorrelationLoss:
                     labels[bi, lag_idx, t3, ids, -1] = 1.
                     null[bi, lag_idx, t3, ids] = True
 
-        targets = torch.as_tensor(labels, device=probs.device, dtype=torch.float32)
+        result = {"targets": labels, "positive": positive, "null": null,
+                  "ignored": ignored, "collision_count": collision_count,
+                  "candidate_count": candidate_count}
+        if return_audit:
+            result["audit_queries"] = audit_queries
+        return result
+
+    def __call__(self, probs, metadata, target, valid_mask=None, return_targets=False):
+        # probs: [B,L,O+1,Tc,Fc], null is the final class.
+        b, n_lag, n_class, tc, fc = probs.shape
+        if target.shape[0] != b:
+            raise ValueError("correspondence probabilities and targets have different batch sizes")
+        if n_lag != len(self.temporal_lags) or n_class != len(self.frequency_offsets) + 1:
+            raise ValueError("correspondence probabilities do not match configured lag/offset classes")
+        built = self.build_targets(metadata, target, valid_mask, (tc, fc))
+        targets = torch.as_tensor(built["targets"], device=probs.device, dtype=torch.float32)
         class_last = probs.permute(0, 1, 3, 4, 2).float()
         ce = -(targets * class_last.clamp_min(1e-8).log()).sum(dim=-1)
-        pos_mask = torch.as_tensor(positive, device=probs.device)
-        null_mask = torch.as_tensor(null, device=probs.device)
+        pos_mask = torch.as_tensor(built["positive"], device=probs.device)
+        null_mask = torch.as_tensor(built["null"], device=probs.device)
         pos_losses, null_losses = ce[pos_mask], ce[null_mask]
         if pos_losses.numel() and null_losses.numel():
             loss = .5 * (pos_losses.mean() + null_losses.mean())
@@ -293,8 +366,11 @@ class TrajectoryCorrelationLoss:
         logs = {
             "loss_corr": loss.detach(),
             "corr/supervised_ratio": probs.new_tensor(supervised / max(1, b * n_lag * tc * fc)),
-            "corr/collision_ratio": probs.new_tensor(collision_count / max(candidate_count, 1)),
+            "corr/collision_ratio": probs.new_tensor(built["collision_count"] / max(built["candidate_count"], 1)),
             "corr/positive_count": probs.new_tensor(float(pos_losses.numel())),
             "corr/null_count": probs.new_tensor(float(null_losses.numel())),
         }
+        if return_targets:
+            return loss, logs, {"targets": targets, "positive": pos_mask, "null": null_mask,
+                                "ignored": torch.as_tensor(built["ignored"], device=probs.device)}
         return loss, logs
