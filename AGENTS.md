@@ -13,16 +13,18 @@
 
 ## Environment and resource map
 
-The host source is /gpfs/home/huangxian/cds/exp_lite on DSS8440. Container paths below are views of that same durable source tree, not independent checkouts. Mounts and visible GPU inventories were checked on 2026-10-22; availability and allocation must be checked again before each job.
+The host source is /gpfs/home/huangxian/cds/exp_lite on DSS8440. Container paths below are views of that same durable source tree, not independent checkouts. Mounts, GPU UUIDs and Kubernetes exec were rechecked on 2026-10-26; availability and allocation must be checked again before each job.
 
 | Access | Physical node and visible devices | Repository / durable storage |
 | --- | --- | --- |
-| Docker hx4 | DSS8440, 8 x NVIDIA A40, 46068 MiB each | /data/gpfs/huangxian/cds/exp_lite / /data/gpfs/huangxian/cds |
 | Kubernetes namespace huangxian, podID=4 | node09, 4 x NVIDIA A100-SXM4-40GB | /huangxian/cds/exp_lite / /huangxian/cds |
+| Docker hx4 | DSS8440, 8 x NVIDIA A40, 46068 MiB each | /data/gpfs/huangxian/cds/exp_lite / /data/gpfs/huangxian/cds |
 | Kubernetes podID=1,2,3 | node06, one shared NVIDIA A40, 46068 MiB | /huangxian/cds/exp_lite / /huangxian/cds, verified in all three pods |
 
 - podID=1/2/3 expose the same GPU UUID, GPU-b7a480e8-6033-7cdf-a551-9119ad539575. They are not three independent GPU resources. Visible devices do not establish exclusive allocation or permission to consume them.
-- Current exp_lite formal runs explicitly select hx4, GPU4 and GPU5 only, one run per card. This resource map does not expand that allocation or authorize moving the active cohort to Kubernetes. Choose and record an environment for each future job.
+- For every NEW experiment (training, inference, evaluation or GPU diagnostic), first inspect podID=4 and use an available A100 there. Select one free GPU per single-GPU job; four visible cards do not authorize four-GPU DDP, extra experiments or a larger batch/budget. Do not choose hx4 just because a historical command used it.
+- Only after all four A100s are occupied/reserved, inspect the fallback pools: hx4's eight A40s and the one shared Kubernetes A40 below. Under the user's 2026-10-26 resource instruction, future fallback jobs may select a genuinely free, unreserved hx4 GPU; the historical GPU4/GPU5 selection is not a blanket restriction on new jobs. Verify environment compatibility and record why the primary pool could not be used. If the primary pod/exec/environment cannot be used, record the concrete failure and resolve it or obtain a material resource decision; do not silently bypass this priority.
+- This new priority applies to future launches. Keep the already-running matched-fixed+Lpos job on hx4 GPU5 (started 2026-10-26); do not move, restart or duplicate it to adopt the new preference. Continuation/recovery preserves the recorded experiment environment unless explicitly changed by the user.
 - Protect parallel 3d_query and all unrelated jobs. Do not restart, recreate or stop hx4, change another project's runtime/config/cache, or terminate unrelated GPU processes without explicit authorization.
 - The pre-migration v4 queue and artifacts remain at host /data/home/huangxian/exp_lite, container /workplace/exp_lite. Do not relaunch that queue from this copy or remove the old tree while it is needed. Reconcile actual processes and terminal artifacts using MIGRATION.md and the original run status; saved PIDs are historical identifiers, not proof of liveness.
 
@@ -42,14 +44,30 @@ Use /workplace/conda/bin/python for project Python, tests, training, inference a
 
 kubectl is /home/huangxian/.local/bin/kubectl. In noninteractive shells set KUBECONFIG=/gpfs/home/huangxian/.kube/config. Preserve the shell's NO_PROXY coverage or unset HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and lowercase equivalents for Kubernetes API calls.
 
-Resolve the running pod dynamically; never hardcode its ReplicaSet suffix:
+The existing kubeconfig and client already support exec; no cluster/RBAC changes or pod creation are needed. On 2026-10-26, client v1.23.17 successfully executed commands in all four pods. `auth can-i get pods/exec -n huangxian` returned yes while `create pods/exec` returned no; do not treat the latter alone as proof exec is unavailable. Verify with an actual harmless exec.
 
-    export KUBECONFIG=/gpfs/home/huangxian/.kube/config
+Use this proxy-independent wrapper and resolve a Running, Ready pod dynamically; never hardcode its ReplicaSet suffix:
+
+    kctl() {
+      env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY \
+          -u http_proxy -u https_proxy -u all_proxy \
+          KUBECONFIG=/gpfs/home/huangxian/.kube/config \
+          /home/huangxian/.local/bin/kubectl "$@"
+    }
     POD_ID=4
-    KUBE_POD=$(/home/huangxian/.local/bin/kubectl get pods -n huangxian -l "podID=$POD_ID" --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+    KUBE_POD=$(kctl --request-timeout=15s get pods -n huangxian -l "podID=$POD_ID" --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
     test -n "$KUBE_POD" || exit 1
-    /home/huangxian/.local/bin/kubectl exec -n huangxian "$KUBE_POD" -- /bin/bash -lc 'cd /huangxian/cds/exp_lite && /opt/conda/bin/python <script-and-arguments>'
+    kctl wait -n huangxian --for=condition=Ready "pod/$KUBE_POD" --timeout=10s
+    kctl exec -n huangxian "$KUBE_POD" -- nvidia-smi --query-gpu=index,name,uuid,memory.used,utilization.gpu --format=csv
+    kctl exec -n huangxian "$KUBE_POD" -- nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv
 
+After selecting a genuinely free GPU (0 is an example, not a permanent assignment):
+
+    kctl exec -n huangxian "$KUBE_POD" -- /bin/bash -lc 'cd /huangxian/cds/exp_lite && exec /usr/bin/setpriv --reuid=20240803 --regid=20240803 --clear-groups /usr/bin/env CUDA_VISIBLE_DEVICES=0 /opt/conda/bin/python <script-and-arguments>'
+
+- exec defaults to Linux root in these pods. The verified setpriv command runs as the durable repository's UID/GID 20240803:20240803 and can write runs/. Use it for new outputs instead of creating root-owned artifacts; do not confuse kubectl's authentication `--user` option with Linux UID selection. Set job-local TMPDIR/MPLCONFIGDIR under the owned durable run directory.
+- Use `exec -i` when piping a script/heredoc to Python; omit `-t` for noninteractive jobs. An exec connection or shell ending does not prove its child job exited. Long jobs retain the same launch/PID/terminal-artifact rules below.
+- GPU utilization 0% alone is not proof of availability. Inspect memory, compute processes, UUID and task reservations; protect all other projects in Kubernetes as well as hx4. The 2026-10-26 pod GPU request/limit fields were empty, so pod visibility is not evidence of scheduler-enforced GPU exclusivity.
 - In podID=4, /workplace/conda is a symlink to /opt/conda, not a second environment. Prefer its canonical /opt/conda/bin/python: Python 3.9.7, PyTorch 2.0.1+cu117, Lightning 2.0.9. In hx4 those two prefixes are independent and contain different PyTorch/Lightning versions.
 - podID=1 uses /opt/conda/bin/python: Python 3.10.11, PyTorch 2.0.1, Lightning 2.3.3. podID=2: Python 3.11.7, PyTorch 2.3.1+cu121, Lightning 2.3.0. podID=3: Python 3.9.7, PyTorch 1.11.0+cu113, Lightning 1.6.5. All were import-checked on 2026-10-22; they are not interchangeable formal training environments. No full exp_lite forward/DDP compatibility claim is established by these imports.
 - Before selecting a different pod, verify its current mount, GPU UUID/allocation, interpreter and dependencies. Do not modify the scientific budget, seeds, data protocol or hardware-comparison claims merely to use another environment.
@@ -101,8 +119,8 @@ Resolve the running pod dynamically; never hardcode its ReplicaSet suffix:
 ## Commands
 
 - Select the container-specific interpreter above explicitly. In hx4, syntax check: `/workplace/conda/bin/python -m py_compile <file.py>`; focused tests: `/workplace/conda/bin/python -m pytest tests/<selected_test>.py`.
-- PG-LGNet config build/shape check should be run in `hx4` from `/data/gpfs/huangxian/cds/exp_lite`.
-- PG-LGNet Hydra entrypoint in hx4: `/workplace/conda/bin/python train.py --config-name train_pglg_online`. The v4 experiment uses `--config-name train_v4_mainline`; this is an entrypoint reference, not authorization to duplicate the existing queue.
+- New GPU config/shape checks and experiments use podID=4 first, from `/huangxian/cds/exp_lite` with `/opt/conda/bin/python`. Use hx4 only under the fallback rule above, from `/data/gpfs/huangxian/cds/exp_lite` with `/workplace/conda/bin/python`.
+- PG-LGNet Hydra entrypoint in podID=4: `/opt/conda/bin/python train.py --config-name train_pglg_online`. The v4 experiment uses `--config-name train_v4_mainline`; select the runtime/data roots for the chosen mount. This is an entrypoint reference, not authorization to duplicate the existing queue.
 
 ## PG-LGNet Conventions
 

@@ -94,6 +94,10 @@ pglg:
     disable_frequency_refine: false
 
 loss:
+  position:
+    enable: false
+    weight: 0.005
+    support_radius_hz: 1.0
   seg:
     type: asymmetric_focal
     weight: 1.0

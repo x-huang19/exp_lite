@@ -1,0 +1,484 @@
+{
+  "archive_bytes": 1337933,
+  "archive_sha256": "3da6501054814aba768a34fde8bf27c93044c09034f1106e3f7f0a3b7cdbaf99",
+  "parts": [
+    {
+      "path": "evidence.zip.part000",
+      "bytes": 1048576,
+      "sha256": "73a02ce07fc0ed78a5330e12649ecf7290379fec99f513fa7eb4930b475c793a"
+    },
+    {
+      "path": "evidence.zip.part001",
+      "bytes": 289357,
+      "sha256": "79768b5c4e744bec75371e8b428db75631e308f49cc4a6dc4590011ac5b672dd"
+    }
+  ],
+  "files": [
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/protocol.json",
+      "bytes": 21961,
+      "sha256": "e6feb8043d4ffecfd88a92be530d98eca081cc596ac14041e9acbb1059d179d6"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/resolved_config.yaml",
+      "bytes": 13614,
+      "sha256": "c885d9e0e1c7dc75c9d0baa321e067fb6c1a2a2066db8e51b0a132da48af3518"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/status.json",
+      "bytes": 682,
+      "sha256": "17037e9b43a1782cdfb44ef1e1e9661f5b5566f9fe6309c1ac1900fabc560a6d"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/fit_identity.json",
+      "bytes": 365,
+      "sha256": "06a6029ce733c76c8069987708c6efd1ab0627b195b04775a8f3b93beee3867c"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/startup.json",
+      "bytes": 11167,
+      "sha256": "0a90abc3c4652a0f06f99607ac8032f6a21d2e0b19aa2e66c5c1cf43b4d8d6cc"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/lightning_logs/version_0/config_final.yaml",
+      "bytes": 13614,
+      "sha256": "c885d9e0e1c7dc75c9d0baa321e067fb6c1a2a2066db8e51b0a132da48af3518"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/evaluation/complete.json",
+      "bytes": 290,
+      "sha256": "8997b84ecedea2c88f59071c8123025d512accb3ae5c3f4ba92e494f367029c5"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/results/core_results.json",
+      "bytes": 313461,
+      "sha256": "bfa28f75eb2557777b72690c5b85a09528aa01b9946261666eeea5b208cc998f"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/results/core_table.csv",
+      "bytes": 2890,
+      "sha256": "9f4b26897d868b07d269a88abcd5ed613954279273d1f98ef4296ae2ec9002d6"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/results/legacy_results.json",
+      "bytes": 313581,
+      "sha256": "ffef8a2a8a0b11f2a8cd92ca4aa43805269137757672718512d927d077127169"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/results/verification.json",
+      "bytes": 1251,
+      "sha256": "9780b378ef1c3ec483f4478a8a390b2041a035f6e0615efebe1cb961dab0c1d8"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/results/complete.json",
+      "bytes": 55,
+      "sha256": "3cccb989f7da47c3ea98f3b5fc074c3870f95257f2b2403367ccdf4507a0d210"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/evaluation_repair_20261027/prior_status.json",
+      "bytes": 326,
+      "sha256": "3637638c65acdd29016da1c13634b1630a93aea3cd002c4b133fa38217e2c459"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/evaluation_repair_20261027/launch.json",
+      "bytes": 664,
+      "sha256": "7303471720df6fb30ec0f362d92d3019c547dc27b59657af79961bdd2c17cdaa"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/evaluation_repair_20261027/verification.json",
+      "bytes": 278,
+      "sha256": "bb874384e9fe6aa951fb1d7dc82d6c5989cb1e7e68ab3bed19405572f7c66791"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/evaluation_repair_20261027/tests.log",
+      "bytes": 995,
+      "sha256": "95a5aa1d748368b3392b5a9c77b494341d3e156bf38f634f5422962fd72c69d3"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/wiring_results_tests.log",
+      "bytes": 995,
+      "sha256": "fba4570992bbed2cf3905440d185b90c432f3355146233aceecbc0fe99ecd815"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/delivery_export_20261027.py",
+      "bytes": 7204,
+      "sha256": "ddfb5e256056af8dea3143bf875ee3e4351c06a1ef800cf634d25599b3abe24d"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_preflight_tests.log",
+      "bytes": 3372,
+      "sha256": "c96647bcc0c33e93214618e8d67540d7cd761719e5e151cc8b3eadb9993f55dd"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/resolved_config.yaml",
+      "bytes": 13299,
+      "sha256": "446f12a6f61c590525a580898735df78553942ef081acd4b54a1039d879a3e7c"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/status.json",
+      "bytes": 1046,
+      "sha256": "45c38e6e7e9980d3333684e0b4fa3719ce02f58f519ff4fb8a113e9d09415912"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/fit_identity.json",
+      "bytes": 483,
+      "sha256": "b48eb4ed3f408f3bce56603abd1ab1a49554608a501c08d86042be6ec4ea5b16"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/runtime_repair/fixed/archive/startup.json",
+      "bytes": 8404,
+      "sha256": "aafa1a4f9eb96059e45b0974360479de2b19dc2ce969eb8e2d6774f3b07fa96d"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/delivery_20261027/selected_arrays.npz",
+      "bytes": 461208,
+      "sha256": "95b37c2e6b7a7562baea12d06328823a46ff38c1b86b03898e9f2cac4357f02e"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/delivery_20261027/selected_index.json",
+      "bytes": 934171,
+      "sha256": "25d2de138b88fa528b5e72c1de40ee2933e72720400fbc915a28e5cb0001e00f"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/delivery_20261027/calibration_histograms.npz",
+      "bytes": 36510,
+      "sha256": "b4c94e347f6fd42f103a7e13f9b166a93790999b4ac0b3e91cdb1c08dc1ae537"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/evaluation_20261024/fixed/threshold.json",
+      "bytes": 190,
+      "sha256": "e284a8480eebf98d44a4a5bf66c75b32630058568127f63cf717b9a6b2b87a2d"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/evaluation_20261024/fixed/validation.json",
+      "bytes": 826051,
+      "sha256": "38aa628b8e0d2deb39e1b7f5bd96ae414c15cb5e5584135ddfe017e28bf39a09"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/evaluation_20261024/fixed/metrics.json",
+      "bytes": 824667,
+      "sha256": "cc9d646d8a9dbde19ead37894d0bb27a56a8516d5676ddacf140fef115900178"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/evaluation_20261024/fixed/legacy_metrics.json",
+      "bytes": 824414,
+      "sha256": "7a2dd4b369a36c8b6d5a7379a1f6c9a728c9bdd6bf90dec946f7059d15a5a86e"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/evaluation/threshold.json",
+      "bytes": 190,
+      "sha256": "00154ff4c115414660e88f67d1185937814b6ff2bb7231295d5300617c45ea4e"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/evaluation/validation.json",
+      "bytes": 825659,
+      "sha256": "df95389bec81e3a663f24ae892e9cc019ed4ab95d80650b673e42ecf8136cc5a"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/evaluation/metrics.json",
+      "bytes": 824335,
+      "sha256": "28b75afc7f7fc81c24905280ae7c07a4716f15f5cf133f4189015a20af8c7f51"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/evaluation/legacy_metrics.json",
+      "bytes": 824441,
+      "sha256": "40f2c3cf7eeed6f9a20632ed5b69f06807bed76d7a3a1f0ff3c10d2b47ad8e7e"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/results/figures/pair_1.png",
+      "bytes": 147355,
+      "sha256": "e3082d13513c31c37073befc5e617b74db9b84a2ed14e26aecb63f705f533b10"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/results/figures/pair_2.png",
+      "bytes": 169860,
+      "sha256": "20fdc4f6f659003796ad8ce25e0355f3c10af1e5dd5c2d418fd07107ef98271d"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/results/figures/pair_3.png",
+      "bytes": 111313,
+      "sha256": "a19c3184c7f617927eb37c5b5be5e0063d414f505708b443cf0a038a41b17aff"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/results/figures/selection.json",
+      "bytes": 7827,
+      "sha256": "7764854d225a1f064ca69416c48032b74fb6865ec61c3ad173d3e0f1992119a6"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch00.json",
+      "bytes": 115,
+      "sha256": "6348371fd78b285c2c51319cad8af216fdc132b18d037e8fc4917cf27d354725"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch01.json",
+      "bytes": 115,
+      "sha256": "8dfd681ca486039243b8fcc18b1ff652a5249fa31de277a630481a296f1ac10a"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch02.json",
+      "bytes": 115,
+      "sha256": "1374f06c614bce885013da0b7774a735d7c538529627ea17680a1bd408e7a585"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch03.json",
+      "bytes": 115,
+      "sha256": "62ec7edb9ab4b1d79314cf8d0abd624327f0742bda9f0e87382fdf37d89a16e5"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch04.json",
+      "bytes": 115,
+      "sha256": "1548eb17fdc785448dab591a5f5e8b8dc854827cb58a853638a747539cf64863"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch05.json",
+      "bytes": 115,
+      "sha256": "25ccfb8920be6ddd846d6bbc99194f1693f0aef3cdf36e29ed222627f20ed313"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch06.json",
+      "bytes": 115,
+      "sha256": "5e1c42e91277199c4c8869aec0109f9b462d3afed1afc6fb43c1e32388f7656c"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch07.json",
+      "bytes": 115,
+      "sha256": "a4499d9874d603b0208a6332e867cb75bf2a3cc7a61983ddfdabb6c51eb2e7db"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch08.json",
+      "bytes": 115,
+      "sha256": "295ac0dafc89411b3d43ec714427d274fcc7abde5808df354ff085bc5e3fbc5a"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch09.json",
+      "bytes": 115,
+      "sha256": "a4cf7d198a42295db75a487b88d3f9248052bd2fd4423245f46b3ac0fa71816b"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch10.json",
+      "bytes": 116,
+      "sha256": "8fec6674c9fd6bfbfee59d713b8c832a767b53c0b9eca3efd3d285e0017eb212"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch11.json",
+      "bytes": 116,
+      "sha256": "d3371f210e7e7fd27aa0d56481fe7d25ccb200392189d89ea6e3f0757a02481e"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch12.json",
+      "bytes": 116,
+      "sha256": "1a67ea8c99e9d458f390873f3f60770a2ed61a7c32ab7cade63675fe68e14388"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch13.json",
+      "bytes": 116,
+      "sha256": "950486ec09863f1fe20abb7ebb031c0557559cfc0727ebd0eade45089520aba8"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch14.json",
+      "bytes": 116,
+      "sha256": "2663a5c3ae36b7d804b449d559d2aed002073bb86a014b360e40fc689c241f98"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch15.json",
+      "bytes": 116,
+      "sha256": "c080071a7f8793ec23f01f9b4366bd60111ded51f4e9a65c071f1bd33eddf386"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch16.json",
+      "bytes": 116,
+      "sha256": "afb1ffe0b5e9db19f65ca1c3bce2efceddbfe3d25a067a670d9a0b78dbf832f9"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch17.json",
+      "bytes": 116,
+      "sha256": "ca0e688d73945c5e96b7e4f618604958c4ad167f6d405f753cb12a7960728189"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch18.json",
+      "bytes": 116,
+      "sha256": "f5e4587a17aaa014da253fa1e6231478a11e1ad01340cb2a8a595f8fd82830e4"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch19.json",
+      "bytes": 116,
+      "sha256": "35ec157d601bf8150520c1000412c68f6f964167953f4d9a7f06d5a009d2c41d"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch20.json",
+      "bytes": 116,
+      "sha256": "6e9f33ba742ae23f33a7af2eedc0c67bb2f3adac3e31e426557953c5a1b85bf7"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch21.json",
+      "bytes": 116,
+      "sha256": "15c01bb0c7dd5a6816ebefb838d9055e22b02bafb5d6b11633a075f20180f75f"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch22.json",
+      "bytes": 116,
+      "sha256": "5e4dbbbb43c994afead846c4d0fd7d48253cceedf7dd322e6ed737bfe18e0e44"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch23.json",
+      "bytes": 116,
+      "sha256": "81f2b3a8237db99658575ac1e1ba9ce539265a6cf0ebafabadbdb214c96bb286"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch24.json",
+      "bytes": 116,
+      "sha256": "54fc7d905b411a31974eb5f01edb3146020e85ba537433907cf6a627e470452f"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch25.json",
+      "bytes": 116,
+      "sha256": "63ec82b78bfa560c7cdb683a280779cf572c2624e765d79f51ac88e7c149f61b"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/position_supervision_20261026/data_order/epoch26.json",
+      "bytes": 116,
+      "sha256": "e2dc19198cce973cf48a7f2548ccb48cb84a1d75aefe4e832dc6346b36e9af83"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch00.json",
+      "bytes": 115,
+      "sha256": "6348371fd78b285c2c51319cad8af216fdc132b18d037e8fc4917cf27d354725"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch01.json",
+      "bytes": 115,
+      "sha256": "8dfd681ca486039243b8fcc18b1ff652a5249fa31de277a630481a296f1ac10a"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch02.json",
+      "bytes": 115,
+      "sha256": "1374f06c614bce885013da0b7774a735d7c538529627ea17680a1bd408e7a585"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch03.json",
+      "bytes": 115,
+      "sha256": "62ec7edb9ab4b1d79314cf8d0abd624327f0742bda9f0e87382fdf37d89a16e5"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch04.json",
+      "bytes": 115,
+      "sha256": "1548eb17fdc785448dab591a5f5e8b8dc854827cb58a853638a747539cf64863"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch05.json",
+      "bytes": 115,
+      "sha256": "25ccfb8920be6ddd846d6bbc99194f1693f0aef3cdf36e29ed222627f20ed313"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch06.json",
+      "bytes": 115,
+      "sha256": "5e1c42e91277199c4c8869aec0109f9b462d3afed1afc6fb43c1e32388f7656c"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch07.json",
+      "bytes": 115,
+      "sha256": "a4499d9874d603b0208a6332e867cb75bf2a3cc7a61983ddfdabb6c51eb2e7db"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch08.json",
+      "bytes": 115,
+      "sha256": "295ac0dafc89411b3d43ec714427d274fcc7abde5808df354ff085bc5e3fbc5a"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch09.json",
+      "bytes": 115,
+      "sha256": "a4cf7d198a42295db75a487b88d3f9248052bd2fd4423245f46b3ac0fa71816b"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch10.json",
+      "bytes": 116,
+      "sha256": "8fec6674c9fd6bfbfee59d713b8c832a767b53c0b9eca3efd3d285e0017eb212"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch11.json",
+      "bytes": 116,
+      "sha256": "d3371f210e7e7fd27aa0d56481fe7d25ccb200392189d89ea6e3f0757a02481e"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch12.json",
+      "bytes": 116,
+      "sha256": "1a67ea8c99e9d458f390873f3f60770a2ed61a7c32ab7cade63675fe68e14388"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch13.json",
+      "bytes": 116,
+      "sha256": "950486ec09863f1fe20abb7ebb031c0557559cfc0727ebd0eade45089520aba8"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch14.json",
+      "bytes": 116,
+      "sha256": "2663a5c3ae36b7d804b449d559d2aed002073bb86a014b360e40fc689c241f98"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch15.json",
+      "bytes": 116,
+      "sha256": "c080071a7f8793ec23f01f9b4366bd60111ded51f4e9a65c071f1bd33eddf386"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch16.json",
+      "bytes": 116,
+      "sha256": "afb1ffe0b5e9db19f65ca1c3bce2efceddbfe3d25a067a670d9a0b78dbf832f9"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch17.json",
+      "bytes": 116,
+      "sha256": "ca0e688d73945c5e96b7e4f618604958c4ad167f6d405f753cb12a7960728189"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch18.json",
+      "bytes": 116,
+      "sha256": "f5e4587a17aaa014da253fa1e6231478a11e1ad01340cb2a8a595f8fd82830e4"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch19.json",
+      "bytes": 116,
+      "sha256": "35ec157d601bf8150520c1000412c68f6f964167953f4d9a7f06d5a009d2c41d"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch20.json",
+      "bytes": 116,
+      "sha256": "6e9f33ba742ae23f33a7af2eedc0c67bb2f3adac3e31e426557953c5a1b85bf7"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch21.json",
+      "bytes": 116,
+      "sha256": "15c01bb0c7dd5a6816ebefb838d9055e22b02bafb5d6b11633a075f20180f75f"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch22.json",
+      "bytes": 116,
+      "sha256": "5e4dbbbb43c994afead846c4d0fd7d48253cceedf7dd322e6ed737bfe18e0e44"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch23.json",
+      "bytes": 116,
+      "sha256": "81f2b3a8237db99658575ac1e1ba9ce539265a6cf0ebafabadbdb214c96bb286"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch24.json",
+      "bytes": 116,
+      "sha256": "54fc7d905b411a31974eb5f01edb3146020e85ba537433907cf6a627e470452f"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch25.json",
+      "bytes": 116,
+      "sha256": "63ec82b78bfa560c7cdb683a280779cf572c2624e765d79f51ac88e7c149f61b"
+    },
+    {
+      "path": "runs/trajectory_feasibility_20261023/readout_training/fixed/data_order/epoch26.json",
+      "bytes": 116,
+      "sha256": "e2dc19198cce973cf48a7f2548ccb48cb84a1d75aefe4e832dc6346b36e9af83"
+    }
+  ],
+  "selected_arrays": "runs/trajectory_feasibility_20261023/position_supervision_20261026/delivery_20261027/selected_arrays.npz",
+  "selected_index": "runs/trajectory_feasibility_20261023/position_supervision_20261026/delivery_20261027/selected_index.json",
+  "calibration_arrays": "runs/trajectory_feasibility_20261023/position_supervision_20261026/delivery_20261027/calibration_histograms.npz",
+  "core_results": "runs/trajectory_feasibility_20261023/position_supervision_20261026/results/core_results.json",
+  "model_forwards": 0,
+  "training_steps": 0
+}

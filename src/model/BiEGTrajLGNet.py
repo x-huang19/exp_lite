@@ -325,6 +325,7 @@ class BiEGTrajLGNet(nn.Module):
 
         self.loss = BiEGPGLGLoss(_cfg_get(cfg, "loss", {}))
         self.line_balanced_supervision_enabled = self.loss.line_balanced_enabled
+        self.position_supervision_enabled = self.loss.position_enabled
         if self.line_balanced_supervision_enabled:
             first_stride = (_cfg_get(nre_cfg, 'downsample_strides', None) or [[1, 1]])[0]
             if tuple(first_stride) != (1, 1) or self.nre.ridge_head is None:
@@ -505,7 +506,7 @@ class BiEGTrajLGNet(nn.Module):
         return outputs if self.return_dict else outputs["seg"]
 
     def _loss(self, outputs, target, valid, line_metadata=None):
-        if self.line_balanced_supervision_enabled:
+        if self.line_balanced_supervision_enabled or self.position_supervision_enabled:
             loss, logs = self.loss(outputs, target, valid, line_metadata=line_metadata)
         else:
             loss, logs = self.loss(outputs, target, valid)

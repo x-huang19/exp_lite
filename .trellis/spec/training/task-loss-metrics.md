@@ -50,6 +50,14 @@ Task passes `batch.metadata` as `line_metadata` when the wrapper has `corr_super
 
 ## Opt-in line-balanced local supervision
 
+Independent `model.loss.position` defaults off and adds only `weight * Lpos`
+(fixed treatment weight0.005, radius1Hz) to the original total. It retains the
+original pixel local BCE and is mutually exclusive with line_balanced. Task also
+passes metadata for `position_supervision_enabled`. Training and offline weak
+coverage share `local_frequency_masks`, including overlap, boundary, unknown,
+off, valid, full-window and representable-grid conditions. Centroid normalization
+is per independent support, then per eligible line. No inference feature changes.
+
 `BiEGPGLGLoss.local.line_balanced` defaults off; legacy numerical behavior/logs remain unchanged.
 On native full-resolution local/seg grids only: replace local positive BCE with per-line normalized
 positive contributions, retaining the original total positive mass and background negatives.

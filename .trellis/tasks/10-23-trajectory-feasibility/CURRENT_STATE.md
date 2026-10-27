@@ -28,6 +28,83 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+LPOS DELIVERY2026-10-27: user explicitly authorized code/negative-result/task-record
+commit and push to exp including necessary analysis caches. Bounded exception at
+evidence/lpos-controlled-20261027/; read its README/manifest and verifier results.
+Contains pair summaries/configs/thresholds/27epoch orders, calibration histograms,
+and9already-selected B/C/D event/context windows(p26,p118,p0), original precision,
+full frequency with metadata/masks and3figures. No checkpoint/full prediction or
+feature batch enters Git; full durable artifacts retained. No model forwards or
+training for delivery. Existing negative conclusion/stop rule unchanged; retain
+matched-fixed. Resource guide updates from prior explicit user request included.
+Archive1,337,933bytes/2parts/92files; all hashes and empty-directory restore pass,
+18selected weak-outcome replays and complete masks exact, validation thresholds
+and pair-bootstrap interval reproduced. Verification in evidence directory.
+Commit identity is in Git; delivery receipts stay in ignored run/delivery_20261027/.
+This authorization supersedes historical no-commit/push notes below, not the
+scientific stop. DO_NOT_RELAUNCH: YES. No new experiment or pending analysis.
+
+LPOS COMPARISON COMPLETE2026-10-27. Read POSITION_SUPERVISION_RESULTS.md.
+One new seed42 run completed last epoch26/step36450, all27epoch orders exactly
+match matched-fixed; full optimizer/scheduler/scaler/RNG saved, no restart.
+Only original_total+0.005Lpos, line_balanced disabled, original local BCE retained.
+Frozen val threshold0.7927/0.7914, histograms independently reproduced; unchanged
+2Hz one-to-one. Dev pair-mean weak26.250%->26.458%(delta+0.208pp,95%pair interval
+[-0.208,+0.729]pp); B10%both,C42.500%->42.917%. Common weak MAE0.954496Hzboth,
+common width1.058824->1.068627bins, all-line unmatched69.119%->69.308%.
+Cneighbor15.433%->15.404%,weak-neighbor15%both,dual3.333%both,D3.333%both,
+H0scene3/120both,actual dev FAR0.000779219->0.000780396.
+Full weak-mask coverage B223/272,C59/272; covered recall8.5%both, coveredcommon
+MAE0.945042Hzboth; increase in skipped group only. Both groups remain overall.
+Old regression weak23.438%->24.167%,C42.708%->41.875%,D1.667%->2.292%,common
+MAEunchanged,H0scenes2/120both,FAR0.000752959->0.000740532. No joint benefit.
+Training14846.24s/4.124h, median within-epochstep0.26628->0.29789s(+11.87%,
+includes data waits, different sessions), same11,424,600params/~3.94GBstartuppeak.
+Initial automatic regression failed only due frozen-source artifact root; old
+status/log preserved under evaluation_repair_20261027. Missing legacy600forward
+completed on idle hx4GPU5 after all4A100s confirmed busy; originalval/test caches,
+metrics andthreshold untouched. No training relaunch. All processes exited.
+Results/cache/3fixed-rule B/C/D figures p26,p118,p0 saved under the run; source and
+checkpoints preserved. Correctness34pass/1GPUskip+9wiring/bootstrap+2path tests.
+STOP THIS INCREMENT; retain matched-fixed, record negative screening evidence.
+No second training/weight/module/seed or stopped diagnostic restart. No pending
+job or further experiment. No commit/push. DO_NOT_RELAUNCH: YES.
+Earlier entries below are historical execution records, superseded by this outcome.
+
+LPOS CONTROLLED TRAINING AUTHORIZED2026-10-26. User explicitly supersedes the
+earlier no-training admission decision for this single comparison. Read
+POSITION_SUPERVISION_PROTOCOL.md. Original matched-fixed reused, not restarted.
+Only original_total+0.005*Lpos; original local BCE and all other losses retained,
+line_balanced disabled. Native +/-1Hz masks shared with offline covered/skipped
+strata. Same saved exact initialization, seed42, batch4,5400samples/epoch,27epochs,
+last epoch26/step36450; same data order checked against baseline each epoch.
+34focused tests pass,1existing GPU skip; frozen old loss/logs/gradients exact.
+Selected hx4 GPU5 free; GPU4 and other tasks occupied/protected. Run root:
+runs/trajectory_feasibility_20261023/position_supervision_20261026/.
+Frozen source/config/protocol prepared. Launched hx4 PID/PGID3297070,
+start_unix1793001810, MASTER_PORT45615; identity is in launch.json/status.json.
+Command workplace Python source/scripts/trajectory_position_experiment.py
+run <run_root>. Expected terminal last.ckpt(epoch26/36450), evaluation/threshold.json,
+validation.json,metrics.json,legacy_metrics.json,complete.json. Follow this one job
+through terminal state and evaluation; do not stop at startup. No old exploration
+restart, new input diagnostic, weights/seeds/modules/sweeps or second training.
+DO_NOT_RELAUNCH: YES. Continue results analysis only after terminal artifacts.
+Startup verified at32steps: finite loss/gradients, parameter update, exact saved
+initialization and exact first-batch input/label/valid hash versus original fixed
+epoch0 archive. Median post-warmup batch about0.27s; peak3,943,070,720bytes.
+New offline aggregator selfcheck reproduces old0.2625 weak recall and all zero
+self-deltas. Full weak-frame masks on old dev-test B223/272(81.99%),C59/272(21.69%);
+both strata remain in overall denominators. Additional wiring/bootstrap9tests
+passed. No change to frozen training source after launch. PID3297070 active.
+USER STOPPED CONTINUOUS MONITORING2026-10-26. Stopped only monitor PID3297886;
+training PID3297070 confirmed alive, not signaled/migrated/restarted. Last monitoring
+record: epoch1,step1519,one completed epoch, whose order matches baseline. Await
+user notification before further manual experiment/result analysis. The existing
+training worker's already-scheduled automatic evaluation remains part of that
+one process; check its actual terminal artifacts before any later evaluation to
+avoid duplicate work. No monitoring job remains. New resource preference in
+AGENTS.md is podID4 A100 first for future launches; this active job stays onhx4.
+
 LINE-BALANCED LOCAL SUPERVISION COMPLETE2026-10-26. Read LOCAL_LINE_SUPERVISION.md.
 Default-off option in existing BiEGPGLGLoss replaces positive local BCE organization
 with equal-per-line contributions at original total positive mass; background and

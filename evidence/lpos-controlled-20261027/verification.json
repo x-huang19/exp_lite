@@ -1,0 +1,17 @@
+{
+  "files_verified": 92,
+  "selected_samples": 9,
+  "weak_outcome_replays": 18,
+  "full_position_masks_exact": true,
+  "validation_thresholds_reproduced": {
+    "baseline": 0.7927,
+    "position": 0.7914
+  },
+  "pair_interval_reproduced": [
+    -0.0020833333333333333,
+    0.007291666666666667
+  ],
+  "restore": "runs/trajectory_feasibility_20261023/position_supervision_20261026/delivery_20261027/restored",
+  "model_forwards": 0,
+  "training_steps": 0
+}
