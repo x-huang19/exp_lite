@@ -16,6 +16,7 @@ pglg:
   input:
     enable_ota_preprocess: true
     input_mode: raw_plus_equalized
+    raw_minmax: false
     equalized_detach: true
 
   local_encoder:

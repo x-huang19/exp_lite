@@ -138,11 +138,12 @@ class PGLGNetConfig:
 
 
 class PhysicsInputAdapter(nn.Module):
-    def __init__(self, enable_ota_preprocess: bool = False, input_mode: str = "raw", equalized_detach: bool = True):
+    def __init__(self, enable_ota_preprocess: bool = False, input_mode: str = "raw", equalized_detach: bool = True, raw_minmax: bool = False):
         super().__init__()
         self.enable_ota_preprocess = enable_ota_preprocess
         self.input_mode = (input_mode or "raw").lower()
         self.equalized_detach = equalized_detach
+        self.raw_minmax = raw_minmax
 
     @property
     def out_multiplier(self) -> int:
@@ -173,7 +174,12 @@ class PhysicsInputAdapter(nn.Module):
         if self.input_mode == "equalized":
             return equalized
         if self.input_mode == "raw_plus_equalized":
-            return torch.cat([x[:, :1], equalized], dim=1)
+            raw = x[:, :1]
+            if self.raw_minmax:
+                raw = raw.float()
+                minimum = raw.amin(dim=-1, keepdim=True)
+                raw = (raw - minimum) / (raw.amax(dim=-1, keepdim=True) - minimum).clamp_min(1e-8)
+            return torch.cat([raw, equalized], dim=1)
         raise ValueError(f"Unknown input_mode: {self.input_mode}")
 
 

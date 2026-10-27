@@ -28,6 +28,65 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+DELIVERY 2026-10-27: user requested documenting and committing/pushing raw
+minmax negative result, B/C analysis and proposed dual candidate hypothesis.
+See RAW_MINMAX_RESULTS.md, BC_CANDIDATE_RESULTS.md and DUAL_CANDIDATE_PROPOSAL.md.
+Proposal only; no further training or new model forward authorized by this request.
+Retain matched-fixed; do not relaunch completed training. Large caches, logs and
+checkpoints remain only in durable runs. DO_NOT_RELAUNCH: YES.
+
+B/C VALIDATION CACHE ANALYSIS COMPLETE 2026-10-27: read BC_CANDIDATE_RESULTS.md.
+No model forward/training. All120 B/C pairs pass available metadata/track/valid
+checks, and 240 scene weak counts match original evaluator. Of272 weak frames,
+143 ambiguous by local geometry, 129 frames/60 pairs locally separable. Global
+B0->C1 occurs123 frames, 118 assigned C target candidates also within2Hz of
+neighbor, not evidence of independent target detection. In separable subset,
+pair-mean two local peak shapes49.167%, both above threshold6.250%, both finally
+matched5.000%; no two shape50.833%, two shape but subthreshold42.917%. Both
+failure categories material; preserve matched-fixed and do not train or sweep.
+Next decision needs a falsifiable single hypothesis for independent candidate
+separation/confidence, without claiming identifiable physical source or causality.
+
+RAW MINMAX COMPLETE 2026-10-27: single hx4 GPU5 run exited successfully;
+last epoch26/step36450, training 11795.25s, evaluation and paired aggregation
+complete, watcher exited. All 27 actual epoch order files equal matched-fixed;
+first batch input/label/valid and saved initialization matched. Original loss,
+architecture, optimizer, schedule, AMP and budget retained, Lpos/line-balance off.
+Validation FAR<=0.001 thresholds fixed 0.7927 baseline, 0.7836 treatment.
+Each dev and old regression 600 samples/120 pairs, exact cached raw input/labels/
+valid checked. Dev pair-mean weak recall 26.250% -> 27.500%, paired 95% interval
+delta [-1.458,+3.958] percentage points; B 10.000% -> 9.167%, C 42.500% ->
+45.833%; common weak MAE 0.954394 -> 0.985939 Hz (49 common pairs), C neighbor
+15.433% -> 15.420%, C both 3.333% -> 2.917%, D false fill 3.333% -> 1.667%,
+H0 scenes 3/120 -> 2/120, background FAR .000779219 -> .000784242. Legacy weak
+23.438% -> 24.375%, common MAE .958291 unchanged (51 common pairs), C neighbor
+15.723% -> 15.599%, C both .833% -> 1.250%, D false fill 1.667% unchanged,
+H0 2/120 unchanged, background FAR .000752959 -> .000772188. Different common
+sets from Lpos comparison explain different baseline conditional MAEs. No joint
+benefit: retain matched-fixed, stop normalization increment; no further sweep or
+training. Figures fixed maximum gain/loss/first unchanged p2/p55/p0; reused plot
+labels treatment as 'position', which means raw minmax here, not Lpos. Results and
+figures under runs/trajectory_feasibility_20261023/raw_minmax_20261027/results/.
+DO_NOT_RELAUNCH: YES. Next scientific direction: weak-line independent detection
+and dual-line fidelity near strong neighbors; no automatic follow-up run.
+
+RAW MINMAX 2026-10-27: user authorizes one controlled 27-epoch run and terminal
+evaluation. Baseline fixed initial file, last checkpoint and 27 epoch orders exist;
+prepared independent runs/trajectory_feasibility_20261023/raw_minmax_20261027.
+Adapter-only raw frequency min-max FP32 epsilon 1e-8; equalized from original input.
+Initial tensor identity and 11,424,600 parameters checked. Adapter unit test and
+cached actual sample AMP forward/backward finite passed; two channels and equalized
+unchanged. All four podID4 A100s occupied; hx4 A40 GPU5 observed idle and selected.
+Launched once hx4 PID/PGID 3390868, proc start ticks 165079276, GPU5,
+2026-10-27 03:37:28 container time; command and environment in launch.json.
+Startup 32 steps passed: finite loss/gradients and update, initial identity exact,
+first batch input/label/valid hash b375b3835f635836c6bc79ba12d74c698a891a820409449958c15fe4b9a02f21
+matches prior epoch0 archive, peak allocated 3,943,038,464 bytes. Next: monitor through last checkpoint and val-frozen
+evaluation, then paired results and predeclared figures. DO_NOT_RELAUNCH: YES.
+Owned completion watcher PID 3391439 waits for training/evaluation process exit;
+only if evaluation/complete.json exists it runs the existing pair aggregator into
+results/ and analysis.log. It does not restart training or evaluation.
+
 LPOS DELIVERY2026-10-27: user explicitly authorized code/negative-result/task-record
 commit and push to exp including necessary analysis caches. Bounded exception at
 evidence/lpos-controlled-20261027/; read its README/manifest and verifier results.

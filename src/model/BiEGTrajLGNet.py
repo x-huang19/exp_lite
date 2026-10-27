@@ -169,6 +169,7 @@ class BiEGTrajLGNet(nn.Module):
             bool(_cfg_get(input_cfg, "enable_ota_preprocess", True)),
             _cfg_get(input_cfg, "input_mode", "raw_plus_equalized"),
             bool(_cfg_get(input_cfg, "equalized_detach", True)),
+            bool(_cfg_get(input_cfg, "raw_minmax", False)),
         )
         in_channels = int(_cfg_get(cfg, "in_channels", 1)) * self.input_adapter.out_multiplier
 
