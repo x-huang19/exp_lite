@@ -28,6 +28,20 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+MOTION AGGREGATION 2026-10-28 STAGE2 PREPARED: one normalized line-aware arm
+frozen under runs/trajectory_feasibility_20261023/motion_along_rawminmax_20261028;
+no training yet. Configuration differs from finished raw-minmax fixed only in
+offset list [0] -> [-3..3], saved matched along initialization and run/audit
+identity; data, normalization, loss, optimizer, scheduler, AMP and27 epochs match.
+297 shared initialization tensors exactly equal; line-aware11431460 vs fixed
+11424600 parameters, additional correspondence head/correlation input shape.
+Initial state, frozen split hashes and baseline last checkpoint verified. Use
+existing frozen per-epoch order audit and val-FAR calibration. Before launch
+recheck preferred GPUs, select a free single device, record command and actual
+PID/PGID; never restart or relaunch an existing experiment. Existing S5/S59
+real20 spectra available for later same-input qualitative comparison; no native
+quantitative truth claim. DO_NOT_RELAUNCH existing runs.
+
 MOTION AGGREGATION 2026-10-28 STAGE1: user reopens the trajectory-compatible
 temporal evidence mainline, authorizes one matched comparison and per-stage
 commit/push; see MOTION_AGGREGATION_20261028.md. Dual candidate remains stopped.
