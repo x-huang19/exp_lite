@@ -28,6 +28,19 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+AUTHORIZED ONE-TIME STATUS CHECK 2026-10-28 13:29 Asia/Shanghai: original hx4
+PID/PGID3493155 alive, command and /proc start ticks173119831 match launch;
+owned worker children present. Training log has entered epoch26 (27th/final
+epoch), status still training. CPU-only last.ckpt metadata is epoch25/step35100;
+26 completed epoch-order records exactly match raw-minmax fixed. No evaluation
+directory, frozen threshold, metrics or evaluation complete artifact yet.
+Therefore no terminal result, paired summary or joint-benefit claim is available.
+No new forward, training, evaluation launch, restart, signal or config change.
+Keep original process and its scheduled evaluation unchanged; next authorized
+check must reconcile process/terminal artifacts, then consume original caches
+with existing paired and --temporal-only readers. Do not poll continuously.
+DO_NOT_RELAUNCH: YES.
+
 MOTION CACHE DIAGNOSTICS 2026-10-28: user authorizes CPU cache analysis during
 the unchanged normalized line-aware training; no polling, new forward, GPU work,
 training, loss/config/model edit or frozen-source edit. See
