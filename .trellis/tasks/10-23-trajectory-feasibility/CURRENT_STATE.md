@@ -28,6 +28,31 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+MOTION AGGREGATION SINGLE LAUNCH 2026-10-28: resolved config/source frozen at
+bd9f04c, seed42, normalized line-aware initialization, matched raw-minmax fixed
+baseline. Run runs/trajectory_feasibility_20261023/motion_along_rawminmax_20261028;
+launch.json records exact command/environment and expected epoch26/step36450,
+val threshold and both evaluation terminal files. Four podID4 A100 GPUs occupied
+by compute processes; hx4 GPU5 A40 idle, selected single GPU. Expected ≈3–4h
+based on prior comparison, no extra budget or automatic restart. This is the
+sole missing normalized arm; do not duplicate. Launched hx4 PID/PGID3493155,
+proc start ticks173119831, 2026-10-28 01:57:34 container time. Startup32 steps
+passed: finite loss/gradients, parameter update, initialization hash exact,
+first input/label/valid hash b375b3835f635836c6bc79ba12d74c698a891a820409449958c15fe4b9a02f21
+matches raw-minmax fixed; peak allocated4145211904 bytes. GPU UUID
+GPU-f60bff70-be55-d2db-6666-3af5feafcb05, compute process visible5522 MiB.
+No continuous polling; wait for user instruction before terminal verification.
+Training process already includes frozen-val threshold and dev/legacy evaluation.
+At next instruction reconcile process and terminal artifacts, then use existing
+pair aggregators, fixed p15/p20 weight plots and S5/S59 same-input real comparison.
+Prepared scripts/trajectory_motion_compare_probes.py for the preselected p15/p20
+validation C queries and scripts/trajectory_motion_real_compare.py for preselected
+S5_180s/S59_180s real20 spectra, 40–60Hz band around existing provisional
+48–50Hz raw-only reference. Both compile; neither has been run on the missing
+model. Native real labels remain unknown; quantitative claims are not allowed.
+Each later GPU job must freshly check A100 availability and fallback reservations.
+Do not relaunch. DO_NOT_RELAUNCH: YES.
+
 MOTION AGGREGATION 2026-10-28 STAGE2 PREPARED: one normalized line-aware arm
 frozen under runs/trajectory_feasibility_20261023/motion_along_rawminmax_20261028;
 no training yet. Configuration differs from finished raw-minmax fixed only in
