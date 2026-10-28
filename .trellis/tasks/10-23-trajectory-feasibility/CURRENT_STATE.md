@@ -28,6 +28,93 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+DELIVERY 2026-10-28: user explicitly requested commit and push of this round's
+code, paired results, failure examples and stopping conclusion. See
+DUAL_CANDIDATE_RESULTS.md; p36/p2/p0 values include their ambiguity caveats.
+Full predictions, figures, logs and checkpoints remain in the durable run and
+outside Git. This delivery does not authorize a new training or sweep.
+
+DUAL CANDIDATE COMPLETE 2026-10-28: read DUAL_CANDIDATE_RESULTS.md. User
+requested terminal verification after pausing monitoring; recorded PID exited,
+training and val/dev/legacy evaluation complete, last epoch26/step36450, all27
+orders match raw-minmax. Independent pair aggregation and candidate-stage replay
+used existing caches only. Dev strict unambiguous both 2.083%->1.875%, weak-frame
+strong neighbor 15.833%->13.333%, all-line unmatched69.259%->71.494%; original
+both2.917%->3.542%, weak27.500%->28.438%, both pair intervals cross zero. Old
+weak24.375%->23.646%, D off false fill1.667%->2.500% in both splits. No joint
+benefit: stop this loss increment; retain raw-minmax for subsequent formal-input
+comparison as user requested; no training, sweeps or automatic follow-up. Failed
+examples p2 etc and full figures/results under dual_candidate_20261027/results/.
+No job or watcher remains. DO_NOT_RELAUNCH: YES.
+
+USER PAUSED MONITORING 2026-10-27: user requests no ongoing polling and no
+verification until their subsequent instruction. Stopped only owned watcher
+process group3423169, without signaling training PID/PGID3418295. Last observed
+18/27 completed; do not treat recorded PID as proof of later liveness. The
+training worker's already-scheduled validation calibration and dev/legacy
+evaluation remain in its process chain; do not duplicate, stop, or relaunch.
+After user instructs, reconcile process identity and terminal artifacts first;
+if evaluation completed, run existing frozen pair aggregator and hashed
+supplementary_all_truths_far.py once, inspect results and decide. No background
+watcher remains. DO_NOT_RELAUNCH: YES.
+
+DUAL CANDIDATE PREFLIGHT 2026-10-27: new user authorizes at most one treatment
+training, with raw-minmax as baseline; no old training replay. Frozen raw-minmax
+validation threshold .7836, 120 C pairs/272 weak frames: local double-peak shapes
+81 frames, both above threshold 19, all19 in distinct threshold runs; global
+two-line matches14, of which 5 have a cross-tolerance ambiguous assignment.
+The chain stages are not necessarily nested because local 1Hz and global 2Hz
+match different truths. See runs/trajectory_feasibility_20261023/
+dual_candidate_preflight_20261027/result.json. Among129 locally separable frames,
+64 double shapes,14 both above,10 global double (1 cross-tolerance ambiguous).
+Additional check: none of the272 validation weak frames had another unknown or
+boundary track centered within either local ±1Hz window, so the129-frame group
+is unchanged by that check; this is not a physical separability claim.
+Fixed first cache-order failure plots saved under dual_candidate_preflight_20261027:
+no_two_peaks.png (val p0 frame17) and two_peaks_subthreshold.png (val p2 frame65).
+Top plot is pre-adapter raw input, bottom is normalized-model probability, and
+the threshold is its already-frozen validation threshold .7836.
+64 cached-logit loss probes all yield one nonzero gradient bin, no valley
+constraint; not evidence of whole-segment suppression or guaranteed separation.
+Actual model AMP backward on cached val p2 frame65: auxiliary loss .760456,
+296 finite nonzero parameter gradients, seg head gradient norm .968683, peak
+allocated 994634240 bytes, zero optimizer steps, hx4 GPU5 (all four A100 busy).
+First16 C train scenes at epoch0 rendered on CPU: 42 weak frames, 24 eligible
+under local windows in 10 scenes; bounded sample only. Thus confidence/peak
+formation is the selected blocker, not candidate extractor; results do not yet
+establish a candidate benefit. Implemented default-off dual loss; disabled loss/
+logs/gradients exact, H0/empty and overlapping masks tested (21 tests pass).
+Four validation C samples under AMP gave finite298 parameter gradients, four
+eligible frames, peak3748711936 bytes, no optimizer step. Frozen train manifest
+has1080 unique C pair IDs per epoch in all27 epochs. Loss averages eligible
+frames within each pair then eligible pairs within each minibatch; stochastic
+updates are not an exact epoch-wide pair mean. First64 train C samples give
+25/152 eligible weak frames in12 samples using the stricter actual helper;
+earlier24/42 in10 of16 was a broader geometry-only count, not training coverage.
+Prepared runs/trajectory_feasibility_20261023/dual_candidate_20261027 with
+frozen source, initial identity, raw-minmax baseline and exact epoch-order audit.
+Both-split unambiguous-outcome aggregator self-comparison produced zero deltas.
+One treatment launched hx4 GPU5: all four A100 occupied; A40 GPU5 idle.
+Command/environment/expected artifacts were recorded before launch in launch.json;
+PID/PGID3418295, /proc start ticks167043362, 2026-10-27 09:04:49 container time.
+Expected last epoch26/step36450, validation threshold, dev/legacy evaluation and
+pair results. DO_NOT_RELAUNCH: YES. Next verify startup finite gradients/input hash,
+then follow this same process through terminal state, evaluation and pair analysis.
+Startup32 steps: finite loss/gradients and update, initial state identical,
+first raw-input/label/valid hash b375b3835f635836c6bc79ba12d74c698a891a820409449958c15fe4b9a02f21
+equals raw-minmax baseline, peak allocated3943056896 bytes. Epoch0 order matches.
+Owned watcher PID3418405 replaced by PID3419377 (only owned watcher stopped) to
+also run independently hashed supplementary_all_truths.py: target/neighbor
+candidate is ambiguous when within2Hz of ANY other active truth, including B
+other lines; frozen original comparison remains unchanged. Both-split self-test
+for all-truth version gives zero deltas. Watcher starts CPU aggregators only after
+evaluation/complete.json, never starts/restarts training. Source used by training
+remains unchanged; supplemental file/hash are separate in run directory.
+Watcher3419377 replaced by owned watcher3423169 to use independently hashed
+supplementary_all_truths_far.py: also compute pair-weighted FAR/H0 and paired
+intervals. Both-split self-check reproduced zero deltas and prior pixel FP,
+negative denominators and H0 counts exactly. No training process was signaled.
+
 DELIVERY 2026-10-27: user requested documenting and committing/pushing raw
 minmax negative result, B/C analysis and proposed dual candidate hypothesis.
 See RAW_MINMAX_RESULTS.md, BC_CANDIDATE_RESULTS.md and DUAL_CANDIDATE_PROPOSAL.md.

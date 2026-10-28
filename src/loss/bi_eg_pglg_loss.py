@@ -6,6 +6,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from src.loss.trajectory_correlation_loss import is_target_track
 
 
 def _mask4(mask: Optional[torch.Tensor], reference: torch.Tensor) -> torch.Tensor:
@@ -159,6 +160,41 @@ def local_frequency_position(seg, target, valid, metadata, radius_hz=1.):
     return value, logs
 
 
+def dual_candidate_loss(seg, target, valid, metadata):
+    """Weak-target/neighbor confidence on eligible native-frequency windows."""
+    if seg.shape != target.shape:
+        raise ValueError('dual candidate supervision requires native segmentation grid')
+    rows = local_frequency_masks(target, valid, metadata, 1.)
+    pairs = {}
+    frames = 0
+    for bi, (item, row) in enumerate(zip(metadata, rows)):
+        tracks = item['line_tracks']
+        targets = [i for i, t in enumerate(tracks) if is_target_track(t, item)]
+        neighbors = [i for i, t in enumerate(tracks) if t.get('role') == 'background_neighbor']
+        if not targets or not neighbors:
+            continue
+        if len(targets) != 1 or len(neighbors) != 1:
+            raise ValueError('dual candidate supervision requires one target and neighbor')
+        ti, ni = targets[0], neighbors[0]
+        weak = np.asarray(tracks[ti]['weak'], dtype=bool)
+        selected = np.flatnonzero(row['masks'][ti] & row['masks'][ni] & weak)
+        if not len(selected):
+            continue
+        values = []
+        for t in selected:
+            a = torch.as_tensor(np.flatnonzero(row['supports'][ti,t]), device=seg.device)
+            b = torch.as_tensor(np.flatnonzero(row['supports'][ni,t]), device=seg.device)
+            za, zb = seg[bi,0,t,a].float().max(), seg[bi,0,t,b].float().max()
+            values.append(F.softplus(-torch.minimum(za, zb)))
+        pairs.setdefault(item['pair_id'], []).extend(values)
+        frames += len(values)
+    zero = seg.float().sum()*0.
+    value = torch.stack([torch.stack(v).mean() for v in pairs.values()]).mean() if pairs else zero
+    return value, {'loss_dual_candidate': value.detach(),
+                   'dual_candidate_pairs': value.new_tensor(len(pairs)),
+                   'dual_candidate_frames': value.new_tensor(frames)}
+
+
 def line_balanced_local(outputs, target, valid, metadata, radius_hz=1., location_weight=.1):
     """Replace local BCE positives, retain its negative mass; localize on seg only.
 
@@ -259,6 +295,11 @@ class BiEGPGLGLoss(nn.Module):
         self.position_enabled = bool(position.get('enable', False))
         self.position_weight = float(position.get('weight', .005))
         self.position_radius_hz = float(position.get('support_radius_hz', 1.))
+        dual = cfg.get('dual_candidate', {})
+        self.dual_candidate_enabled = bool(dual.get('enable', False))
+        self.dual_candidate_weight = float(dual.get('weight', .01))
+        if not np.isfinite(self.dual_candidate_weight) or self.dual_candidate_weight < 0:
+            raise ValueError('dual candidate weight must be finite and nonnegative')
         if self.position_enabled and self.line_balanced_enabled:
             raise ValueError('independent position and line-balanced supervision are mutually exclusive')
         if not np.isfinite(self.position_weight) or self.position_weight < 0:
@@ -296,6 +337,11 @@ class BiEGPGLGLoss(nn.Module):
             total = total + self.position_weight*position
             balanced_logs.update(position_logs)
             balanced_logs['config_position_weight'] = total.new_tensor(self.position_weight)
+        if self.dual_candidate_enabled:
+            dual, dual_logs = dual_candidate_loss(outputs['seg'], target, valid, line_metadata)
+            total = total + self.dual_candidate_weight * dual
+            balanced_logs.update(dual_logs)
+            balanced_logs['config_dual_candidate_weight'] = total.new_tensor(self.dual_candidate_weight)
         logs = {
             "loss_seg": loss_seg.detach(),
             "loss_local": loss_local.detach(),

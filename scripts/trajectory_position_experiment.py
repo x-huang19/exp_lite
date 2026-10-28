@@ -156,7 +156,7 @@ def evaluate(run):
             write_json_atomic(str(out/name), result)
             print(f'{split} complete', flush=True)
     protocol = json.loads((run/'protocol.json').read_text())
-    baseline_evaluation = artifact_path(run, protocol['baseline_evaluation'])
+    baseline_evaluation = artifact_path(run, protocol.get('legacy_reference_evaluation', protocol['baseline_evaluation']))
     legacy_launch = json.loads((baseline_evaluation/'legacy_launch.json').read_text())
     # Use the exact previously selected old-distribution config, not a new matrix.
     command = legacy_launch.get('command', legacy_launch.get('argv'))
