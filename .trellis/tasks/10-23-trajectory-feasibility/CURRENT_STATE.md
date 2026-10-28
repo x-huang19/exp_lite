@@ -28,6 +28,26 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+MOTION CACHE DIAGNOSTICS 2026-10-28: user authorizes CPU cache analysis during
+the unchanged normalized line-aware training; no polling, new forward, GPU work,
+training, loss/config/model edit or frozen-source edit. See
+MOTION_CACHE_DIAGNOSTICS_20261028.md. Raw-minmax fixed validation/test/legacy
+temporal supplements complete: 1800 cached scenes, 450 batches, 54.9s, two CPU
+threads, zero forwards. All line-hit/off counts equal original evaluator.
+Test pair-equal per-line coverage30.73%, longest active miss152.22s; simultaneous
+weak/neighbor2.92%, unambiguous2.08%, true-off fill1.67%. New line-aware benefit
+remains unknown. Existing p15/p20 full chain reused, no replay: old residual
+path is active but coordinate-specific weak benefit unproved. Learned neighbor
+identity is the priority, not extending the already covering ±6Hz search.
+New src/metrics/line_temporal_diagnostics.py and cache reader feed existing
+trajectory_position_results.py --temporal-only; wait for original evaluation
+complete before comparison. Fixed results reused; self-comparison zero delta/CI.
+Do not run prepared GPU probe/real comparison scripts under the latest no-new-
+forward instruction. Original evaluation caches logits, not full feature chains;
+missing normalized intermediate tensors remain missing, not an implicit forward
+authorization. Four focused tests pass. No processes/signals or job changes.
+DO_NOT_RELAUNCH: YES. New JASA article title/DOI requested; do not invent its identity.
+
 MOTION AGGREGATION SINGLE LAUNCH 2026-10-28: resolved config/source frozen at
 bd9f04c, seed42, normalized line-aware initialization, matched raw-minmax fixed
 baseline. Run runs/trajectory_feasibility_20261023/motion_along_rawminmax_20261028;

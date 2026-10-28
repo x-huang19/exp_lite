@@ -235,6 +235,22 @@ def main(run):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run_dir', type=Path)
+    parser.add_argument('--temporal-only', action='store_true',
+                        help='CPU cache-only temporal supplement; requires completed original evaluation')
     args = parser.parse_args()
     torch.set_num_threads(2)
-    main(args.run_dir.resolve())
+    if args.temporal_only:
+        import os
+        from scripts.trajectory_temporal_cache import analyze, compare
+        if os.environ.get('CUDA_VISIBLE_DEVICES') != '':
+            raise RuntimeError('temporal supplement requires CUDA_VISIBLE_DEVICES=')
+        run = args.run_dir.resolve()
+        assert (run/'evaluation/complete.json').exists(), 'wait for original evaluation'
+        baseline = Path(json.loads((run/'protocol.json').read_text())['baseline_evaluation'])
+        baseline_output = baseline.parent/'temporal_diagnostics_20261028'
+        treatment_output = run/'temporal_diagnostics_20261028'
+        analyze(baseline, baseline_output)
+        analyze(run/'evaluation', treatment_output)
+        compare(baseline_output, treatment_output, treatment_output/'paired.json')
+    else:
+        main(args.run_dir.resolve())
