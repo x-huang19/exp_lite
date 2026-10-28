@@ -46,7 +46,13 @@ Do not run prepared GPU probe/real comparison scripts under the latest no-new-
 forward instruction. Original evaluation caches logits, not full feature chains;
 missing normalized intermediate tensors remain missing, not an implicit forward
 authorization. Four focused tests pass. No processes/signals or job changes.
-DO_NOT_RELAUNCH: YES. New JASA article title/DOI requested; do not invent its identity.
+DO_NOT_RELAUNCH: YES. JASA attachment subsequently received and read: Xiao et al.,
+Multiple DeepLofargram, JASA160:2608–2626 (2026), DOI10.1121/10.0046669.
+Three mechanisms verified at pp2609–2611: coarse region detection, score-to-input
+gradient recovery (Eq1), and temporal second difference on standardized then
+frequency-softmax response maps (Eq6), not on frequency trajectory coordinates.
+Updated MOTION_CACHE_DIAGNOSTICS_20261028.md with page references and precise
+comparison. No new forwards, cache re-evaluation, training or terminal polling.
 
 MOTION AGGREGATION SINGLE LAUNCH 2026-10-28: resolved config/source frozen at
 bd9f04c, seed42, normalized line-aware initialization, matched raw-minmax fixed
