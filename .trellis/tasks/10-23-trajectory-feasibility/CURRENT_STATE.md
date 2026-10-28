@@ -28,6 +28,22 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+NORMALIZED MOTION COMPARISON COMPLETE 2026-10-28: original process exited;
+status/evaluation terminal files and last checkpoint agree epoch26/step36450,
+27/27 data-order files match raw-minmax fixed. Frozen val FAR thresholds
+fixed .7836, along .7847. CPU cache-only paired, ambiguity and temporal
+supplements complete; all test/legacy inputs, labels and masks equal.
+See MOTION_NORMALIZED_RESULTS.md for both splits, paired CIs, fixed-rule
+p94/p2/p0 figures and failed examples. Test strict independent both2.083%
+->1.042%, weak confirmed2.292%->2.604% (CI crosses zero), weak recall
+27.500%->27.396%; every-line coverage30.730%->30.468%, longest active
+miss152.22s->152.18s. D off false fill1.667% unchanged, H0 alarms2/120
+unchanged. No joint benefit; do not promote along. Retain all caches/checkpoints.
+Only priority: verify whether normalized correspondence responds to actual
+motion direction while distinguishing neighbors; current new-model cache lacks
+intermediate features, so no proven mechanism and no automatic next forward,
+training, loss or parameter sweep. DO_NOT_RELAUNCH: YES.
+
 AUTHORIZED ONE-TIME STATUS CHECK 2026-10-28 13:29 Asia/Shanghai: original hx4
 PID/PGID3493155 alive, command and /proc start ticks173119831 match launch;
 owned worker children present. Training log has entered epoch26 (27th/final
