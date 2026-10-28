@@ -28,6 +28,26 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+MOTION AGGREGATION 2026-10-28 STAGE1: user reopens the trajectory-compatible
+temporal evidence mainline, authorizes one matched comparison and per-stage
+commit/push; see MOTION_AGGREGATION_20261028.md. Dual candidate remains stopped.
+Fixed raw-minmax A2 uses offset0, L3 stride4x2; old along/fixed used unnormalized
+raw and cannot serve as normalized paired comparison. Existing raw-minmax fixed
+arm is the baseline; normalized line-aware arm is missing. Saved initializations
+have297 equal shared tensors, differing corr input shape and an extra offset head;
+parameter difference6860, so same scale but not strictly equal parameters.
+Direct FP16 all-invalid soft-align gave NaN via 1e-8 underflow; low-precision
+normalization now upcasts, FP32 behavior and actual AMP output preserved exactly;
+31 focused tests pass. A2 invalid-lag weights are discarded, not renormalized;
+fixed incorrect code comment only, no change to frozen boundary semantics.
+Real normalized fixed model on preselected val p15/p20: confidence .9827/.9851,
+lag32 .9764/.9351, cache outputs exactly identical. Only two examples; no general
+gate conclusion. Four A100s occupied, used hx4 GPU5 for bounded diagnostics.
+Next: commit/push this stage, then prepare exactly one normalized line-aware arm
+with saved initialization, verify paths/resources/startup, follow its terminal
+evaluation and compare; real clips exist but native labels incomplete. No new
+training has started. DO_NOT_RELAUNCH existing runs.
+
 DELIVERY 2026-10-28: user explicitly requested commit and push of this round's
 code, paired results, failure examples and stopping conclusion. See
 DUAL_CANDIDATE_RESULTS.md; p36/p2/p0 values include their ambiguity caveats.

@@ -207,7 +207,11 @@ class TrajectoryAlignedMixer(nn.Module):
         n_lag = len(self.temporal_lags)
         n_offset = len(self.frequency_offsets)
 
-        logits = alignment_logits.view(b, n_lag, n_offset, t, f).masked_fill(~valid_mask, -1e4)
+        logits = alignment_logits.view(b, n_lag, n_offset, t, f)
+        # 1e-8 underflows in FP16: normalize invalid/all-invalid rows in FP32.
+        if logits.dtype in (torch.float16, torch.bfloat16):
+            logits = logits.float()
+        logits = logits.masked_fill(~valid_mask, -1e4)
         weights = F.softmax(logits, dim=2)
         # Zero out invalid candidates, then renormalize over valid support.
         weights = weights * valid_mask.to(weights.dtype)
@@ -221,9 +225,8 @@ class TrajectoryAlignedMixer(nn.Module):
             for offset_idx, offset in enumerate(self.frequency_offsets):
                 shifted = _shift_tensor(x, lag, offset)
                 aligned_lag = aligned_lag + shifted * weights[:, lag_idx, offset_idx : offset_idx + 1]
-            # Renormalize lag weights over lags with valid candidates only;
-            # locations where every lag is invalid keep an exactly-zero
-            # aligned context (documented neutral fallback).
+            # Invalid lags contribute zero without renormalizing across lags;
+            # locations where every lag is invalid retain zero context.
             lag_w = lag_weights[:, lag_idx : lag_idx + 1] * lag_valid[:, lag_idx : lag_idx + 1]
             aligned_context = aligned_context + aligned_lag * lag_w
 

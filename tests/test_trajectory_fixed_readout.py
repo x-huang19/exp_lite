@@ -32,6 +32,23 @@ def test_fixed_read_uses_same_frequency_and_masks_time_edge():
     assert torch.count_nonzero(entropy) == 0
 
 
+def test_half_logits_keep_partial_and_all_invalid_alignment_finite():
+    mixer = TrajectoryAlignedMixer(4, temporal_lags=[1, 2], frequency_offsets=[0], align_channels=4)
+    feature = torch.ones(1, 4, 6, 5)
+    logits = torch.zeros(1, 2, 1, 6, 5, dtype=torch.float16, requires_grad=True)
+    valid = torch.ones_like(logits, dtype=torch.bool)
+    valid[:, 1, :, -2:] = False
+    valid[:, 0, :, -1:] = False
+    lag_weights = torch.full((1, 2, 6, 5), .5)
+    aligned, _ = mixer._soft_align(feature, logits, valid, lag_weights)
+    assert torch.isfinite(aligned).all()
+    torch.testing.assert_close(aligned[:, :, :-2], torch.ones_like(aligned[:, :, :-2]))
+    torch.testing.assert_close(aligned[:, :, -2], torch.full_like(aligned[:, :, -2], .5))
+    assert torch.count_nonzero(aligned[:, :, -1]) == 0
+    aligned.sum().backward()
+    assert torch.isfinite(logits.grad).all()
+
+
 def test_matched_initialization_fusion_and_all_fixed_parameters_train():
     previous = torch.get_num_threads(); torch.set_num_threads(1)
     try:
