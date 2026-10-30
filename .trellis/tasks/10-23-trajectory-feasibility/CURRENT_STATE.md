@@ -28,6 +28,21 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+SHARED SCORE PREFLIGHT 2026-10-30: candidate_score=shared_correlation is opt-in;
+Q/K correlation multiplied by a single shared exp(log_scale), initial1; no
+class head/bias. Existing structure/GroupNorm confidence, lags, masks, V, fusion,
+raw-minmax, equalized, loss and data unchanged. Category default remains exact.
+16 focused tests passed incl coordinate shifts, valid/all-invalid and Q/K/scale
+gradients. On fixed cached validation batch, real full-size AMP loss .077223,
+Q/K/scale unscaled gradients 4.46e-6/4.27e-6/1.67e-7 finite/nonzero; peak
+3,946,103,808 bytes, zero optimizer steps. Initial state prepared under
+runs/trajectory_feasibility_20261023/shared_score_20261030: 298 retained tensors
+equal saved along init, only old 2 class head tensors removed, scalar0 added.
+Config differs from normalized along only score setting and run/checkpoint/audit
+identity. Matched fixed baseline already complete; exact data-order audit and
+same val-FAR calibration. No training launched yet; before launch recheck
+resources, freeze source/command/identity and create single DO_NOT_RELAUNCH job.
+
 SHARED SCORE EVIDENCE COMPLETE: see SHARED_SCORE_EVIDENCE_20261030.md and
 shared_score_probe_20261030/queries.pt, analysis.json. Four original FP32 batch
 forwards reproduce caches exactly; saved complete event logits and 63 selected

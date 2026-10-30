@@ -68,6 +68,7 @@ class TrajectoryCorrelation(nn.Module):
         enable: bool = True,
         null_enabled: bool = False,
         structure_channels: Optional[int] = None,
+        candidate_score: str = "category",
     ):
         super().__init__()
         self.in_channels = int(in_channels)
@@ -78,6 +79,11 @@ class TrajectoryCorrelation(nn.Module):
         self.temperature = float(temperature)
         self.enable = bool(enable)
         self.null_enabled = bool(null_enabled)
+        self.candidate_score = str(candidate_score)
+        if self.candidate_score not in ("category", "shared_correlation"):
+            raise ValueError(f"unknown candidate_score: {self.candidate_score}")
+        if self.candidate_score == "shared_correlation" and self.null_enabled:
+            raise ValueError("shared_correlation currently supports A2 without null")
 
         if not self.enable:
             self.q_proj = self.k_proj = None
@@ -104,10 +110,15 @@ class TrajectoryCorrelation(nn.Module):
         # With one non-null candidate the offset probability is identically
         # one; omit the otherwise unidentifiable/dead prediction head. This
         # keeps fixed-frequency controls on the same aligned fusion path.
-        self.offset_logits_head = None if len(self.frequency_offsets) == 1 and not self.null_enabled else nn.Conv2d(
+        self.offset_logits_head = None if (self.candidate_score == "shared_correlation" or
+                                            (len(self.frequency_offsets) == 1 and not self.null_enabled)) else nn.Conv2d(
             mid_ch, num_pairs + (len(self.temporal_lags) if self.null_enabled else 0),
             kernel_size=1, bias=True,
         )
+        # A single scale is shared by every lag and offset. No category-specific
+        # bias; init exp(0)=1 preserves the actual Q/K correlation scale.
+        self.shared_score_log_scale = (nn.Parameter(torch.zeros(()))
+                                       if self.candidate_score == "shared_correlation" else None)
         if self.null_enabled:
             self.null_logits_head = None
             self.confidence_head = None
@@ -183,7 +194,9 @@ class TrajectoryCorrelation(nn.Module):
             correspondence_probs = F.softmax(joint_logits.masked_fill(~joint_valid, float("-inf")), dim=2)
             confidence = None
         else:
-            offset_logits = projected_logits.view(b, n_lag, n_offset, t, f)
+            offset_logits = (correlation * self.shared_score_log_scale.exp()
+                             if self.candidate_score == "shared_correlation"
+                             else projected_logits.view(b, n_lag, n_offset, t, f))
             confidence = self.confidence_head(encoded).view(b, 1, t, f)
             joint_logits = joint_valid = correspondence_probs = null_logits = None
 

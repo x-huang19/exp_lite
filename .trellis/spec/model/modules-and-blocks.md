@@ -35,3 +35,14 @@ These are deliberate design choices repeated across generations — keep them:
 ## A2-S bounded correspondence
 
 `experiment_variant=A2S` preserves A2 topology and fixes correlation hidden width to28. Signed lags ±{1,2,4,8}, offsets -3..3, learned null and strict candidate validity define one joint distribution. Q/K/V use pre-Drift L3. Lag weights are not renormalized at boundaries; C=N/max(m,eps), exact-zero C at zero mass; final residual is x+alpha*m*(mixed-fused), x=Drift(L3). No old confidence head is constructed on this path. Accumulate/divide and log probability CE in FP32 under autocast to avoid zero-probability FP16 underflow.
+
+## Opt-in shared candidate score
+
+`trajectory_correlation.candidate_score` defaults to `category` for exact legacy
+behavior. `shared_correlation` is an opt-in A2-only readout: each valid lag/offset
+logit is its existing normalized Q/K correlation multiplied by a single shared
+positive `exp(shared_score_log_scale)`, initialized to one. It has no offset
+class bias or position-specific head; the existing structure encoder still
+drives confidence. The mixer retains the existing candidate mask and lag policy.
+It does not change data, value, fusion or losses. It is an experimental scoring
+choice, not a claim that raw correlation already identifies same-line evidence.

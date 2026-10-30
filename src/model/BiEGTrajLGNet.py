@@ -212,6 +212,7 @@ class BiEGTrajLGNet(nn.Module):
             activation=_cfg_get(nre_cfg, "activation", "gelu"),
             enable=corr_enable,
             null_enabled=self.null_correspondence_enabled,
+            candidate_score=_cfg_get(corr_cfg, "candidate_score", "category"),
             structure_channels=(
                 28 if self.experiment_variant == "A2S"
                 else _cfg_get(corr_cfg, "structure_channels", 28 if self.null_correspondence_enabled else None)
