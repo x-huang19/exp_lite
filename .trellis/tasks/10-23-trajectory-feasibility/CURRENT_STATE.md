@@ -28,6 +28,32 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+SHARED SCORE EVIDENCE COMPLETE: see SHARED_SCORE_EVIDENCE_20261030.md and
+shared_score_probe_20261030/queries.pt, analysis.json. Four original FP32 batch
+forwards reproduce caches exactly; saved complete event logits and 63 selected
+Q/K/V/encoded/fused queries. All63 queries choose offset+1 and lag32; C p20
+offset winner/runner logit parts bias .093, spatial mean 1.560, local −.390.
+CPU head logit max difference .000462; peak indices all match. Actual correlation
+not reliably discriminative; user explicitly permits fix without claiming it is.
+Next implement default-off shared candidate correlation scoring with one common
+positive learnable scale initialized1, preserve confidence structure, lag, value,
+fusion, mask, input and loss. Mechanism tests then at most one matched training;
+no extra parameter/seed sweep. No training launched. DO_NOT_RELAUNCH: YES.
+
+SHARED CANDIDATE 2026-10-30: user replaces prior stop decision with permission
+for one bounded normalized checkpoint feature export, then one primary fix and
+at most one training comparison after mechanism validation. Source HEAD
+7c953bee44aeebea88eaa12a18a0d923c5d813db; preserve all data/loss/thresholds.
+Prior four metadata-selected validation pairs p0/p11/p15/p20 B/C/D remain
+fixed. Script scripts/trajectory_shared_score_probe.py planned four original
+FP32 cached batch forwards, compares logits exactly, then saves complete event
+segments plus selected Q/K/V/correlation/encoded/readout/fused/delta vectors
+and head weights; GT only read after forward. No extra samples or retraining.
+All podID4 A100s occupied; initial fallback hx4 GPU5 is idle. Unique output
+runs/trajectory_feasibility_20261023/shared_score_probe_20261030; launch.json
+guards duplication; expected queries.pt and complete.json. Recheck resources
+before launch. No new model changes or training so far. DO_NOT_RELAUNCH: YES.
+
 FROZEN READOUT PROBE COMPLETE 2026-10-30: see NORMALIZED_READOUT_PROBE_20261030.md.
 Fixed source86b48d4, metadata-selected p0/p11/p15/p20 B/C/D; exactly four FP32
 batch encodes, logits exactly match frozen validation cache before replay. Same
