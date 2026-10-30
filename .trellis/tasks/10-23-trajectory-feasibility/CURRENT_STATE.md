@@ -47,6 +47,15 @@ peak errors in same both-detected frames (and strict unambiguous subset); two
 CPU tests pass. Do not mistake conditional peak MAE alone for overall success.
 DO_NOT_RELAUNCH: YES.
 
+Completion plan: one background CPU-only `trajectory_completion_once.py` waits
+for the owned PID using Linux pidfd (kernel event, no periodic polling), then
+checks original training+evaluation terminal artifacts exactly once. Only on
+successful completion, it runs the existing pair, temporal, ambiguity, peak
+error and peak-shape cache analyses sequentially from a frozen source snapshot;
+it never starts a model forward, training, threshold scan or another watcher.
+Per-stage logs and post_analysis_status.json under the same run. Results still
+require scientific review and final report; do not claim benefit before those.
+
 SHARED SCORE PREFLIGHT 2026-10-30: candidate_score=shared_correlation is opt-in;
 Q/K correlation multiplied by a single shared exp(log_scale), initial1; no
 class head/bias. Existing structure/GroupNorm confidence, lags, masks, V, fusion,
