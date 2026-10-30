@@ -55,6 +55,10 @@ error and peak-shape cache analyses sequentially from a frozen source snapshot;
 it never starts a model forward, training, threshold scan or another watcher.
 Per-stage logs and post_analysis_status.json under the same run. Results still
 require scientific review and final report; do not claim benefit before those.
+Started exactly one waiter: hx4 PID/PGID3748698, pidfd attached to training
+PID3748142/start192597885; post_analysis_status reports waiting. Its 279-file
+post_source snapshot/manifest records ffeaf09 and executes CPU-only analyses.
+No periodic polling, no new GPU forward and no automatic extra training.
 
 SHARED SCORE PREFLIGHT 2026-10-30: candidate_score=shared_correlation is opt-in;
 Q/K correlation multiplied by a single shared exp(log_scale), initial1; no
