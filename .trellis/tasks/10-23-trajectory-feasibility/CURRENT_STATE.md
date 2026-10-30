@@ -28,6 +28,25 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+SHARED SCORE TRAINING LAUNCH CONTRACT 2026-10-30: one normalized shared-score
+arm, seed42, 27 epochs, saved init and raw-minmax fixed reference. All four A100s
+occupied by unrelated compute; hx4 GPU5 UUID f60bff70-be55-d2db-6666-3af5feafcb05
+free before launch. Unique run shared_score_20261030, exact command/environment,
+source manifest and expected epoch26/step36450 + val/test/legacy terminal files
+recorded in launch.json. Original evaluation worker runs calibration and both
+splits after training. User requests one terminal summary, no high-frequency
+polling. DO_NOT_RELAUNCH: YES. Record actual PID/PGID and startup after launch.
+Launched exactly once: hx4 PID/PGID3748142, /proc start ticks192597885;
+initial cmdline matches launch.json. Startup32 steps: initial/loaded state hash
+745a1f5c...ab4bd45 equal; loss/gradients finite, optimizer update observed,
+first input/label/mask hash b375b3835f635836c6bc79ba12d74c698a891a820409449958c15fe4b9a02f21
+and first sample IDs match fixed baseline, peak allocated4147656704 bytes.
+Training status active at this check; terminal artifacts not yet available.
+Prepared scripts/trajectory_paired_peak_errors.py for matched target/neighbor
+peak errors in same both-detected frames (and strict unambiguous subset); two
+CPU tests pass. Do not mistake conditional peak MAE alone for overall success.
+DO_NOT_RELAUNCH: YES.
+
 SHARED SCORE PREFLIGHT 2026-10-30: candidate_score=shared_correlation is opt-in;
 Q/K correlation multiplied by a single shared exp(log_scale), initial1; no
 class head/bias. Existing structure/GroupNorm confidence, lags, masks, V, fusion,
