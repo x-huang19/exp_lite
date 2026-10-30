@@ -28,6 +28,40 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+FROZEN READOUT PROBE COMPLETE 2026-10-30: see NORMALIZED_READOUT_PROBE_20261030.md.
+Fixed source86b48d4, metadata-selected p0/p11/p15/p20 B/C/D; exactly four FP32
+batch encodes, logits exactly match frozen validation cache before replay. Same
+V/drift/lag, original confidence and mask; offset0 only, decoder replay identity
+exact, model state unchanged. All 12 selected dominant-lag readouts peak at +1;
+p20 same/neighbor raw correlation softmax26.0/28.2%, learned offset18.2/67.9%.
+p15 raw same/neighbor29.2/19.6%, but correlation maximum outside same support.
+Selected output changes, p20-C first weak frame gains a second unambiguous
+candidate with offset0; other C first frames show no weak gain and selected D
+off first frames no fill. Not repeated across multiple discriminable weak events;
+do not promote or replace readout, do not launch training/sweeps. Query centers
+p0/p15/p20 do not themselves lie in weak frame; metadata is not forward input.
+Limitation: saved actual context/fused/delta norms but not per-channel vectors or
+full-frame logits; no second encoder pass to fill gap. Artifacts in
+runs/trajectory_feasibility_20261023/normalized_readout_probe_20261030/.
+No source model/config changes; diagnostics and task record are separate from
+the user-specified fixed model source. DO_NOT_RELAUNCH: YES.
+
+FROZEN READOUT PROBE 2026-10-30: user fixes source commit86b48d44901b5667b30b938506947760509158b2
+and authorizes at most one four-pair validation encoder/offset0 replay, then
+conditional single-point change and at most one training comparison. No test
+selection/sweep/multi-seed. Existing metadata selection p0/p11/p15/p20 frozen
+before forward; B/C/D in 4 cached batches, selection.json includes hashes and
+original thresholds; cache_geometry_peaks.json includes weak peak/run diagnostics.
+Current src Python equals frozen training source except added offline temporal
+metrics file. Four podID4 A100s occupied by unrelated processes; fallback hx4
+A40 GPU5 was idle on first inspection. Experiment uses same saved last checkpoint,
+same FP32 precision; exact batch logits required before offset0, same V/drift/lag/
+confidence and masks. Script scripts/trajectory_normalized_readout_probe.py,
+output runs/trajectory_feasibility_20261023/normalized_readout_probe_20261030/.
+No model/config/loss change; no training launched. Recheck resources immediately
+before run. Single launch guard and terminal result/complete; no duplicate.
+DO_NOT_RELAUNCH: YES.
+
 NORMALIZED MOTION COMPARISON COMPLETE 2026-10-28: original process exited;
 status/evaluation terminal files and last checkpoint agree epoch26/step36450,
 27/27 data-order files match raw-minmax fixed. Frozen val FAR thresholds
