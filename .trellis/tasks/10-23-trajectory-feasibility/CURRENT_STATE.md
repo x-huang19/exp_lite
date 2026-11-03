@@ -28,6 +28,63 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+OFFSET EVIDENCE 2026-11-03: user authorized one validation-only, frozen
+shared33 offset0 intervention; HEAD 6eaa5fd, clean exp, prior pair results
+complete. podID4 A100s initially idle, no compute processes. Use only A100;
+no training, model/loss/data change, or other resource fallback. Coordinates:
+feature stride 4 frames x 2 Hz; positive lag samples future, positive offset
+higher frequency. Before logits, select at most six distinct validation pairs
+using actual weak center/metadata and predefined separable rising/falling/static,
+overlap, unreachable and time-boundary buckets; include A/B/C/D/H0 per pair.
+Output runs/trajectory_feasibility_20261023/offset_evidence_20261103/.
+Record geometry with source activity and overlapping supports; do not treat
+feature cell support as physical identity. Selection, coordinate tests and one
+bounded replay completed; no threshold tuning. DO_NOT_RELAUNCH: YES.
+Metadata-only selection complete: p15 rising, p6 falling, p2 near-static, p1
+support-overlap, p3 temporal boundary; A/B/C/D/H0, 25 samples, 8 validation
+batches. Candidate pool pair counts 8/10/55/35/0 unreachable/9 boundary;
+query center must be active and weak, 2Hz triangular support is a proxy.
+Coordinate direction and masked-empty-lag tests both pass.
+Replay launch contract: podID4 A100 GPU1, UID20240803, FP32 eval/no_grad,
+python scripts/trajectory_read_evidence.py replay <formal/shared> <offset_evidence>;
+8 preselected cached batches, one model forward each and one offset0 mixer/
+decoder replay, unchanged lag/confidence/V, frozen shared validation threshold.
+Source saved as analysis_source.py SHA256 4421d12e2c735c9f2db329bf8b704f5edae4ffad3dfb55328c34d442662e4be3;
+selection SHA256 6021306d8fa83831f9bdee624733e51811171a2376ffe53b7cdf182926191806.
+Expected launch.json, partial/<batch>, evidence.json, event_logits.pt and
+complete.json; log replay.log. Preserve all, DO_NOT_RELAUNCH: YES.
+Launched pod huangxian-4-5877c47f64-gttbr GPU1
+GPU-ea8dd964-6710-1c7d-81c4-75d9166fa840, PID/PGID 59562; completed in 12.15s,
+8 model forwards, 25 events/100 lag rows. All cached and identity logits match
+exactly; drift, value, lag logits and confidence held unchanged. No gradients.
+Each batch saved independently. Launch records checkpoint, config and cache
+hashes, shared/fixed thresholds .8059/.8085. On 20 C query-lags, 13 are in
+common full-frequency support, 4 frequency-edge and 3 time-invalid. Within
+common support 8 lag rows in two pairs are strictly source-separable, 4 overlap
+and 1 partially overlaps after all active tracks are considered. In the 8 strict
+rows, same-only mass exceeds neighbor-only in 6; the highest score is same in
+4, neighbor in 1, and other/unassigned in 3. Original lag weights are unchanged;
+invalid lags contribute zero without lag renormalization. Across the three C
+queries with all four lags interior, offset0 changes context norm by 39–62%
+relative and changes L3, yet no selected weak/double outcomes change.
+Five pair-weighted C weak recall .20->.20, all four hits ambiguous; confirmed
+weak and both .00->.00, strong retention .2867->.2875, true-off fill 0/17,
+H0 alarms 0/5, background FAR .00039794->.00039608. Full-output comparisons
+include global offset0 and downstream convolutions/normalization; they cannot
+isolate one query's causal effect or remove historical features.
+Metadata-only strict coverage: 19 validation pairs/69 query-lags qualify; at
+32s rising 4 pairs, falling 1. Current two strictly separable pairs are too few
+for a stable mechanism claim. p15 8s scores assign .175 to unique same and .381
+to neighbor, while 16s gives .374 vs .207; B and C weak frames both miss.
+V B/C changes are observational and do not establish physical source purity.
+p3 apparent C weak hits all ambiguous, with three of four lags invalid.
+Independent run contains summary.json, strict_geometry_coverage.json,
+selected_events_classified.png, event_logits.pt and fixed source snapshots.
+Next consider metadata-only preselecting the remaining strict candidates; only
+if a larger source-separable check confirms systematic Q/K misranking consider
+one shared candidate scoring change, keeping V/fusion/data/loss fixed. No
+automatic further forward, distribution change or training.
+
 PAIRED RESUME 2026-11-03 — COMPLETE; no automatic further training.
 Starting HEAD b2cdb1c. Original checkpoints, caches and unrelated work preserved.
 Formal: runs/trajectory_feasibility_20261023/paired_resume6_20261103_formal/.
