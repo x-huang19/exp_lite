@@ -28,6 +28,63 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+PAIRED RESUME 2026-11-03 — COMPLETE; no automatic further training.
+Starting HEAD b2cdb1c. Original checkpoints, caches and unrelated work preserved.
+Formal: runs/trajectory_feasibility_20261023/paired_resume6_20261103_formal/.
+Each arm restored its own model, AdamW, StepLR, AMP and Python/NumPy/Torch/CUDA
+RNG at epoch26/step36450; guarded Lightning bookkeeping normalization allowed
+next-epoch resume. Actual epoch27/step37800 checkpoint also passed this check.
+Fixed: podID4 A100 GPU1 PID/PGID 39694; shared: GPU2 PID/PGID 40304. Both
+finished epoch32/step44550 with finite startup losses/gradients and parameter
+updates; six 5400-sample epoch orders match, differ from all 27 old order hashes,
+and per-epoch dataset seeds are fresh. DO_NOT_RELAUNCH either run.
+
+A100 isolated 20+100-step end-to-end benchmark: fixed 20.63 -> 35.53 samples/s
+(p50 .1912 -> .1097 s, p95 .2177 -> .1346 s); shared 18.69 -> 31.36 samples/s
+(p50 .2071 -> .1239 s, p95 .2736 -> .1606 s). Data wait+H2D ~5–6 ms/step.
+Vectorized original 3-bin OTA preprocessing removes per-frequency GPU sync;
+no model/loss/data or input formula change. Random/zero/constant and one real
+cached batch yielded exactly identical compensation; same-step loss matched,
+all 11,424,600 gradients and updated parameters passed atol1e-5/rtol1e-3.
+Peak formal memory fixed 3.94 GB/shared 4.14 GB. Training including validation
+1383.8/1591.4 s; median train-only throughput 36.15/30.30 samples/s and
+validation 78.64/82.90 s per epoch. Original anomaly detection remains off.
+
+training_curves.csv has 66 rows, same-step sampled seg + .05 local, course vs
+mixed identified; train numbers are sampled batches, not full-epoch means.
+Epoch27->33 validation total fixed .023656->.023869, shared .023760->.023845;
+local fell and seg rose. Threshold-.5 line F1 fixed .4446->.4413, shared
+.4373->.4429; these are not FAR-calibrated test metrics or convergence proof.
+Validation thresholds fixed .8085/shared .8059, target FAR .001. Frozen
+source evaluation failed at unused legacy Hydra ${now:...} interpolation;
+workspace resolve=False recovery ran only missing old-distribution evaluation
+using the existing checkpoints/thresholds. Both evaluation/complete.json exist,
+all validation/dev caches were reused; four legacy raw samples exactly matched
+original input/label/mask/IDs. Recovery PIDs 42674/43057, no relaunch.
+
+CPU cache-only paired_analysis_complete.json: comparisons fixed-before/after,
+shared-before/after, and shared-vs-fixed; 120 equal-weight pairs, pair bootstrap.
+Dev shared vs fixed: weak 28.65->29.48% (delta +.83 pp, CI -0.83 to +2.71),
+attributable weak 3.85->3.96%, both 3.96->3.33%, confirmed both 1.88->1.46%,
+strong retention 15.49->15.76%, true-off fill 3.33->4.58%, background FAR
+.0007671->.0007751, H0 alarms 2->0/120. All-line coverage 30.08->30.45%
+(delta +.37 pp, CI +.067 to +.662); target coverage 19.03->19.40% (delta
++.37 pp, CI +.011 to +.743). Legacy weak 25.21->24.27%, line coverage
+29.89->30.09% (CI crosses zero), both 2.08% and off fill 2.5% unchanged.
+No stable joint shared-score gain; no basis to extend training automatically.
+
+One bounded FP32 validation export, existing p0/p11/p15/p20 A/B/C/D and six
+batches, PID 43525, completed with cached logits exact; Q/K pre-Drift, V/lag
+post-Drift and mixer-to-L3-skip hook equalities all confirmed. 16 events/156 lag
+rows; five C event-intersecting cells but only two actually have weak centers.
+At p11 all lag supports overlap; at p15 same-only/neighbor-only lag-weighted
+mass .321/.232 and the weak event was missed. This shows candidate reach, not
+proven correct identity or useful causal reading. Next single priority: a
+predeclared, source-separable validation event set and one offset0 intervention,
+without new training or architecture change until the user reviews the proposal.
+All owned PIDs have exited. Results, fixed-rule figures, diagnostics, configs,
+checkpoints and caches are under the formal run; no large artifacts entered Git.
+
 SHARED SCORE COMPLETE 2026-11-03: original training and event-driven CPU-only
 aggregation completed; both owned PIDs absent, last epoch26/step36450, 27/27
 sample-order manifests equal fixed. Validation FAR thresholds fixed .7836 and
