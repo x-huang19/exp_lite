@@ -1,0 +1,613 @@
+data:
+  dataloader:
+    _target_: src.data.common.SpeakerDataLoaderConfig
+    batch_size: 4
+    val_batch_size: 4
+    num_workers: 12
+    pin_memory: true
+  dataset:
+    _target_: src.data.module.simulate_line_dataset.WavDataModuleConfig
+    name:
+    - -22dB
+    name_val:
+    - -22dB
+    ground_truths:
+    - /home/data/exp_lite/data/specline/snr_-22dB_train.txt
+    ground_truths_val:
+    - /home/data/exp_lite/data/specline/snr_-22dB_val.txt
+    has_valid: true
+    sample_rate: 2000
+    frame_length_ms: 1000
+    frame_shift_ms: 1000
+    track_variation_ranges:
+      constant:
+      - 0.0
+      - 0.0
+      linear:
+      - 2.0
+      - 5.0
+      smooth_random_walk:
+      - 2.0
+      - 5.0
+      piecewise_linear:
+      - 2.0
+      - 5.0
+      low_rate_modulation:
+      - 2.0
+      - 5.0
+    prevent_crossing: true
+    min_track_gap: 1.0
+    Online: true
+    Generate: true
+    RandomLenth: false
+    len_each_epoch: 5400
+    snr: -20
+    snr_range:
+    - -28
+    - -18
+    random_snr: false
+    num_lines_type: L
+    intermittency: true
+    freq_shift: true
+    group: true
+    strong_weak: true
+    time_masking: false
+    block_size:
+    - 6
+    - 48
+    intermittency_on_prob: 0.8
+    intermittency_on_variation:
+    - 0.7
+    - 1.3
+    intermittency_offscale: 0.0
+    jitter_prob: 0.1
+    jitter_range: 2
+    n_freq: 256
+    n_frames: 256
+    frame_num: 256
+    res: 1
+    noise_type: white
+    jtc_noise_matpath: /workplace/data/wav/noise/ArrayData_20240201081401_2161_237f_339f-890b_902b.mat
+    mix_noise: false
+    h0_ratio: 0.2
+    allow_noise_only: true
+    offline_h0_enabled: false
+    offline_h0_ground_truths: []
+    offline_h0_ratio: 0.0
+    robust_validation: false
+    robust_val_samples: 600
+    robust_snr_range:
+    - -28
+    - -18
+    robust_val_seed: 1729
+    robust_time_masking: false
+    robust_intermittency: true
+    robust_freq_shift: true
+    seed: 20260724
+    data_mode: dynamic_online
+    ground_truths_h0_val: []
+    has_h0_valid: false
+    target_h0_ratio: 0.2
+    structured_h0_ratio: 0.0
+    max_scene_attempts: 100
+    visibility_mode: markov
+    visibility:
+      visible_range:
+      - 0.7
+      - 1.3
+      weak_range:
+      - 0.1
+      - 0.3
+      occluded_scale: 0.0
+      initial_probabilities:
+        visible: 0.72
+        weak: 0.18
+        occluded: 0.1
+      transition:
+      - - 0.94
+        - 0.05
+        - 0.01
+      - - 0.15
+        - 0.75
+        - 0.1
+      - - 0.08
+        - 0.17
+        - 0.75
+    cluster:
+      enabled: true
+      sample_probability: 0.5
+      size_range:
+      - 2
+      - 4
+      spacing_hz_range:
+      - 2.0
+      - 4.0
+      shared_motion: true
+      independent_drift_scale: 0.15
+    amplitude:
+      weak_probability: 0.2
+      normal_probability: 0.65
+      strong_probability: 0.15
+      weak_range:
+      - 0.2
+      - 0.35
+      normal_range:
+      - 0.5
+      - 0.9
+      strong_range:
+      - 0.9
+      - 1.0
+    simulation:
+      version: line_sim_v4_mainline
+      split: train
+      seed: 20260724
+      validation_seed: 9127321
+      test_seed: 7127391
+      eval_samples: 600
+      sample_rate: 2000
+      frame_length_ms: 1000
+      frame_shift_ms: 1000
+      n_frames: 256
+      n_freq: 256
+      scene:
+        num_lines_type: L
+        track_type_probabilities:
+          constant: 0.25
+          linear: 0.25
+          smooth_random_walk: 0.2
+          piecewise_linear: 0.15
+          low_rate_modulation: 0.1
+          local_bump: 0.05
+        variation_ranges:
+          constant:
+          - 0.0
+          - 0.0
+          linear:
+          - 1.0
+          - 3.0
+          smooth_random_walk:
+          - 2.0
+          - 5.0
+          piecewise_linear:
+          - 2.0
+          - 5.0
+          low_rate_modulation:
+          - 2.0
+          - 5.0
+          local_bump:
+          - 1.0
+          - 3.0
+        cluster:
+          enabled: true
+          sample_probability: 0.5
+          size_range:
+          - 2
+          - 4
+          spacing_hz_range:
+          - 2.0
+          - 4.0
+          shared_motion: true
+          independent_drift_scale: 0.0
+        amplitude:
+          weak_probability: 0.2
+          normal_probability: 0.65
+          strong_probability: 0.15
+          weak_range:
+          - 0.2
+          - 0.35
+          normal_range:
+          - 0.5
+          - 0.9
+          strong_range:
+          - 0.9
+          - 1.0
+      fade:
+        duration_frames:
+        - 1
+        - 2
+        - 4
+        attenuation_db:
+        - 6
+        - 12
+        - 18
+        motion_fraction: 0.5
+      neighbor:
+        spacing_hz:
+        - 1
+        - 2
+        - 4
+        delta_db: 12.0
+      background:
+        burst_db: 6.0
+      render:
+        noise:
+          type: white
+          mix_noise: false
+          h0_ratio: 0.2
+          structured_h0_ratio: 0.0
+        time_masking:
+          enabled: false
+      dynamics_version: compact_motion_v1
+  simulation:
+    simulation:
+      version: line_sim_v4_mainline
+      split: train
+      seed: 20260724
+      validation_seed: 9127321
+      test_seed: 7127391
+      eval_samples: 600
+      sample_rate: 2000
+      frame_length_ms: 1000
+      frame_shift_ms: 1000
+      n_frames: 256
+      n_freq: 256
+      scene:
+        num_lines_type: L
+        track_type_probabilities:
+          constant: 0.25
+          linear: 0.25
+          smooth_random_walk: 0.2
+          piecewise_linear: 0.15
+          low_rate_modulation: 0.1
+          local_bump: 0.05
+        variation_ranges:
+          constant:
+          - 0.0
+          - 0.0
+          linear:
+          - 1.0
+          - 3.0
+          smooth_random_walk:
+          - 2.0
+          - 5.0
+          piecewise_linear:
+          - 2.0
+          - 5.0
+          low_rate_modulation:
+          - 2.0
+          - 5.0
+          local_bump:
+          - 1.0
+          - 3.0
+        cluster:
+          enabled: true
+          sample_probability: 0.5
+          size_range:
+          - 2
+          - 4
+          spacing_hz_range:
+          - 2.0
+          - 4.0
+          shared_motion: true
+          independent_drift_scale: 0.0
+        amplitude:
+          weak_probability: 0.2
+          normal_probability: 0.65
+          strong_probability: 0.15
+          weak_range:
+          - 0.2
+          - 0.35
+          normal_range:
+          - 0.5
+          - 0.9
+          strong_range:
+          - 0.9
+          - 1.0
+      fade:
+        duration_frames:
+        - 1
+        - 2
+        - 4
+        attenuation_db:
+        - 6
+        - 12
+        - 18
+        motion_fraction: 0.5
+      neighbor:
+        spacing_hz:
+        - 1
+        - 2
+        - 4
+        delta_db: 12.0
+      background:
+        burst_db: 6.0
+      render:
+        noise:
+          type: white
+          mix_noise: false
+          h0_ratio: 0.2
+          structured_h0_ratio: 0.0
+        time_masking:
+          enabled: false
+      dynamics_version: compact_motion_v1
+  pipeline:
+    train_pipeline:
+    - augmenter
+    augmenter:
+      _target_: src.data.preprocess.spec_augment.SpectralAugmenter
+      weights:
+      - 0.2
+      - 0.2
+      - 0.2
+      - 0.2
+      - 0.2
+      aug_type: serial
+    augmentations:
+    - augment_add_Intermittency
+    - augment_add_FrequencyShift
+    - augment_add_Flip
+    - augment_add_TimeMasking
+    - augment_add_Clip
+    augment_add_Intermittency:
+      _target_: src.data.preprocess.spec_augment.SpectralIntermittencyAugment
+      name: add_Intermittency
+      block_size:
+      - 2
+      - 5
+      on_prob: 0.9
+      on_variation:
+      - 0.7
+      - 1.2
+      off_scale: 0.2
+    augment_add_FrequencyShift:
+      _target_: src.data.preprocess.spec_augment.SpectralFrequencyShiftAugment
+      name: add_FrequencyShift
+      max_shift: 2
+      shift_prob: 0.1
+      segment_size:
+      - 1
+      - 3
+    augment_add_Flip:
+      _target_: src.data.preprocess.spec_augment.SpectralFlipAugment
+      name: add_Flip
+      flip_prob: 0.5
+    augment_add_TimeMasking:
+      _target_: src.data.preprocess.spec_augment.SpectralTimeMaskingAugment
+      name: add_timemasking
+      masking_length: 5
+      masking_value: 0.001
+    augment_add_Clip:
+      _target_: src.data.preprocess.spec_augment.SpectralClip
+      name: add_specclip
+      clip_frame: 64
+      clip_freq: 256
+model:
+  _target_: src.model.BiEGTrajLGNet.BiEGTrajLGNetConfig
+  in_channels: 1
+  num_classes: 1
+  input_size:
+  - 256
+  - 256
+  return_dict: true
+  is_random_length_train: false
+  frame_num_max: 256
+  freq_num: 256
+  pglg:
+    experiment_variant: A2
+    input:
+      enable_ota_preprocess: true
+      input_mode: raw_plus_equalized
+      equalized_detach: true
+      raw_minmax: true
+    local_encoder:
+      channels:
+      - 32
+      - 64
+      - 128
+      - 256
+      - 512
+      depths:
+      - 1
+      - 1
+      - 2
+      - 2
+      - 2
+      downsample_strides:
+      - - 1
+        - 1
+      - - 2
+        - 1
+      - - 2
+        - 2
+      - - 2
+        - 2
+      - - 2
+        - 2
+      kernel_frequency: 3
+      kernel_temporal: 5
+      dilations:
+      - 1
+      - 2
+      - 3
+      use_local_contrast_gate: true
+      ridge_head: true
+      norm: group
+      activation: gelu
+    trajectory_correlation:
+      enable: true
+      stage: 2
+      embed_dim: 32
+      temporal_lags:
+      - 1
+      - 2
+      - 4
+      - 8
+      frequency_offsets:
+      - -3
+      - -2
+      - -1
+      - 0
+      - 1
+      - 2
+      - 3
+      normalize_qk: true
+      temperature: 0.2
+      correlation_conv_kernel:
+      - 3
+      - 3
+      structure_channels: 28
+      candidate_score: shared_correlation
+    trajectory_mixer:
+      enable: true
+      align_channels: 32
+      short_kernel: 5
+      long_kernel: 9
+      groups: 4
+      use_bidirectional: true
+      long_mixer_type: conv_ssm
+      residual_scale_init: 0.05
+      residual_scale_max: 0.3
+    trajectory_memory:
+      enable: true
+      num_tokens: 16
+      memory_dim: 192
+      depth: 2
+      heads: 4
+      mlp_ratio: 2.0
+      use_local_evidence: true
+      use_local_uncertainty: true
+      use_coordinate_moments: true
+    relation_restore:
+      enable: true
+      stages:
+      - 2
+      - 1
+      memory_dim: 192
+      heads: 4
+      alpha_init: 0.05
+      alpha_max: 0.3
+      use_local_evidence: true
+      use_local_uncertainty: true
+      use_agreement: true
+      use_neighborhood_support: true
+    decoder:
+      channels:
+      - 512
+      - 256
+      - 128
+      - 64
+      - 32
+      use_frequency_refine: true
+      use_temporal_refine: true
+      norm: group
+      activation: gelu
+    inference_ablation:
+      disable_trajectory_alignment: false
+      disable_memory: false
+      disable_restore_l3: false
+      disable_restore_l2: false
+      disable_frequency_refine: false
+  loss:
+    seg:
+      type: asymmetric_focal
+      weight: 1.0
+      gamma_pos: 0.0
+      gamma_neg: 4.0
+      clip: 0.05
+    local:
+      type: bce
+      weight: 0.05
+optim:
+  algo:
+    _target_: torch.optim.AdamW
+    _convert_: partial
+    lr: 3.0e-05
+    weight_decay: 0.0001
+    betas:
+    - 0.9
+    - 0.999
+    eps: 1.0e-08
+    amsgrad: false
+  schedule:
+    scheduler:
+      _target_: torch.optim.lr_scheduler.StepLR
+      step_size: 1
+      gamma: 1
+      last_epoch: -1
+      verbose: false
+    monitor: null
+    interval: epoch
+    frequency: null
+    name: null
+callback:
+  lr_monitor:
+    _target_: pytorch_lightning.callbacks.LearningRateMonitor
+    logging_interval: step
+  checkpoint:
+    _target_: pytorch_lightning.callbacks.model_checkpoint.ModelCheckpoint
+    dirpath: null
+    filename: '{epoch:03d}-{step}-{val_anchor_f1:.4f}'
+    save_on_train_epoch_end: false
+    monitor: val_anchor_f1
+    mode: max
+    save_top_k: 0
+    every_n_train_steps: null
+    every_n_epochs: 1
+    save_last: false
+  readout_audit:
+    _target_: scripts.trajectory_position_experiment.PositionRunAudit
+    reference_run: /data/gpfs/huangxian/cds/exp_lite/runs/trajectory_feasibility_20261023/raw_minmax_20261027
+    run_dir: /data/gpfs/huangxian/cds/exp_lite/runs/trajectory_feasibility_20261023/shared_score_20261030
+    initial_state_sha256: 745a1f5cfbcfc8b1fa472e8dd6e9be18e2d2312092d8b7fa10ba31896ab4bd45
+    seed: 42
+trainer:
+  _target_: pytorch_lightning.Trainer
+  devices: 1
+  accelerator: gpu
+  num_nodes: 1
+  min_epochs: null
+  max_epochs: 27
+  min_steps: null
+  max_steps: -1
+  accumulate_grad_batches: 1
+  limit_train_batches: 1.0
+  limit_val_batches: 1.0
+  check_val_every_n_epoch: 1
+  val_check_interval: null
+  num_sanity_val_steps: 0
+  limit_test_batches: 0
+  fast_dev_run: false
+  precision: 16
+  sync_batchnorm: true
+  detect_anomaly: false
+  gradient_clip_val: null
+  log_every_n_steps: 4
+  enable_progress_bar: false
+  default_root_dir: /data/gpfs/huangxian/cds/exp_lite/runs/trajectory_feasibility_20261023/shared_score_20261030
+git_commit: null
+seed: 42
+gpus: 1
+find_unused_parameters: false
+ddp_backend: null
+strategy: ddp
+project_name: v4_mainline
+experiment_name: A2_shared_score_raw_minmax_seed42
+mod: line_dataset_new_0724
+stage: train
+task: LineSpecDetec
+checkpoint: /data/gpfs/huangxian/cds/exp_lite/runs/trajectory_feasibility_20261023/shared_score_20261030/initial_state.pt
+load_optim: false
+resume: false
+spk_offset: -1
+trials: no_trials
+threshold: 0.5
+sample_rate: 2000
+logdir: null
+version: version_0
+tag: compact_motion_readout_seed42
+label_exist: true
+mix_train: false
+train_type: online_ger
+pseudo: false
+save_flag: false
+save_best_manifest: true
+best_manifest_path: null
+new_data_root: /data/gpfs/huangxian/cds/exp_lite/runs/trajectory_feasibility_20261023/motion/data
+new_snrs:
+- 20
+- 22
+- 24
+- 26
+- 28
+new_epochs_per_snr: 3
+new_mixed_epochs: 12
