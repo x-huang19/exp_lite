@@ -28,6 +28,21 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+SHARED SCORE COMPLETE 2026-11-03: original training and event-driven CPU-only
+aggregation completed; both owned PIDs absent, last epoch26/step36450, 27/27
+sample-order manifests equal fixed. Validation FAR thresholds fixed .7836 and
+shared .7805. See SHARED_SCORE_RESULTS_20261103.md for test/legacy pair-weighted
+metrics, intervals, two-peak errors, fixed p55/p0/p1 figures and ambiguity.
+Test weak27.50->28.23%, attributable2.29->3.65% (CI +.10 to +3.02pp),
+strict both2.08->2.29% (CI crosses zero), line coverage30.730->30.457%,
+D off-fill1.67->3.33% in two changed pairs; H0 alarms2/120 unchanged. Legacy
+weak24.38->23.96%, line coverage30.488->30.112%, off1.67% unchanged.
+Do not promote or auto-train; retain raw-minmax fixed baseline and all results.
+Main unresolved issue is weak activity vs true-off discrimination, possibly
+confounded by evidence selection; causal mechanism not established. Next only
+offline narrowing using retained caches; user to decide before any extra training.
+DO_NOT_RELAUNCH: YES.
+
 SHARED SCORE TRAINING LAUNCH CONTRACT 2026-10-30: one normalized shared-score
 arm, seed42, 27 epochs, saved init and raw-minmax fixed reference. All four A100s
 occupied by unrelated compute; hx4 GPU5 UUID f60bff70-be55-d2db-6666-3af5feafcb05
