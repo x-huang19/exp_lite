@@ -102,7 +102,7 @@ def sha(path):
 
 
 @torch.no_grad()
-def replay(run,out):
+def replay(run,out,resume=False):
     """One encoder pass per batch; offset0 changes only readout coordinates."""
     selection=json.loads((out/'selection.json').read_text());pair=run.parent;fixed=pair/'fixed'
     assert (run/'evaluation/complete.json').exists() and (fixed/'evaluation/complete.json').exists()
@@ -126,14 +126,49 @@ def replay(run,out):
       'precision':'FP32','threshold_frozen':threshold,'full_model_forwards_max':len(selection['batch_files']),
       'rule':'one model forward per cached batch; one offset0 mixer/decoder replay; no GT in model',
       'DO_NOT_RELAUNCH':True}
-    with (out/'launch.json').open('x') as f:json.dump(launch,f,indent=2)
+    if resume:
+        original_launch=json.loads((out/'launch.json').read_text())
+        assert original_launch['identities']==identities and original_launch['selection_sha256']==launch['selection_sha256']
+        assert original_launch['cache_sha256']==launch['cache_sha256'] and not (out/'complete.json').exists()
+        launch['resume_of']=str(out/'launch.json')
+        with (out/'resume_launch.json').open('x') as f:json.dump(launch,f,indent=2)
+    else:
+        with (out/'launch.json').open('x') as f:json.dump(launch,f,indent=2)
     install_vectorized_ota();model=load_model(OmegaConf.load(run/'resolved_config.yaml'),str(paths['shared']),'cuda:0').eval()
     before=state_digest(model);events=[];queries=[];logits_store={};checks=[]
     selected={x['pair_id']:x for x in selection['selected']}
-    (out/'partial').mkdir(exist_ok=False)
+    reused=set(selection.get('reuse_pair_ids',[]))
+    if reused:
+        old=Path(selection['reuse_directory']);old_launch=json.loads((old/'launch.json').read_text())
+        assert old_launch['identities']==identities and (old/'complete.json').exists()
+        for name,h in old_launch['cache_sha256'].items():assert sha(cache/name)==h
+        prior=json.loads((old/'evidence.json').read_text());old_logits=torch.load(old/'event_logits.pt',map_location='cpu')
+        old_selection={x['pair_id']:x for x in json.loads((old/'selection.json').read_text())['selected']}
+        for pid in reused:
+            assert (selected[pid]['query_cell'],selected[pid]['frequency_cell'])==(old_selection[pid]['query_cell'],old_selection[pid]['frequency_cell'])
+        events=[x for x in prior['events'] if x['pair_id'] in reused]
+        queries=[x for x in prior['queries'] if x['pair_id'] in reused]
+        logits_store={x['sample_id']:old_logits[x['sample_id']] for x in events}
+        assert len(events)==5*len(reused) and len(queries)==20*len(reused)
+        assert all(x['cache_max_abs']==0 and x['identity_max_abs']==0 and x['same_drift_lag_value'] for x in prior['checks'])
+        launch.update(reused_pair_ids=sorted(reused),reuse_evidence_sha256=sha(old/'evidence.json'),
+                      reuse_logits_sha256=sha(old/'event_logits.pt'))
+        write_json_atomic(str(out/('resume_launch.json' if resume else 'launch.json')),launch)
+    (out/'partial').mkdir(exist_ok=resume)
+    if resume:
+        for path in sorted((out/'partial').glob('*.pt')):
+            saved=torch.load(path,map_location='cpu')
+            assert saved['check']['same_drift_lag_value'] and saved['check']['identity_max_abs']<=1e-6
+            assert all(x['pair_id'] in selected and x['pair_id'] not in reused for x in saved['events'])
+            events.extend(saved['events']);queries.extend(saved['queries']);logits_store.update(saved['logits']);checks.append(saved['check'])
     for name in selection['batch_files']:
+        if resume and (out/'partial'/name).exists():continue
         event_start=len(events);query_start=len(queries)
-        batch=torch.load(cache/name,map_location='cpu');capture={};mix=model.trajectory_mixer;corr=model.trajectory_correlation
+        batch=torch.load(cache/name,map_location='cpu')
+        if not any(m['pair_id'] in selected and m['pair_id'] not in reused for m in batch['metadata']):continue
+        # Preserve the original evaluation batch shape: changing it can select
+        # a different GPU kernel and invalidate the frozen-logit comparison.
+        capture={};mix=model.trajectory_mixer;corr=model.trajectory_correlation
         def save(store,key):return lambda m,a,o:store.update({key:o})
         def pre(store,key):return lambda m,a:store.update({key:a[0]})
         hooks=[corr.q_proj.register_forward_hook(save(capture,'q')),corr.k_proj.register_forward_hook(save(capture,'k')),
@@ -170,7 +205,7 @@ def replay(run,out):
           'same_drift_lag_value':True,'confidence_unchanged':True,'max_logit_change':float((forced-original).abs().max())})
         for i,meta in enumerate(batch['metadata']):
             pid=meta['pair_id'];variant=meta['variant']
-            if pid not in selected or variant not in ('A','B','C','D','H0'):continue
+            if pid not in selected or pid in reused or variant not in ('A','B','C','D','H0'):continue
             chosen=selected[pid];qt=chosen['query_cell'];qf=chosen['frequency_cell'];center=chosen['center_frame']
             a=original[i,0].float().cpu();b=forced[i,0].float().cpu();valid=batch['valid_mask'][i,0]>.5
             temporal={mode:temporal_scene(x,meta,threshold) for mode,x in [('original',a),('offset0',b)]}
@@ -216,10 +251,10 @@ def replay(run,out):
     assert len(events)==5*len(selected) and state_digest(model)==before and not any(p.grad is not None for p in model.parameters())
     torch.save(logits_store,out/'event_logits.pt')
     write_json_atomic(str(out/'evidence.json'),{'events':events,'queries':queries,'checks':checks,
-      'full_model_forwards':len(selection['batch_files']),'threshold':threshold,
+      'full_model_forwards':len(checks),'reused_pair_ids':sorted(reused),'threshold':threshold,
       'interpretation':'common domain is each query/lag with legal zero and all seven original offsets; original lag weights unchanged; full-map offset0 can affect all downstream positions via convolutions and normalization; V source purity unproven'})
     write_json_atomic(str(out/'complete.json'),{'state':'complete','events':len(events),'queries':len(queries),
-      'elapsed_seconds':time.time()-launch['start_unix'],'full_model_forwards':len(selection['batch_files'])})
+      'elapsed_seconds':time.time()-launch['start_unix'],'full_model_forwards':len(checks),'reused_pair_ids':sorted(reused)})
 
 
 def weak_attribution(scores,meta,threshold):
@@ -242,11 +277,11 @@ def summarize(run,out):
     if dest.exists():raise FileExistsError(dest)
     selection=json.loads((out/'selection.json').read_text());data=json.loads((out/'evidence.json').read_text())
     predictions=torch.load(out/'event_logits.pt',map_location='cpu');metas={}
-    for name in selection['batch_files']:
+    for name in selection.get('all_batch_files',selection['batch_files']):
         batch=torch.load(run/'evaluation/cache/validation'/name,map_location='cpu')
         for meta in batch['metadata']:
             if meta['sample_id'] in predictions:metas[meta['sample_id']]=meta
-    assert len(metas)==len(predictions)==25
+    assert len(metas)==len(predictions)==5*len(selection['selected'])
     events={(e['pair_id'],e['variant']):e for e in data['events']};allrows=[]
     for row in data['queries']:
         if row['variant']!='C':continue
@@ -325,6 +360,7 @@ def summarize(run,out):
       'limits':'support proximity uses 2Hz feature cells and observed truth, not physical source purity. Other active components included; unknown/boundary tracks cannot be assigned. Five selected pairs; no frame-level independent uncertainty.'}
     write_json_atomic(str(dest),value)
     print(json.dumps({k:v for k,v in value.items() if k not in ('pairs','C_lag_rows')},indent=2),flush=True)
+    if selection.get('skip_legacy_plot'):return
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -410,6 +446,7 @@ if __name__=='__main__':
     torch.set_num_threads(2);mode,run,out=sys.argv[1:];run=Path(run).resolve();out=Path(out).resolve()
     if mode=='select':select(run,out)
     elif mode=='replay':replay(run,out)
+    elif mode=='resume':replay(run,out,resume=True)
     elif mode=='summarize':summarize(run,out)
     elif mode=='plot':plot_classified(run,out)
     elif mode=='coverage':geometry_coverage(run,out)

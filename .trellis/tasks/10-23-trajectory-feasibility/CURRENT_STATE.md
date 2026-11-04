@@ -28,6 +28,70 @@ DO_NOT_RELAUNCH: YES
 
 ## Next action
 
+STRICT-19 2026-11-04: user requested all 19 pairs/69 source-separable query-lags
+from the previously frozen validation metadata coverage, fixed shared33 and
+validation threshold .8059, original vs offset0 with original lag weights.
+HEAD 6f6fef7, clean exp, podID4 A100 initially idle. Prior p2/p15 exact same
+query/checkpoint and intervention results must be reused; new model forwards
+only for remaining selected samples. No training, model/loss/data changes or
+threshold tuning. New run: runs/trajectory_feasibility_20261023/
+strict19_offset_evidence_20261104/. Lock manifest and 69 lag identities before
+new predictions. Report pair-weighted weak/strong/off and per-lag rankings;
+exclude overlap and invalid boundaries, retain global-output caveat. Save
+source/config/checkpoint/cache identity and DO_NOT_RELAUNCH: YES.
+Locked selection.json SHA256 67da4aaabaeb1baae2320f90706cef078471e2dc8b84d67d534bb7bed40acad7:
+19 pairs, 69 lag rows; p2/p15 (10 samples) reuse prior validated predictions,
+17 new pairs/85 samples in 31 cache batches. Generic replay now filters reused
+samples and verifies prior checkpoint/config/threshold/cache hashes and query
+coordinates. Coordinate, support and empty-lag tests 3 passed. Planned launch:
+podID4 single free A100, UID20240803, FP32 eval/no_grad;
+python scripts/trajectory_read_evidence.py replay <formal/shared> <strict19>.
+Expected launch.json, partial/*.pt, evidence.json, event_logits.pt, complete.json;
+log replay.log. No model changes. DO_NOT_RELAUNCH: YES.
+Launched pod huangxian-4-5877c47f64-gttbr A100 GPU1 UUID
+GPU-ea8dd964-6710-1c7d-81c4-75d9166fa840 PID/PGID 174978; source snapshots
+replay_source.py and analysis_source.py in output directory.
+Initial replay exited at batch 0011: filtering to a smaller batch produced
+cache-logit max difference .00085354, and the identity guard stopped it before
+that batch's intervention. Batch 0010 passed and is saved in partial/0010.pt;
+p2/p15 prior evidence also remains intact. Fix: restore original four-sample
+batch shape for all remaining batches, emit only selected unreused samples,
+and resume with the saved 0010 partial; never repeat its model forward. Keep
+the failure log and launch identity. New resume_source.py SHA256
+64fd757b9cfa74d65ca47bee2f3be907fe9ce67506cd05efbe809e075d1f0ab3.
+Planned one guarded `resume` on fresh free podID4 A100, output resume_launch.json,
+resume.log and the original terminal files; DO_NOT_RELAUNCH: YES.
+Resumed on podID4 GPU1 UUID GPU-ea8dd964-6710-1c7d-81c4-75d9166fa840,
+PID/PGID 175279, retaining 0010 and prior p2/p15 results.
+Completed: 95 events/380 lag rows, 31 successful batch forwards including
+retained 0010, p2/p15 reused, complete.json. Next run CPU-only strict 69-row
+classification and pair-weighted outcomes; preserve original failure log.
+CPU-only summary completed: exactly the prelocked 19 pairs/69 strict lag rows
+retain all-active-line separability. In 4/8/16/32s, best same Q/K score exceeds
+best neighbor in 7/18, 6/18, 6/17, 7/16; highest-scoring candidate classes
+(same/neighbor/other) are 4/8/6, 2/8/8, 5/7/5, 4/8/4 respectively. Per-pair
+original-lag-weighted same-minus-neighbor probability mass mean -.00822,
+pair bootstrap 95% CI [-.04531,.02425], 9/19 pairs positive; selected strict
+lags only, no renormalization or physical source purity claim.
+Original vs offset0 pair-weighted: B weak 0->0; C weak .1579->.1579 (10/57
+frames, 4 confirmed/6 ambiguous); confirmed C and confirmed both .0526->.0526;
+C neighbor during weak .6974->.6974; active neighbor .64083->.64021; D off
+0/57->0/57; H0 1/19->1/19; pair-weighted background FAR .00067948->.00071852,
+delta CI [.00000381,.00010079], 175 of 234 additional background false pixels
+from p16. Subset-selected bootstrap does not establish generalization or seed
+uncertainty. Weak and both hits unchanged for every pair, so bootstrap zero
+width is a sample fact rather than proof of equivalence. Full-map intervention
+includes boundary/spatial coupling and retains other temporal pathways.
+All 31 successful batch cache and identity replays have max error zero, fixed
+drift/value/lag/confidence; 1 prior failed batch was retried in original batch
+shape and one already-successful partial retained. Details and paired logits
+for 95 events are in strict_paired_results_final.json, summary.json, launch and
+resume logs under the independent run. Ranking source SHA256
+adad0440f144b50f47eeea682fb9b78c0f7997fa77cedb846034a5cc9ba5df04.
+No additional training, tuning or forwards. Next: use this evidence to decide
+one correspondence-focused change; inference intervention alone neither
+establishes V provenance nor proves learned correspondence causes recall loss.
+
 OFFSET EVIDENCE 2026-11-03: user authorized one validation-only, frozen
 shared33 offset0 intervention; HEAD 6eaa5fd, clean exp, prior pair results
 complete. podID4 A100s initially idle, no compute processes. Use only A100;
