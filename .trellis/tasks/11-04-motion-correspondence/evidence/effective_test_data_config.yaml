@@ -1,0 +1,229 @@
+seed: 20260724
+simulation:
+  version: line_sim_v4_mainline
+  split: train
+  seed: 4725101
+  validation_seed: 4725102
+  test_seed: 4725103
+  eval_samples: 600
+  sample_rate: 2000
+  frame_length_ms: 1000
+  frame_shift_ms: 1000
+  n_frames: 256
+  n_freq: 256
+  scene:
+    num_lines_type: L
+    track_type_probabilities:
+      constant: 0.25
+      linear: 0.25
+      smooth_random_walk: 0.2
+      piecewise_linear: 0.15
+      low_rate_modulation: 0.1
+      local_bump: 0.05
+    variation_ranges:
+      constant:
+      - 0.0
+      - 0.0
+      linear:
+      - 1.0
+      - 3.0
+      smooth_random_walk:
+      - 2.0
+      - 5.0
+      piecewise_linear:
+      - 2.0
+      - 5.0
+      low_rate_modulation:
+      - 2.0
+      - 5.0
+      local_bump:
+      - 1.0
+      - 3.0
+    cluster:
+      enabled: true
+      sample_probability: 0.5
+      size_range:
+      - 2
+      - 4
+      spacing_hz_range:
+      - 2.0
+      - 4.0
+      shared_motion: true
+      independent_drift_scale: 0.0
+    amplitude:
+      weak_probability: 0.2
+      normal_probability: 0.65
+      strong_probability: 0.15
+      weak_range:
+      - 0.2
+      - 0.35
+      normal_range:
+      - 0.5
+      - 0.9
+      strong_range:
+      - 0.9
+      - 1.0
+  fade:
+    duration_frames:
+    - 1
+    - 2
+    - 4
+    - 8
+    - 16
+    - 32
+    attenuation_db:
+    - 6
+    - 12
+    - 18
+    motion_fraction: 0.5
+  neighbor:
+    spacing_hz:
+    - 1
+    - 2
+    - 4
+    delta_db: 12.0
+  background:
+    burst_db: 6.0
+  render:
+    noise:
+      type: white
+      mix_noise: false
+      h0_ratio: 0.2
+      structured_h0_ratio: 0.0
+    time_masking:
+      enabled: false
+  dynamics_version: compact_motion_v1
+  motion_evidence:
+    transition_probability: 0.2
+    neighbor_side: balanced
+    neighbor_independent_probability: 0.2
+    background_type: mixed
+data_mode: dynamic_online
+len_each_epoch: 1800
+snr: -20
+snr_range:
+- -28
+- -19
+random_snr: true
+num_lines_type: L
+intermittency: true
+freq_shift: true
+group: true
+time_masking: false
+strong_weak: true
+block_size:
+- 6
+- 48
+intermittency_on_prob: 0.8
+intermittency_on_variation:
+- 0.7
+- 1.3
+intermittency_offscale: 0.0
+jitter_prob: 0.1
+jitter_range: 2
+n_freq: 256
+n_frames: 256
+res: 1
+noise_type: white
+jtc_noise_matpath: /workplace/data/wav/noise/ArrayData_20240201081401_2161_237f_339f-890b_902b.mat
+mix_noise: false
+frame_num: 256
+allow_noise_only: true
+h0_ratio: 0.2
+target_h0_ratio: 0.2
+robust_validation: false
+robust_val_samples: 600
+robust_snr_range:
+- -28
+- -18
+robust_val_seed: 1729
+robust_time_masking: false
+robust_intermittency: true
+robust_freq_shift: true
+sample_rate: 2000
+frame_length_ms: 1000
+frame_shift_ms: 1000
+structured_h0_ratio: 0.0
+track_variation_ranges:
+  constant:
+  - 0.0
+  - 0.0
+  linear:
+  - 2.0
+  - 5.0
+  smooth_random_walk:
+  - 2.0
+  - 5.0
+  piecewise_linear:
+  - 2.0
+  - 5.0
+  low_rate_modulation:
+  - 2.0
+  - 5.0
+prevent_crossing: true
+min_track_gap: 1.0
+max_scene_attempts: 100
+visibility_mode: markov
+visibility:
+  visible_range:
+  - 0.7
+  - 1.3
+  weak_range:
+  - 0.1
+  - 0.3
+  occluded_scale: 0.0
+  initial_probabilities:
+    visible: 0.72
+    weak: 0.18
+    occluded: 0.1
+  transition:
+  - - 0.94
+    - 0.05
+    - 0.01
+  - - 0.15
+    - 0.75
+    - 0.1
+  - - 0.08
+    - 0.17
+    - 0.75
+cluster:
+  enabled: true
+  sample_probability: 0.5
+  size_range:
+  - 2
+  - 4
+  spacing_hz_range:
+  - 2.0
+  - 4.0
+  shared_motion: true
+  independent_drift_scale: 0.15
+amplitude:
+  weak_probability: 0.2
+  normal_probability: 0.65
+  strong_probability: 0.15
+  weak_range:
+  - 0.2
+  - 0.35
+  normal_range:
+  - 0.5
+  - 0.9
+  strong_range:
+  - 0.9
+  - 1.0
+name:
+- -22dB
+ground_truths:
+- /home/data/exp_lite/data/specline/snr_-22dB_train.txt
+name_val:
+- -22dB
+ground_truths_val:
+- /home/data/exp_lite/data/specline/snr_-22dB_val.txt
+ground_truths_h0_val: []
+has_valid: true
+has_h0_valid: false
+Online: true
+Generate: true
+RandomLenth: false
+offline_h0_enabled: false
+offline_h0_ground_truths: []
+offline_h0_ratio: 0.0

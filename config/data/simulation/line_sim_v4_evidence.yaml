@@ -1,0 +1,15 @@
+# Explicit research stress mixture, not an estimate of natural prevalence.
+# The original v4/motion configurations remain unchanged.
+defaults:
+  - line_sim_v4_motion
+  - _self_
+
+simulation:
+  fade:
+    duration_frames: [1, 2, 4, 8, 16, 32]
+  motion_evidence:
+    # Hypotheses requiring field calibration; generator records every fallback.
+    transition_probability: 0.20
+    neighbor_side: balanced
+    neighbor_independent_probability: 0.20
+    background_type: white

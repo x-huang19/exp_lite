@@ -1,0 +1,12 @@
+{
+  "DO_NOT_RELAUNCH": true,
+  "additional_C_variants": 1080,
+  "already_audited_pairs": 360,
+  "generator_config_sha256": "db56564d5a4d3e5b1942567f890dd6f96bb256d5a68482475f00c44f0e44e8e9",
+  "pool_pairs": 1440,
+  "scene_seed_intersections": 0,
+  "selection": "in increasing pair index select up to 30 strict-source pairs with max eligible |delta| >= 1 Hz, then up to 70 with .25 <= max < 1 Hz, then up to 70 with max < .25 Hz; fill remaining slots to 360 by increasing pool index; shortage is reported, no replacement parameter changes",
+  "selection_inputs": "simulation metadata only; no predictions, logits, scores or thresholds",
+  "source_rule": "full 4-frame source active, nonweak and known; all candidate offsets legal; all active/unknown/boundary line supports disjoint",
+  "workers": 2
+}

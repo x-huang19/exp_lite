@@ -190,6 +190,7 @@ class TrajectoryAlignedMixer(nn.Module):
         alignment_logits: torch.Tensor,
         valid_mask: torch.Tensor,
         lag_weights: torch.Tensor,
+        return_weights: bool = False,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """Use learned offset logits to soft-sample neighbor features for each lag.
 
@@ -234,7 +235,7 @@ class TrajectoryAlignedMixer(nn.Module):
             w = weights.detach()
             ent_terms = torch.where(w > 0, -w * torch.log(w.clamp_min(1e-8)), torch.zeros_like(w))
             entropy = ent_terms.sum(dim=2).mean(dim=(2, 3), keepdim=True)  # [B,N_lag,1,1]
-        return aligned_context, entropy
+        return (aligned_context, entropy, weights) if return_weights else (aligned_context, entropy)
 
     def forward(
         self,
@@ -243,6 +244,7 @@ class TrajectoryAlignedMixer(nn.Module):
         valid_mask: Optional[torch.Tensor] = None,
         confidence: Optional[torch.Tensor] = None,
         correspondence_probs: Optional[torch.Tensor] = None,
+        capture_alignment_weights: bool = False,
     ) -> Dict[str, torch.Tensor]:
         if not self.enable:
             return {"output": feature}
@@ -276,6 +278,8 @@ class TrajectoryAlignedMixer(nn.Module):
         lag_weights = F.softmax(lag_logits, dim=1)  # [B, N_lag, T, F]
 
         if self.null_enabled:
+            if capture_alignment_weights:
+                raise ValueError('positive offset supervision is defined for A2 without null')
             if correspondence_probs is None:
                 raise ValueError("A2-S requires correspondence_probs including a null class")
             # Query, key, and value all refer to the same pre-Drift L3 tensor.
@@ -296,12 +300,16 @@ class TrajectoryAlignedMixer(nn.Module):
             offset_entropy = -(p * p.clamp_min(1e-8).log()).sum(dim=2)
         else:
             value_feature = self.value_proj(x)
-            aligned_weighted, offset_entropy = self._soft_align(
+            alignment = self._soft_align(
                 value_feature,
                 alignment_logits,
                 valid_mask,
                 lag_weights,
+                return_weights=capture_alignment_weights,
             )
+            aligned_weighted, offset_entropy = alignment[:2]
+            if capture_alignment_weights:
+                offset_probabilities = alignment[2]
             aligned_weighted = self.value_out(aligned_weighted)
             mass = confidence
 
@@ -349,6 +357,8 @@ class TrajectoryAlignedMixer(nn.Module):
             logs["traj/non_null_mass_mean"] = mass.mean().detach()
 
         result = {"output": output, **logs}
+        if capture_alignment_weights:
+            result['offset_probabilities'] = offset_probabilities
         if self.null_enabled:
             result["non_null_mass"] = mass
         return result

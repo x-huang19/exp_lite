@@ -1,0 +1,31 @@
+{
+  "all_pair_reasons": {
+    "frequency_boundary": 269,
+    "queries": 15016,
+    "query_collision": 1685,
+    "source_overlap": 4373,
+    "source_still_weak": 6612,
+    "strict_nonweak": 1608,
+    "time_invalid": 469,
+    "weak_center": 3754
+  },
+  "eligible_pool": {
+    "larger": 32,
+    "small": 83,
+    "static": 153
+  },
+  "eligible_selected": {
+    "larger": 30,
+    "small": 70,
+    "static": 70
+  },
+  "pool_pairs": 1440,
+  "seconds": 84.83377242088318,
+  "selected_pairs": 360,
+  "selection_shortfall": {
+    "larger": 0,
+    "small": 0,
+    "static": 0
+  },
+  "warning": "stratified diagnostic set; proportions do not estimate natural prevalence"
+}

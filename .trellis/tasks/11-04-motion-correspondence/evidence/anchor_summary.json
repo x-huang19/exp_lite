@@ -1,0 +1,14 @@
+{
+  "eligible_by_lag": {
+    "4": 124,
+    "8": 204,
+    "16": 306,
+    "32": 386
+  },
+  "eligible_pairs": 135,
+  "larger_displacement_pairs": 24,
+  "limits": "geometry and masks only, not proof of feature ownership or successful reading",
+  "pairs": 360,
+  "query_lags": 1020,
+  "seconds": 25.69153356552124
+}

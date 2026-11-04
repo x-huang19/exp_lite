@@ -46,6 +46,13 @@ pglg:
     temperature: 0.2
     correlation_conv_kernel: [3, 3]
 
+  corr_supervision:
+    enable: false
+    stride: [4, 2]
+    offset_positive:
+      enable: false
+      weight: 0.002
+
   trajectory_mixer:
     enable: true
     align_channels: 32

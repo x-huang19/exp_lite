@@ -1,0 +1,29 @@
+{
+  "DO_NOT_RELAUNCH": true,
+  "diagnostic_test": "360 sequential independent pairs; no acceptance/rejection by motion or model output; 5 variants each",
+  "files": {
+    "test.jsonl": "9e185f65bc95719d86a6aa423e41d697e426e91d1bbe9942f8cdbfa5502a63d2",
+    "train.jsonl": "e21bdf270b9a7d4973d677c965a5bc6d6ca3bb557aa042f5b0befc11c38d54ba",
+    "validation.jsonl": "09337ff07862b0973679a237192b5e20e4b0a9bb7b7297ddd2e7ce6c8f977ccc"
+  },
+  "new_data_assumptions": "short 1/2/4 and long 8/16/32 seconds equiprobable; transition probability .2 and 2\u20134 Hz / 32\u201396 s; neighbor independent probability .2, relative total drift +/-1.5 Hz; balanced side requested; synthetic backgrounds equally likely by seed; not natural prevalence",
+  "samples": {
+    "test": 1800,
+    "train": 5400,
+    "validation": 600
+  },
+  "seeds": {
+    "test": 4725103,
+    "train": 4725101,
+    "validation": 4725102
+  },
+  "snr": "requested total foreground before fade / noise power, dB; not local weak-line SNR",
+  "source_config_sha256": "db56564d5a4d3e5b1942567f890dd6f96bb256d5a68482475f00c44f0e44e8e9",
+  "train_scene_epochs_checked": 27,
+  "train_val_test_scene_seed_intersections": 0,
+  "unique_pairs": {
+    "test": 360,
+    "train": 3780,
+    "validation": 120
+  }
+}

@@ -610,7 +610,7 @@ class LineSpecDetecTask(BaseTask):
         batch_size = int(audio_input.shape[0])
         with torch.no_grad():
             kwargs = {"valid_mask": valid_mask}
-            if any(getattr(self.model, key, False) for key in ("corr_supervision_enabled", "line_balanced_supervision_enabled", "position_supervision_enabled", "dual_candidate_supervision_enabled")):
+            if any(getattr(self.model, key, False) for key in ("corr_supervision_enabled", "offset_supervision_enabled", "line_balanced_supervision_enabled", "position_supervision_enabled", "dual_candidate_supervision_enabled")):
                 kwargs["line_metadata"] = line_metadata
             _, loss, prediction, target, logits = self.model.forward_val(audio_input, label, **kwargs)
         aligned_valid = self._align_valid_mask(valid_mask, prediction)
@@ -746,7 +746,7 @@ class LineSpecDetecTask(BaseTask):
             self._log_train_acc(pos_prob.detach(), y_cls.detach(), batch_idx)
         elif self.is_bi_eg:
             train_kwargs = dict(valid_mask=valid_mask, is_noise_only=is_noise_only)
-            if any(getattr(self.model, key, False) for key in ("corr_supervision_enabled", "line_balanced_supervision_enabled", "position_supervision_enabled", "dual_candidate_supervision_enabled")):
+            if any(getattr(self.model, key, False) for key in ("corr_supervision_enabled", "offset_supervision_enabled", "line_balanced_supervision_enabled", "position_supervision_enabled", "dual_candidate_supervision_enabled")):
                 train_kwargs["line_metadata"] = getattr(batch, "metadata", None)
             _, loss = self.model.forward_train(audio_input, label, **train_kwargs)
             self._log_train_loss(loss, batch_idx)

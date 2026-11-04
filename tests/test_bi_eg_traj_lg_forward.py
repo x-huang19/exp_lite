@@ -1,6 +1,7 @@
 import pytest
 import torch
 import torch.nn.functional as F
+import numpy as np
 
 from src.model.BiEGTrajLGNet import BiEGTrajLGNet, BiEGTrajLGNetConfig
 
@@ -121,6 +122,39 @@ def test_train_val_forward():
         aux, loss, pred, tgt, logits = model.forward_val(x, label)
     assert pred.shape == (2, 16, 32)
     assert logits.shape == (2, 1, 16, 32)
+
+
+def test_offset_supervision_preserves_forward_and_reaches_correspondence():
+    cfg = _tiny_config()
+    cfg.pglg['experiment_variant'] = 'A2'
+    cfg.pglg['trajectory_correlation']['candidate_score'] = 'shared_correlation'
+    cfg.pglg['corr_supervision'] = {'offset_positive': {'enable': False, 'weight': .002}, 'stride': [4, 2]}
+    off = BiEGTrajLGNet(cfg)
+    cfg.pglg['corr_supervision']['offset_positive']['enable'] = True
+    on = BiEGTrajLGNet(cfg)
+    on.load_state_dict(off.state_dict(), strict=True)
+    assert list(off.state_dict()) == list(on.state_dict())
+    off.eval(); on.eval()
+    x = torch.randn(1, 1, 16, 32)
+    with torch.no_grad():
+        assert torch.equal(off(x)['seg'], on(x)['seg'])
+    track = {'f_emit_hz': np.full(16, 6., dtype=np.float32), 'active': np.ones(16, bool),
+             'unknown': np.zeros(16, bool), 'boundary': np.zeros(16, bool)}
+    meta = [{'line_tracks': [track], 'valid_mask': np.ones((16, 32), bool),
+             'frequency_resolution_hz': 1.}]
+    on.train()
+    _, loss = on.forward_train(x, torch.zeros_like(x), line_metadata=meta)
+    assert torch.isfinite(loss) and on.last_loss_logs['offset/positive'] > 0
+    loss.backward()
+    grads = [(name, p.grad) for name, p in on.named_parameters() if 'correlation' in name and p.grad is not None]
+    assert grads and all(torch.isfinite(g).all() for _, g in grads)
+    assert any(g.abs().sum() > 0 for _, g in grads)
+    on.zero_grad(set_to_none=True)
+    auxiliary, _ = on.offset_supervision(on(x)['offset_probabilities'], meta)
+    auxiliary.backward()
+    for suffix in ('q_proj.weight', 'k_proj.weight', 'shared_score_log_scale'):
+        grad = next(p.grad for name, p in on.named_parameters() if name.endswith(suffix))
+        assert grad is not None and torch.isfinite(grad).all() and grad.abs().sum() > 0
 
 
 def _make_line_scene(shape, track_fn, amplitude=5.0, noise_std=0.5):

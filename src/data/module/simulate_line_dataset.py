@@ -547,8 +547,12 @@ class DatasetOnlineGenerate:
             background_boost_db=float(background_cfg.get("burst_db", 6.0)),
             dynamics_version=self.simulation.get("dynamics_version", "legacy_v4"),
             motion_fade_fraction=float(fade_cfg.get("motion_fraction", 0.5)),
+            motion_evidence=self.simulation.get('motion_evidence'),
         )
         metadata.update(descriptor)
+        if 'motion_evidence' in metadata:
+            kind=metadata['motion_evidence']['background_type']
+            metadata['background_recording_id']=f"{kind}:{split}:{scene_seed+503}"
         # Training duplication implements the frozen 30/20/20/10/20 mixture;
         # evaluation uses one each of A/B/C/D/H0 for every pair_id.
         sample_rng = np.random.default_rng(make_seed(descriptor["base_seed"], int(idx), descriptor["epoch"], "time_mask"))

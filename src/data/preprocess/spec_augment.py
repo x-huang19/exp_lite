@@ -1193,6 +1193,7 @@ def generate_spec_v4_mainline(
     frequency_origin_hz=0,
     dynamics_version="legacy_v4",
     motion_fade_fraction=0.5,
+    motion_evidence=None,
 ):
     """Generate one paired v4 scene variant with fixed additive background.
 
@@ -1205,6 +1206,15 @@ def generate_spec_v4_mainline(
         raise ValueError(f"unknown dynamics version: {dynamics_version}")
     if not 0 <= motion_fade_fraction <= 1:
         raise ValueError("motion_fade_fraction must be in [0,1]")
+    motion_evidence = dict(motion_evidence or {})
+    transition_probability = float(motion_evidence.get('transition_probability', 0.0))
+    independent_probability = float(motion_evidence.get('neighbor_independent_probability', 0.0))
+    if not 0 <= transition_probability <= 1 or not 0 <= independent_probability <= 1:
+        raise ValueError('motion-evidence probabilities must lie in [0,1]')
+    side_policy = str(motion_evidence.get('neighbor_side', 'legacy'))
+    background_type = str(motion_evidence.get('background_type', 'white'))
+    if side_policy not in {'legacy', 'balanced'} or background_type not in {'white', 'colored', 'nonstationary', 'mixed'}:
+        raise ValueError('unknown motion-evidence side or background')
     if variant not in {"A", "B", "C", "D", "H0"}:
         raise ValueError(f"unsupported v4 variant: {variant!r}")
     if frame_length_ms != 1000 or frame_shift_ms != 1000:
@@ -1218,6 +1228,8 @@ def generate_spec_v4_mainline(
         raise ValueError('nonzero frequency origin is reserved for explicit measured-background injection')
 
     seed = int(seed)
+    if background_type == 'mixed':
+        background_type = ('white', 'colored', 'nonstationary')[int(np.random.default_rng(seed + 919).integers(0, 3))]
     scene_rng = np.random.default_rng(seed + 101)
     amp_rng = np.random.default_rng(seed + 211)
     state_rng = np.random.default_rng(seed + 307)
@@ -1273,6 +1285,27 @@ def generate_spec_v4_mainline(
          for _ in range(n_lines)], axis=0
     ) if n_lines else np.empty((0, int(n_frames)), dtype=np.float64)
     target_idx = int(np.argmin(np.mean(amplitudes, axis=1))) if n_lines else -1
+    transition_requested = transition_applied = False
+    transition_attempts = 0
+    if target_idx >= 0 and transition_probability:
+        transition_rng = np.random.default_rng(seed + 701)
+        transition_requested = bool(transition_rng.random() < transition_probability)
+        if transition_requested:
+            original = tracks[target_idx]
+            for transition_attempts in range(1, 9):
+                width = int(transition_rng.integers(32, 97))
+                start = int(transition_rng.integers(0, max(1, int(n_frames)-width)))
+                amplitude = float(transition_rng.uniform(2., 4.)) * (-1 if transition_rng.random() < .5 else 1)
+                phase = np.clip((np.arange(int(n_frames))-start)/width, 0., 1.)
+                proposed = original + amplitude * phase**2 * (3.-2.*phase)
+                if proposed.min() < origin+3 or proposed.max() >= origin+int(n_freq)-3:
+                    continue
+                if any(np.any(np.abs(proposed-other) < 1.) or np.any(np.diff(np.sign(proposed-other)) != 0)
+                       for j,other in enumerate(tracks) if j != target_idx):
+                    continue
+                tracks[target_idx] = proposed
+                transition_applied = True
+                break
     weak_start = weak_end = -1
     motion_fade_selected = False
     attenuation_db = 0.0
@@ -1330,12 +1363,29 @@ def generate_spec_v4_mainline(
     neighbor_idx = -1
     neighbor_offset = 0.0
     neighbor_ratio = 0.0
+    neighbor_independent_requested = neighbor_independent_applied = False
+    neighbor_side_requested = None
     if variant == "C" and target_idx >= 0:
         target_track = tracks[target_idx]
         spacing = float(state_rng.choice(np.asarray(neighbor_spacing_hz, dtype=np.float64)))
         direction = 1.0 if float(np.max(target_track)) + spacing < origin+n_freq - 1 else -1.0
+        if side_policy == 'balanced':
+            neighbor_rng = np.random.default_rng(seed + 809)
+            neighbor_side_requested = 1 if neighbor_rng.random() < .5 else -1
+            allowed = lambda d: float(np.min(target_track+d*spacing)) >= origin and float(np.max(target_track+d*spacing)) < origin+n_freq-1
+            direction = float(neighbor_side_requested if allowed(neighbor_side_requested) else -neighbor_side_requested)
+            if not allowed(direction):raise ValueError('no legal side for close neighbor')
         neighbor_offset = direction * spacing
         neighbor_track = target_track + neighbor_offset
+        if independent_probability:
+            neighbor_rng = np.random.default_rng(seed + 811)
+            neighbor_independent_requested = bool(neighbor_rng.random() < independent_probability)
+            if neighbor_independent_requested:
+                relative_change = float(neighbor_rng.uniform(-1.5, 1.5))
+                proposed = neighbor_track + np.linspace(0., relative_change, int(n_frames))
+                if proposed.min() >= origin and proposed.max() < origin+n_freq-1:
+                    neighbor_track = proposed
+                    neighbor_independent_applied = True
         inst_freq = np.repeat(neighbor_track, frame_samples)
         phase = phase_rng.uniform(0.0, 2.0 * np.pi) + 2.0 * np.pi * np.cumsum(
             np.concatenate(([0.0], inst_freq[:-1])) / float(sample_rate)
@@ -1355,6 +1405,15 @@ def generate_spec_v4_mainline(
     noise_power = base_power / max(10.0 ** (float(snr) / 10.0), 1e-12)
     if external_background is None:
         noise = generate_background_noise(total_samples, noise_power, noise_rng).astype(np.float64)
+        if background_type != 'white':
+            from scipy.signal import lfilter
+            noise = lfilter([1.], [1., -.85], noise)
+            if background_type == 'nonstationary':
+                background_rng = np.random.default_rng(seed + 907)
+                phase = float(background_rng.uniform(0., 2.*np.pi))
+                envelope = 10. ** ((3. * np.sin(np.linspace(0., 2.*np.pi, total_samples, endpoint=False) + phase)) / 20.)
+                noise *= envelope
+            noise *= np.sqrt(noise_power / np.mean(noise**2))
     else:
         noise = np.asarray(external_background, dtype=np.float64)
         if noise.shape != (total_samples,) or not np.isfinite(noise).all() or np.mean(noise**2) <= 0:
@@ -1455,7 +1514,7 @@ def generate_spec_v4_mainline(
         "split": str(split), "variant": variant,
         "dynamics_version": dynamics_version,
         "motion_fade_selected": motion_fade_selected,
-        "background_recording_id": f"white:{split}:{seed + 503}" if external_background is None else 'external:specified_by_caller',
+        "background_recording_id": f"{background_type}:{split}:{seed + 503}" if external_background is None else 'external:specified_by_caller',
         "noise_seed": int(seed + 503) if external_background is None else None, "seed": int(seed),
         "sample_rate": int(sample_rate), "frame_length_ms": int(frame_length_ms),
         "frame_shift_ms": int(frame_shift_ms), "frequency_bin_rule": "floor_hz" if origin==0 else "floor_hz_minus_origin",
@@ -1481,6 +1540,11 @@ def generate_spec_v4_mainline(
         "base_signal_power": base_power,
         "scene_attempts": scene_attempt + 1,
     }
+    if motion_evidence:
+        metadata['motion_evidence'] = {'transition_requested':transition_requested, 'transition_applied':transition_applied,
+            'transition_attempts':transition_attempts, 'neighbor_side_requested':neighbor_side_requested,
+            'neighbor_independent_requested':neighbor_independent_requested, 'neighbor_independent_applied':neighbor_independent_applied,
+            'background_type':background_type}
     return spec.astype(np.float32), label, metadata
 
 

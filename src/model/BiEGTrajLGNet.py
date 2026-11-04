@@ -10,6 +10,7 @@ import torch.nn.functional as F
 
 from src.loss.bi_eg_pglg_loss import BiEGPGLGLoss
 from src.loss.trajectory_correlation_loss import TrajectoryCorrelationLoss
+from src.loss.offset_positive_loss import OffsetPositiveLoss
 from src.module.PGLGNet import PhysicsInputAdapter, _cfg_get
 from src.module.blocks.plain_unet_decoder import PlainUNetDecoder
 from src.module.blocks.ridge_encoder import NarrowbandRidgeEncoder
@@ -188,6 +189,13 @@ class BiEGTrajLGNet(nn.Module):
         self.trajectory_lags = trajectory_lags
         corr_supervision_cfg = _cfg_get(pglg, "corr_supervision", {})
         self.corr_supervision_enabled = self.null_correspondence_enabled and bool(_cfg_get(corr_supervision_cfg, "enable", False))
+        positive_cfg = _cfg_get(corr_supervision_cfg, 'offset_positive', {})
+        self.offset_supervision_enabled = bool(_cfg_get(positive_cfg, 'enable', False))
+        self.offset_supervision_weight = float(_cfg_get(positive_cfg, 'weight', 0.002))
+        if self.offset_supervision_enabled and (self.null_correspondence_enabled or self.experiment_variant != 'A2'):
+            raise ValueError('positive offset supervision requires A2 without null')
+        if self.offset_supervision_enabled and not self.offset_supervision_weight > 0:
+            raise ValueError('positive offset supervision weight must be positive')
         corr_loss_cfg = _cfg_get(_cfg_get(cfg, "loss", {}), "corr", {})
         self.corr_loss_weight = float(_cfg_get(corr_loss_cfg, "weight", 0.0))
         corr_stride = _cfg_get(corr_supervision_cfg, "stride", [4, 2])
@@ -199,7 +207,12 @@ class BiEGTrajLGNet(nn.Module):
             )
             if self.corr_supervision_enabled else None
         )
+        self.offset_supervision = (OffsetPositiveLoss(self.trajectory_lags,
+            _cfg_get(corr_cfg, 'frequency_offsets', [-3,-2,-1,0,1,2,3]), stride=corr_stride)
+            if self.offset_supervision_enabled else None)
         corr_enable = bool(plan["correlation"]) if plan is not None else bool(_cfg_get(corr_cfg, "enable", True))
+        if self.offset_supervision_enabled and (not corr_enable or _cfg_get(corr_cfg, 'candidate_score', 'category') != 'shared_correlation'):
+            raise ValueError('positive offset supervision requires the shared correlation reader')
         self.trajectory_correlation = TrajectoryCorrelation(
             in_channels=self.local_channels[self.corr_stage],
             embed_dim=int(_cfg_get(corr_cfg, "embed_dim", 32)),
@@ -221,6 +234,8 @@ class BiEGTrajLGNet(nn.Module):
 
         mixer_cfg = _cfg_get(pglg, "trajectory_mixer", {})
         mixer_enable = bool(plan["mixer"]) if plan is not None else bool(_cfg_get(mixer_cfg, "enable", True))
+        if self.offset_supervision_enabled and not mixer_enable:
+            raise ValueError('positive offset supervision requires the active mixer')
         self.trajectory_mixer = TrajectoryAlignedMixer(
             channels=self.local_channels[self.corr_stage],
             temporal_lags=self.trajectory_lags,
@@ -419,18 +434,24 @@ class BiEGTrajLGNet(nn.Module):
         # the rung (A1) or is ablated, the mixer runs in plain temporal mode
         # (alignment_logits=None) instead of receiving fabricated logits.
         if self._run_ablation("disable_trajectory_alignment") or not self.trajectory_correlation.enable:
+            if self.offset_supervision_enabled and self.training:
+                raise ValueError('cannot supervise an ablated offset reader')
             corr_out: Dict[str, Any] = {}
             mixer_out = self.trajectory_mixer(
                 l3, alignment_logits=None, valid_mask=None
             )
         else:
             corr_out = self.trajectory_correlation(l3)
+            mixer_kwargs = {}
+            if self.offset_supervision_enabled and self.training:
+                mixer_kwargs['capture_alignment_weights'] = True
             mixer_out = self.trajectory_mixer(
                 l3,
                 alignment_logits=corr_out["offset_logits"],
                 valid_mask=corr_out["correlation_valid_mask"],
                 confidence=corr_out.get("trajectory_confidence"),
                 correspondence_probs=corr_out.get("correspondence_probs"),
+                **mixer_kwargs,
             )
         l3_aligned = mixer_out["output"]
 
@@ -495,6 +516,8 @@ class BiEGTrajLGNet(nn.Module):
             "trajectory_correlation": corr_out.get("trajectory_correlation"),
             "trajectory_memory": memory,
         }
+        if self.offset_supervision_enabled and self.training:
+            outputs['offset_probabilities'] = mixer_out['offset_probabilities']
         if self.null_correspondence_enabled and corr_out:
             outputs["correspondence_probs"] = corr_out["correspondence_probs"]
             outputs["non_null_mass"] = mixer_out["non_null_mass"]
@@ -521,6 +544,12 @@ class BiEGTrajLGNet(nn.Module):
             logs.update(corr_logs)
             logs["config_corr_weight"] = loss.new_tensor(self.corr_loss_weight)
             logs["loss_total"] = loss.detach()
+        if self.offset_supervision_enabled and self.training:
+            loss_offset, offset_logs = self.offset_supervision(outputs['offset_probabilities'], line_metadata)
+            loss = loss + self.offset_supervision_weight * loss_offset
+            logs.update(offset_logs)
+            logs['config_offset_weight'] = loss.new_tensor(self.offset_supervision_weight)
+            logs['loss_total'] = loss.detach()
         self.last_loss_logs = logs
         self.last_batch_diagnostics = {
             k: v for k, v in outputs.items()
@@ -537,7 +566,7 @@ class BiEGTrajLGNet(nn.Module):
         result = []
         for item in line_metadata:
             row = dict(item)
-            for name in ("weak_mask", "unknown_mask", "boundary_mask"):
+            for name in ("weak_mask", "unknown_mask", "boundary_mask", "valid_mask"):
                 value = row.get(name)
                 if value is not None:
                     row[name] = value[start:end, :freq_num]
