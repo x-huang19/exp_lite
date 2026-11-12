@@ -1,0 +1,328 @@
+{
+  "provenance": {
+    "geometry_sha256": "8b2cd79aaa59d0f9fbc51f1aec5aaae9022a83995f9c07f5bae9355b6de968d5",
+    "selected_sha256": "17dd489b41f5b998d98fba55c7f12784731bb38d47bffd5e0c5deec911e8e724",
+    "prior_anchor_sha256": "9184f7c7ce079e8355e1cd7c9fda3f3e552be00ec92428b054f1b78e8cd8a1b3",
+    "generator_config_sha256": "db56564d5a4d3e5b1942567f890dd6f96bb256d5a68482475f00c44f0e44e8e9"
+  },
+  "actual_mask_rejected_queries": 0,
+  "by_lag": {
+    "4": {
+      "falling_pairs": 0,
+      "falling_queries": 0,
+      "pairs": 0,
+      "queries": 0,
+      "rising_pairs": 0,
+      "rising_queries": 0,
+      "static_pairs": 0
+    },
+    "8": {
+      "falling_pairs": 0,
+      "falling_queries": 0,
+      "pairs": 0,
+      "queries": 0,
+      "rising_pairs": 0,
+      "rising_queries": 0,
+      "static_pairs": 0
+    },
+    "16": {
+      "falling_pairs": 0,
+      "falling_queries": 0,
+      "pairs": 2,
+      "queries": 3,
+      "rising_pairs": 2,
+      "rising_queries": 3,
+      "static_pairs": 0
+    },
+    "32": {
+      "falling_pairs": 4,
+      "falling_queries": 4,
+      "pairs": 7,
+      "queries": 12,
+      "rising_pairs": 3,
+      "rising_queries": 8,
+      "static_pairs": 0
+    }
+  },
+  "eligible_pairs": 7,
+  "eligible_query_lags": 15,
+  "exclusive_filter_counts": {
+    "16/eligible": 258,
+    "16/frequency_boundary": 54,
+    "16/queries": 2772,
+    "16/query_collision": 468,
+    "16/source_overlap": 1192,
+    "16/source_weak": 696,
+    "16/time_invalid": 104,
+    "32/eligible": 337,
+    "32/frequency_boundary": 46,
+    "32/queries": 2772,
+    "32/query_collision": 599,
+    "32/source_overlap": 1534,
+    "32/time_invalid": 256,
+    "4/eligible": 118,
+    "4/frequency_boundary": 57,
+    "4/queries": 2772,
+    "4/query_collision": 205,
+    "4/source_overlap": 507,
+    "4/source_weak": 1873,
+    "4/time_invalid": 12,
+    "8/eligible": 185,
+    "8/frequency_boundary": 57,
+    "8/queries": 2772,
+    "8/query_collision": 320,
+    "8/source_overlap": 810,
+    "8/source_weak": 1364,
+    "8/time_invalid": 36
+  },
+  "geometry_candidate_pairs": 7,
+  "geometry_candidate_queries": 15,
+  "limitations": "geometry, source activity and C mask only; no physical V attribution; pair counts across lag and direction may overlap",
+  "remaining_pairs": 1080,
+  "rows": [
+    {
+      "eligible": [
+        {
+          "delta_hz": 2.3735923767089844,
+          "lag_seconds": 32,
+          "q_frame": 48,
+          "query_anchor_hz": 62,
+          "query_cell": 31,
+          "same_support": [
+            1,
+            2
+          ],
+          "source_cell": 32,
+          "source_relative_anchor_cells": 1.341278076171875
+        },
+        {
+          "delta_hz": 2.281665802001953,
+          "lag_seconds": 32,
+          "q_frame": 52,
+          "query_anchor_hz": 62,
+          "query_cell": 31,
+          "same_support": [
+            1,
+            2
+          ],
+          "source_cell": 32,
+          "source_relative_anchor_cells": 1.4369621276855469
+        }
+      ],
+      "pair_id": "test:4725103:e0:p468",
+      "pool_index": 468,
+      "scene_seed": 657444178
+    },
+    {
+      "eligible": [
+        {
+          "delta_hz": 1.339202880859375,
+          "lag_seconds": 16,
+          "q_frame": 132,
+          "query_anchor_hz": 244,
+          "query_cell": 122,
+          "same_support": [
+            1,
+            2
+          ],
+          "source_cell": 123,
+          "source_relative_anchor_cells": 1.1021270751953125
+        },
+        {
+          "delta_hz": 1.421783447265625,
+          "lag_seconds": 32,
+          "q_frame": 132,
+          "query_anchor_hz": 244,
+          "query_cell": 122,
+          "same_support": [
+            1,
+            2
+          ],
+          "source_cell": 123,
+          "source_relative_anchor_cells": 1.1434173583984375
+        }
+      ],
+      "pair_id": "test:4725103:e0:p506",
+      "pool_index": 506,
+      "scene_seed": 657792866
+    },
+    {
+      "eligible": [
+        {
+          "delta_hz": -1.2723541259765625,
+          "lag_seconds": 32,
+          "q_frame": 96,
+          "query_anchor_hz": 228,
+          "query_cell": 114,
+          "same_support": [
+            -2,
+            -1
+          ],
+          "source_cell": 112,
+          "source_relative_anchor_cells": -1.0101165771484375
+        }
+      ],
+      "pair_id": "test:4725103:e0:p734",
+      "pool_index": 734,
+      "scene_seed": 659884994
+    },
+    {
+      "eligible": [
+        {
+          "delta_hz": -2.78204345703125,
+          "lag_seconds": 32,
+          "q_frame": 172,
+          "query_anchor_hz": 78,
+          "query_cell": 39,
+          "same_support": [
+            -2,
+            -1
+          ],
+          "source_cell": 37,
+          "source_relative_anchor_cells": -1.4309272766113281
+        }
+      ],
+      "pair_id": "test:4725103:e0:p758",
+      "pool_index": 758,
+      "scene_seed": 660105218
+    },
+    {
+      "eligible": [
+        {
+          "delta_hz": -1.9009628295898438,
+          "lag_seconds": 32,
+          "q_frame": 152,
+          "query_anchor_hz": 32,
+          "query_cell": 16,
+          "same_support": [
+            -2,
+            -1
+          ],
+          "source_cell": 14,
+          "source_relative_anchor_cells": -1.3689336776733398
+        }
+      ],
+      "pair_id": "test:4725103:e0:p1031",
+      "pool_index": 1031,
+      "scene_seed": 662610266
+    },
+    {
+      "eligible": [
+        {
+          "delta_hz": 1.2716064453125,
+          "lag_seconds": 32,
+          "q_frame": 60,
+          "query_anchor_hz": 172,
+          "query_cell": 86,
+          "same_support": [
+            1,
+            2
+          ],
+          "source_cell": 87,
+          "source_relative_anchor_cells": 1.0366439819335938
+        },
+        {
+          "delta_hz": 2.1707763671875,
+          "lag_seconds": 32,
+          "q_frame": 64,
+          "query_anchor_hz": 172,
+          "query_cell": 86,
+          "same_support": [
+            1,
+            2
+          ],
+          "source_cell": 87,
+          "source_relative_anchor_cells": 1.0366439819335938
+        },
+        {
+          "delta_hz": 2.543212890625,
+          "lag_seconds": 32,
+          "q_frame": 68,
+          "query_anchor_hz": 172,
+          "query_cell": 86,
+          "same_support": [
+            1,
+            2
+          ],
+          "source_cell": 87,
+          "source_relative_anchor_cells": 1.0366439819335938
+        },
+        {
+          "delta_hz": 2.1707763671875,
+          "lag_seconds": 16,
+          "q_frame": 72,
+          "query_anchor_hz": 172,
+          "query_cell": 86,
+          "same_support": [
+            1,
+            2
+          ],
+          "source_cell": 87,
+          "source_relative_anchor_cells": 1.0366439819335938
+        },
+        {
+          "delta_hz": 2.1707763671875,
+          "lag_seconds": 32,
+          "q_frame": 72,
+          "query_anchor_hz": 172,
+          "query_cell": 86,
+          "same_support": [
+            1,
+            2
+          ],
+          "source_cell": 87,
+          "source_relative_anchor_cells": 1.0366439819335938
+        },
+        {
+          "delta_hz": 1.2716064453125,
+          "lag_seconds": 16,
+          "q_frame": 76,
+          "query_anchor_hz": 172,
+          "query_cell": 86,
+          "same_support": [
+            1,
+            2
+          ],
+          "source_cell": 87,
+          "source_relative_anchor_cells": 1.0366439819335938
+        },
+        {
+          "delta_hz": 1.2716064453125,
+          "lag_seconds": 32,
+          "q_frame": 76,
+          "query_anchor_hz": 172,
+          "query_cell": 86,
+          "same_support": [
+            1,
+            2
+          ],
+          "source_cell": 87,
+          "source_relative_anchor_cells": 1.0366439819335938
+        }
+      ],
+      "pair_id": "test:4725103:e0:p1316",
+      "pool_index": 1316,
+      "scene_seed": 665225426
+    },
+    {
+      "eligible": [
+        {
+          "delta_hz": -1.5162734985351562,
+          "lag_seconds": 32,
+          "q_frame": 12,
+          "query_anchor_hz": 58,
+          "query_cell": 29,
+          "same_support": [
+            -2,
+            -1
+          ],
+          "source_cell": 27,
+          "source_relative_anchor_cells": -1.0821647644042969
+        }
+      ],
+      "pair_id": "test:4725103:e0:p1320",
+      "pool_index": 1320,
+      "scene_seed": 665262130
+    }
+  ]
+}

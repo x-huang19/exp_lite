@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 import torch
-from src.loss.offset_positive_loss import OffsetPositiveLoss
+from src.loss.offset_positive_loss import OffsetPositiveLoss, _fill_compiled
 from src.module.blocks.trajectory_aligned_mixer import TrajectoryAlignedMixer
 
 
@@ -61,3 +61,38 @@ def test_exact_readout_probabilities_reach_logits_and_empty_batch_is_safe():
 def test_missing_metadata_fails_explicitly():
     with pytest.raises(ValueError,match='metadata'):
         OffsetPositiveLoss([1],[-1,0,1]).targets(None,(1,1,3,8,8))
+
+
+@pytest.mark.skipif(_fill_compiled is None, reason='optional Numba backend unavailable')
+def test_compiled_matches_reference_on_ambiguous_random_tracks():
+    rng=np.random.default_rng(521);obj=OffsetPositiveLoss([1,2],[-2,-1,0,1,2])
+    for _ in range(12):
+        tracks=[]
+        for _ in range(4):
+            t=track(rng.choice([.0,.5,3.,5.5,8.,10.,14.5],size=32)+rng.normal(0,.25,size=32))
+            t['active']=rng.random(32)>.12;t['unknown']=rng.random(32)<.04;t['boundary']=rng.random(32)<.04
+            tracks.append(t)
+        batch=metadata(tracks);batch[0]['valid_mask']=rng.random((32,16))>.03
+        expected=obj._reference_targets(batch,(1,2,5,8,8));actual=obj.targets(batch,(1,2,5,8,8))
+        np.testing.assert_array_equal(expected[0],actual[0]);np.testing.assert_array_equal(expected[1],actual[1]);assert expected[2]==actual[2]
+
+
+@pytest.mark.skipif(_fill_compiled is None, reason='optional Numba backend unavailable')
+def test_actual_probability_loss_gradient_matches_reference(monkeypatch):
+    obj=OffsetPositiveLoss([1],[-1,0,1]);batch=metadata([track(np.full(32,6.))])
+    logits=torch.randn(1,1,3,8,8,requires_grad=True)
+    other=logits.detach().clone().requires_grad_()
+    new_loss,_=obj(torch.softmax(logits,dim=2),batch)
+    monkeypatch.setattr(obj,'targets',obj._reference_targets)
+    old_loss,_=obj(torch.softmax(other,dim=2),batch)
+    new_loss.backward();old_loss.backward()
+    assert torch.equal(new_loss,old_loss) and torch.equal(logits.grad,other.grad)
+
+
+def test_unavailable_numba_uses_reference(monkeypatch):
+    import src.loss.offset_positive_loss as module
+    obj=OffsetPositiveLoss([1],[-1,0,1]);batch=metadata([track(np.full(32,6.))]);shape=(1,1,3,8,8)
+    expected=obj._reference_targets(batch,shape)
+    monkeypatch.setattr(module,'_fill_compiled',None)
+    actual=obj.targets(batch,shape)
+    np.testing.assert_array_equal(actual[0],expected[0]);np.testing.assert_array_equal(actual[1],expected[1]);assert actual[2]==expected[2]

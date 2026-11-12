@@ -2,6 +2,11 @@
 import numpy as np
 import torch
 
+try:
+    from src.loss.offset_positive_numba import fill as _fill_compiled
+except ImportError:
+    _fill_compiled = None
+
 
 class OffsetPositiveLoss:
     """Soft physical displacement, with conservative component ambiguity masks.
@@ -19,6 +24,37 @@ class OffsetPositiveLoss:
             raise ValueError('invalid lag/offset coordinates')
 
     def targets(self,metadata,shape):
+        if _fill_compiled is None:
+            return self._reference_targets(metadata,shape)
+        b,nlag,nout,tc,fc=shape
+        if nlag!=len(self.lags) or nout!=len(self.offsets):raise ValueError('offset probability shape mismatch')
+        if metadata is None or len(metadata)!=b:raise ValueError('one metadata record per sample is required')
+        labels=np.zeros((b,nlag,nout,tc,fc),dtype=np.float32);mask=np.zeros((b,nlag,tc,fc),dtype=bool)
+        counts=np.zeros(8,dtype=np.int64);frames=tc*self.st
+        for bi,item in enumerate(metadata):
+            if item is None or 'line_tracks' not in item:raise ValueError('missing line_tracks metadata')
+            tracks=item['line_tracks']
+            if not tracks:continue
+            valid=np.asarray(item.get('valid_mask'),dtype=bool)
+            if valid.shape!=(frames,fc*self.sf):raise ValueError('metadata valid_mask shape mismatch')
+            origin=float(item.get('frequency_origin_hz',0.))
+            if float(item.get('frequency_resolution_hz',1.))!=1.:raise ValueError('expected 1Hz input grid')
+            rows=[]
+            for track in tracks:
+                freq=np.asarray(track['f_emit_hz'],dtype=np.float64);active=np.asarray(track['active'],dtype=bool)
+                unknown=np.asarray(track['unknown'],dtype=bool);boundary=np.asarray(track['boundary'],dtype=bool)
+                if any(len(x)!=frames for x in (freq,active,unknown,boundary)):raise ValueError('track length mismatch')
+                if not np.isfinite(freq).all():raise ValueError('track frequencies must be finite')
+                rows.append((freq,active,unknown,boundary))
+            arrays=[np.stack([r[i] for r in rows]) for i in range(4)]
+            _fill_compiled(*arrays,valid,origin,np.asarray(self.lags,dtype=np.int64),
+                           np.asarray(self.offsets,dtype=np.int64),self.st,self.sf,labels[bi],mask[bi],counts)
+        counts[1]=int(mask.sum())
+        keys=('candidate','positive','mixed_or_inactive','unknown_or_boundary','invalid_mask',
+              'query_conflict','source_conflict','outside_search')
+        return labels,mask,dict(zip(keys,map(int,counts)))
+
+    def _reference_targets(self,metadata,shape):
         b,nlag,nout,tc,fc=shape
         if nlag!=len(self.lags) or nout!=len(self.offsets):raise ValueError('offset probability shape mismatch')
         if metadata is None or len(metadata)!=b:raise ValueError('one metadata record per sample is required')
