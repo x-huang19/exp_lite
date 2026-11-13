@@ -1,0 +1,1309 @@
+{
+  "coverage": {
+    "by_lag": {
+      "16": {
+        "all_component_positive_query_lags": 75567,
+        "target_off_intersecting_query_lags": 110,
+        "target_off_positive": 0,
+        "target_weak_accepted": 193,
+        "target_weak_alone_positive": 396,
+        "target_weak_full_block_query_lags": 230,
+        "target_weak_intersecting_query_lags": 396,
+        "target_weak_neighbor_conflict": 120,
+        "target_weak_nonzero_offset_mass": 193,
+        "target_weak_other_conflict": 83,
+        "target_weak_zero_absent_at_source_anchor": 1,
+        "target_weak_zero_absent_entire_source_block": 1
+      },
+      "32": {
+        "all_component_positive_query_lags": 69998,
+        "target_off_intersecting_query_lags": 106,
+        "target_off_positive": 0,
+        "target_weak_accepted": 173,
+        "target_weak_alone_positive": 373,
+        "target_weak_full_block_query_lags": 219,
+        "target_weak_intersecting_query_lags": 373,
+        "target_weak_neighbor_conflict": 121,
+        "target_weak_nonzero_offset_mass": 173,
+        "target_weak_other_conflict": 79,
+        "target_weak_zero_absent_at_source_anchor": 7,
+        "target_weak_zero_absent_entire_source_block": 7
+      },
+      "4": {
+        "all_component_positive_query_lags": 79712,
+        "target_off_intersecting_query_lags": 113,
+        "target_off_positive": 0,
+        "target_weak_accepted": 192,
+        "target_weak_alone_positive": 404,
+        "target_weak_full_block_query_lags": 237,
+        "target_weak_intersecting_query_lags": 404,
+        "target_weak_neighbor_conflict": 126,
+        "target_weak_nonzero_offset_mass": 192,
+        "target_weak_other_conflict": 86,
+        "target_weak_zero_absent_at_source_anchor": 0,
+        "target_weak_zero_absent_entire_source_block": 0
+      },
+      "8": {
+        "all_component_positive_query_lags": 78330,
+        "target_off_intersecting_query_lags": 112,
+        "target_off_positive": 0,
+        "target_weak_accepted": 194,
+        "target_weak_alone_positive": 401,
+        "target_weak_full_block_query_lags": 235,
+        "target_weak_intersecting_query_lags": 401,
+        "target_weak_neighbor_conflict": 123,
+        "target_weak_nonzero_offset_mass": 194,
+        "target_weak_other_conflict": 84,
+        "target_weak_zero_absent_at_source_anchor": 0,
+        "target_weak_zero_absent_entire_source_block": 0
+      }
+    },
+    "curriculum": {
+      "0": {
+        "mixed": false,
+        "snr": -20,
+        "snr_range": [
+          -28,
+          -19
+        ]
+      },
+      "13": {
+        "mixed": false,
+        "snr": -28,
+        "snr_range": [
+          -28,
+          -19
+        ]
+      },
+      "26": {
+        "mixed": true,
+        "snr": -20,
+        "snr_range": [
+          -28,
+          -19
+        ]
+      }
+    },
+    "distinct_sampled_pairs_by_lag": {
+      "16": {
+        "neighbor_conflict": 36,
+        "other_conflict": 30,
+        "target_weak_accepted": 62,
+        "target_weak_intersecting": 123,
+        "zero_absent_entire_source_block": 1
+      },
+      "32": {
+        "neighbor_conflict": 34,
+        "other_conflict": 32,
+        "target_weak_accepted": 57,
+        "target_weak_intersecting": 118,
+        "zero_absent_entire_source_block": 2
+      },
+      "4": {
+        "neighbor_conflict": 38,
+        "other_conflict": 33,
+        "target_weak_accepted": 62,
+        "target_weak_intersecting": 124
+      },
+      "8": {
+        "neighbor_conflict": 38,
+        "other_conflict": 33,
+        "target_weak_accepted": 64,
+        "target_weak_intersecting": 124
+      }
+    },
+    "epochs": [
+      0,
+      13,
+      26
+    ],
+    "limitations": "reconstructed deterministic dataset-index sample, not full training log or count of independent trajectories; target+neighbor attribution isolates that conflict only; curriculum SNR does not change geometry",
+    "sampled_by_epoch": 100,
+    "sampled_indices": 300,
+    "seconds": 43.69456353900023,
+    "unique_pairs_by_epoch": {
+      "0": 98,
+      "13": 100,
+      "26": 99
+    },
+    "variants": {
+      "A": 91,
+      "B": 69,
+      "C": 55,
+      "D": 32,
+      "H0": 53
+    }
+  },
+  "formal": {
+    "formal_360": {
+      "limits": "conditional common MAE is only over matched intersection; ambiguity means candidate also lies within another active truth tolerance; source strata select pairs with at least one qualifying query, not only qualifying frames; no natural-prevalence interpretation",
+      "pair_count": 360,
+      "table": [
+        {
+          "ci95": [
+            -0.00798611111111111,
+            0.016710069444444444
+          ],
+          "control": 0.11167534722222222,
+          "delta": 0.004383680555555556,
+          "metric": "weak_recall",
+          "pairs": 360,
+          "supervised": 0.11605902777777778
+        },
+        {
+          "ci95": [
+            -0.001345486111111111,
+            0.019445529513888872
+          ],
+          "control": 0.05017361111111111,
+          "delta": 0.008723958333333334,
+          "metric": "attributable_weak_recall",
+          "pairs": 360,
+          "supervised": 0.05889756944444444
+        },
+        {
+          "ci95": [
+            -0.010980902777777777,
+            0.001953125
+          ],
+          "control": 0.06150173611111111,
+          "delta": -0.004340277777777778,
+          "metric": "ambiguous_weak_fraction",
+          "pairs": 360,
+          "supervised": 0.05716145833333333
+        },
+        {
+          "ci95": [
+            -0.006076388888888889,
+            0.028732638888888887
+          ],
+          "control": 0.15008680555555556,
+          "delta": 0.010850694444444444,
+          "metric": "C_weak_recall",
+          "pairs": 360,
+          "supervised": 0.1609375
+        },
+        {
+          "ci95": [
+            -0.004861111111111111,
+            0.019273003472222192
+          ],
+          "control": 0.033680555555555554,
+          "delta": 0.006944444444444444,
+          "metric": "C_both",
+          "pairs": 360,
+          "supervised": 0.040625
+        },
+        {
+          "ci95": [
+            -0.0035590277777777777,
+            0.016666666666666666
+          ],
+          "control": 0.021180555555555557,
+          "delta": 0.005729166666666666,
+          "metric": "C_both_attributable",
+          "pairs": 360,
+          "supervised": 0.026909722222222224
+        },
+        {
+          "ci95": [
+            0.005989583333333334,
+            0.03715277777777778
+          ],
+          "control": 0.1618923611111111,
+          "delta": 0.02065972222222222,
+          "metric": "C_neighbor_weak_frames",
+          "pairs": 360,
+          "supervised": 0.18255208333333334
+        },
+        {
+          "ci95": [
+            -0.0013020833333333333,
+            0.010134548611111112
+          ],
+          "control": 0.17341579861111112,
+          "delta": 0.0040581597222222225,
+          "metric": "C_neighbor_all_frames",
+          "pairs": 360,
+          "supervised": 0.17747395833333332
+        },
+        {
+          "ci95": [
+            -0.09970285841328204,
+            0.02983695001839697
+          ],
+          "control": 1.0371540280943337,
+          "delta": -0.028946768522407698,
+          "metric": "common_weak_mae_hz",
+          "pairs": 67,
+          "supervised": 1.0082072595719258
+        },
+        {
+          "ci95": [
+            -0.01171875,
+            0.011805555555555555
+          ],
+          "control": 0.06267361111111111,
+          "delta": 0.00026041666666666666,
+          "metric": "true_off_false_fill",
+          "pairs": 360,
+          "supervised": 0.06293402777777778
+        },
+        {
+          "ci95": [
+            -0.0006441127467119068,
+            -0.0003980581402739962
+          ],
+          "control": 0.021735561456207177,
+          "delta": -0.0005209621092751834,
+          "metric": "background_pixel_far",
+          "pairs": 360,
+          "supervised": 0.021214599346931998
+        },
+        {
+          "ci95": [
+            -0.008333333333333333,
+            0.0
+          ],
+          "control": 0.7138888888888889,
+          "delta": -0.002777777777777778,
+          "metric": "h0_scene_alarm",
+          "pairs": 360,
+          "supervised": 0.7111111111111111
+        }
+      ],
+      "thresholds": {
+        "control": 0.7812,
+        "supervised": 0.7927
+      },
+      "uncertainty": "bootstrap independent pair IDs, 10000 draws, seed20261026; not frames"
+    },
+    "legacy_120": {
+      "limits": "conditional common MAE is only over matched intersection; ambiguity means candidate also lies within another active truth tolerance; source strata select pairs with at least one qualifying query, not only qualifying frames; no natural-prevalence interpretation",
+      "pair_count": 120,
+      "table": [
+        {
+          "ci95": [
+            -0.0375,
+            0.004166666666666667
+          ],
+          "control": 0.2833333333333333,
+          "delta": -0.015625,
+          "metric": "weak_recall",
+          "pairs": 120,
+          "supervised": 0.2677083333333333
+        },
+        {
+          "ci95": [
+            -0.025,
+            0.0
+          ],
+          "control": 0.027083333333333334,
+          "delta": -0.010416666666666666,
+          "metric": "attributable_weak_recall",
+          "pairs": 120,
+          "supervised": 0.016666666666666666
+        },
+        {
+          "ci95": [
+            -0.022916666666666665,
+            0.0125
+          ],
+          "control": 0.25625,
+          "delta": -0.005208333333333333,
+          "metric": "ambiguous_weak_fraction",
+          "pairs": 120,
+          "supervised": 0.25104166666666666
+        },
+        {
+          "ci95": [
+            -0.035416666666666666,
+            0.027083333333333334
+          ],
+          "control": 0.4583333333333333,
+          "delta": -0.00625,
+          "metric": "C_weak_recall",
+          "pairs": 120,
+          "supervised": 0.45208333333333334
+        },
+        {
+          "ci95": [
+            -0.0125,
+            0.0
+          ],
+          "control": 0.020833333333333332,
+          "delta": -0.004166666666666667,
+          "metric": "C_both",
+          "pairs": 120,
+          "supervised": 0.016666666666666666
+        },
+        {
+          "ci95": [
+            -0.0125,
+            0.0
+          ],
+          "control": 0.0125,
+          "delta": -0.004166666666666667,
+          "metric": "C_both_attributable",
+          "pairs": 120,
+          "supervised": 0.008333333333333333
+        },
+        {
+          "ci95": [
+            -0.041666666666666664,
+            0.004166666666666667
+          ],
+          "control": 0.15208333333333332,
+          "delta": -0.014583333333333334,
+          "metric": "C_neighbor_weak_frames",
+          "pairs": 120,
+          "supervised": 0.1375
+        },
+        {
+          "ci95": [
+            -0.00869140625,
+            0.001009928385416655
+          ],
+          "control": 0.1509765625,
+          "delta": -0.0034505208333333332,
+          "metric": "C_neighbor_all_frames",
+          "pairs": 120,
+          "supervised": 0.14752604166666666
+        },
+        {
+          "ci95": [
+            0.0,
+            0.06132075471698113
+          ],
+          "control": 0.9534640282205065,
+          "delta": 0.02122641509433962,
+          "metric": "common_weak_mae_hz",
+          "pairs": 53,
+          "supervised": 0.9746904433148461
+        },
+        {
+          "ci95": [
+            -0.041666666666666664,
+            0.0
+          ],
+          "control": 0.03333333333333333,
+          "delta": -0.016666666666666666,
+          "metric": "true_off_false_fill",
+          "pairs": 120,
+          "supervised": 0.016666666666666666
+        },
+        {
+          "ci95": [
+            -9.428235237172132e-05,
+            -1.8038437010463666e-06
+          ],
+          "control": 0.0008565487760344802,
+          "delta": -4.6954222463559663e-05,
+          "metric": "background_pixel_far",
+          "pairs": 120,
+          "supervised": 0.0008095945535709206
+        },
+        {
+          "ci95": [
+            -0.016666666666666666,
+            0.041666666666666664
+          ],
+          "control": 0.016666666666666666,
+          "delta": 0.008333333333333333,
+          "metric": "h0_scene_alarm",
+          "pairs": 120,
+          "supervised": 0.025
+        }
+      ],
+      "thresholds": {
+        "control": 0.7812,
+        "supervised": 0.7927
+      },
+      "uncertainty": "bootstrap independent pair IDs, 10000 draws, seed20261026; not frames"
+    }
+  },
+  "gate": {
+    "checks": {
+      "control": {
+        "cached_full_logits_exact": true,
+        "decoder_identity_exact": true,
+        "parameters_unchanged": true,
+        "samples": 160
+      },
+      "supervised": {
+        "cached_full_logits_exact": true,
+        "decoder_identity_exact": true,
+        "parameters_unchanged": true,
+        "samples": 160
+      }
+    },
+    "limits": "validation development set; local L1 includes temporal convolutions and global GroupNorm and is not instantaneous; this inference-only fixed gate is not a trained model; lower off alone is not success",
+    "seconds": 15.6747665629955,
+    "summary": {
+      "control": {
+        "both_C": {
+          "delta": 0.0,
+          "delta_ci95": [
+            0.0,
+            0.0
+          ],
+          "gated": 0.0,
+          "original": 0.0,
+          "pairs": 32,
+          "pairs_changed": 0
+        },
+        "clear_coverage": {
+          "delta": -0.08447265625,
+          "delta_ci95": [
+            -0.152593994140625,
+            -0.0303955078125
+          ],
+          "gated": 0.010986328125,
+          "original": 0.095458984375,
+          "pairs": 32,
+          "pairs_changed": 11
+        },
+        "event_gate": {
+          "B": 0.02721363462478621,
+          "B_greater_pairs": 20,
+          "B_lower_pairs": 12,
+          "B_minus_D": 6.171726818138268e-05,
+          "D": 0.027151917356604827,
+          "delta_ci95": [
+            -1.5890074018898302e-05,
+            0.00014756359619241247
+          ]
+        },
+        "h0_alarm": {
+          "delta": 0.0,
+          "delta_ci95": [
+            0.0,
+            0.0
+          ],
+          "gated": 0.0,
+          "original": 0.0,
+          "pairs": 32,
+          "pairs_changed": 0
+        },
+        "neighbor_C": {
+          "delta": -0.16015625,
+          "delta_ci95": [
+            -0.302734375,
+            -0.0390625
+          ],
+          "gated": 0.181640625,
+          "original": 0.341796875,
+          "pairs": 32,
+          "pairs_changed": 8
+        },
+        "off_D": {
+          "delta": -0.03125,
+          "delta_ci95": [
+            -0.09375,
+            0.0
+          ],
+          "gated": 0.0,
+          "original": 0.03125,
+          "pairs": 32,
+          "pairs_changed": 1
+        },
+        "weak_B": {
+          "delta": -0.09375,
+          "delta_ci95": [
+            -0.21875,
+            0.0
+          ],
+          "gated": 0.0,
+          "original": 0.09375,
+          "pairs": 32,
+          "pairs_changed": 3
+        },
+        "weak_C": {
+          "delta": -0.0703125,
+          "delta_ci95": [
+            -0.15625,
+            -0.0078125
+          ],
+          "gated": 0.21875,
+          "original": 0.2890625,
+          "pairs": 32,
+          "pairs_changed": 4
+        }
+      },
+      "supervised": {
+        "both_C": {
+          "delta": 0.0,
+          "delta_ci95": [
+            0.0,
+            0.0
+          ],
+          "gated": 0.0,
+          "original": 0.0,
+          "pairs": 32,
+          "pairs_changed": 0
+        },
+        "clear_coverage": {
+          "delta": -0.0780029296875,
+          "delta_ci95": [
+            -0.1446533203125,
+            -0.0252685546875
+          ],
+          "gated": 0.0081787109375,
+          "original": 0.086181640625,
+          "pairs": 32,
+          "pairs_changed": 10
+        },
+        "event_gate": {
+          "B": 0.02704635764894192,
+          "B_greater_pairs": 20,
+          "B_lower_pairs": 12,
+          "B_minus_D": 4.1717130443430506e-05,
+          "D": 0.02700464051849849,
+          "delta_ci95": [
+            -3.876363689414575e-05,
+            0.0001290716145376791
+          ]
+        },
+        "h0_alarm": {
+          "delta": 0.0,
+          "delta_ci95": [
+            0.0,
+            0.0
+          ],
+          "gated": 0.0,
+          "original": 0.0,
+          "pairs": 32,
+          "pairs_changed": 0
+        },
+        "neighbor_C": {
+          "delta": -0.1953125,
+          "delta_ci95": [
+            -0.328125,
+            -0.078125
+          ],
+          "gated": 0.1640625,
+          "original": 0.359375,
+          "pairs": 32,
+          "pairs_changed": 8
+        },
+        "off_D": {
+          "delta": 0.0,
+          "delta_ci95": [
+            0.0,
+            0.0
+          ],
+          "gated": 0.0,
+          "original": 0.0,
+          "pairs": 32,
+          "pairs_changed": 0
+        },
+        "weak_B": {
+          "delta": -0.07421875,
+          "delta_ci95": [
+            -0.16796875,
+            0.0
+          ],
+          "gated": 0.0,
+          "original": 0.07421875,
+          "pairs": 32,
+          "pairs_changed": 3
+        },
+        "weak_C": {
+          "delta": -0.0703125,
+          "delta_ci95": [
+            -0.15625,
+            0.0
+          ],
+          "gated": 0.21875,
+          "original": 0.2890625,
+          "pairs": 32,
+          "pairs_changed": 3
+        }
+      }
+    }
+  },
+  "gate_launch": {
+    "DO_NOT_RELAUNCH": true,
+    "cache_split": "validation",
+    "decision_rule": "examine B-D gate separation and pair-equal off, weak, clear, neighbor and H0 changes; do not train if suppression is indiscriminate or harms weak/clear without compensating evidence",
+    "intervention": "g=avg_pool_4x2(sigmoid(L1 local logits)); decoder L3=drift+g*(original_L3-drift)",
+    "models": {
+      "control": {
+        "checkpoint_sha256": "bfe5ff9d15c9321d8dda3270b9f63809af124e14a8d2c7205f29b3300162d90f",
+        "config_sha256": "5ca396d6b96525f91ed356f062e3be43b039c392f284b64b3881eeb967a6846b",
+        "threshold": 0.7812
+      },
+      "supervised": {
+        "checkpoint_sha256": "5ed6748331713b682c98dd59e9c5d4f4a95841e02ab1f45ffb635c36a226680b",
+        "config_sha256": "b72b5761569c06e4f99ee9077d1d819e9dce40ac77a7de75ef9fe6cdcfc14243",
+        "threshold": 0.7927
+      }
+    },
+    "pair_ids": [
+      "val:4725102:e0:p0",
+      "val:4725102:e0:p1",
+      "val:4725102:e0:p2",
+      "val:4725102:e0:p3",
+      "val:4725102:e0:p4",
+      "val:4725102:e0:p5",
+      "val:4725102:e0:p6",
+      "val:4725102:e0:p7",
+      "val:4725102:e0:p8",
+      "val:4725102:e0:p9",
+      "val:4725102:e0:p10",
+      "val:4725102:e0:p11",
+      "val:4725102:e0:p12",
+      "val:4725102:e0:p13",
+      "val:4725102:e0:p14",
+      "val:4725102:e0:p15",
+      "val:4725102:e0:p16",
+      "val:4725102:e0:p17",
+      "val:4725102:e0:p18",
+      "val:4725102:e0:p19",
+      "val:4725102:e0:p20",
+      "val:4725102:e0:p21",
+      "val:4725102:e0:p22",
+      "val:4725102:e0:p23",
+      "val:4725102:e0:p24",
+      "val:4725102:e0:p25",
+      "val:4725102:e0:p26",
+      "val:4725102:e0:p27",
+      "val:4725102:e0:p28",
+      "val:4725102:e0:p29",
+      "val:4725102:e0:p30",
+      "val:4725102:e0:p31"
+    ],
+    "pgid": 133423,
+    "pid": 133423,
+    "selection_rule": "same first 32 validation pairs, no prediction-based selection",
+    "selection_sha256": "9ce6598c9b98a6ee61c7347f8faa36b28c35cedd4253b271a6ad3036a60a3f70",
+    "start_unix": 1794558557.600125
+  },
+  "input_sha256": {
+    "coverage": "2e9c57b5caa2556c6f33611aa4209b34e9157c4b160c5c7ab19741b03df128c8",
+    "coverage_plan": "16881c3c4d6245a9a80765f2e49258633ccca10bbd922f6e3aba15de013f103c",
+    "formal_360": "228b490198c25c63da9a6420e0ea1f37e880f8245d04639367fbea86eac6d3fb",
+    "gate": "e424447cd1dad86a10e3bed4246a85ee2fdc1ca4eeedd732e043bb1a8b868abd",
+    "gate_launch": "54446fa3ecbc657b464a86094a84a4eeae016dd289603a9065b1b186010b1db7",
+    "legacy_120": "c5b9cc3a8ef0df9622cfa22d0d0be07d8fb03f38b55c2e54994fe677ce69e509",
+    "local": "e48d14c30651492e805ba1dca99f672d8e54d0384069600763b1d4f4b80e98bc",
+    "pressure": "cb6cc698ed0fed6cd33b290a4e32c0676b5d2c5d2c6de439028a4e9b24c2a9b7",
+    "temporal": "3f3a05c852e0b05e3e55bfa00808567cadd3a3200f8c2c6e908f5061af5a9452"
+  },
+  "local": {
+    "frames": 344,
+    "limits": "validation development subset; target coordinates from GT only for offline summaries; local peak contains background and other lines; not a source-power estimate or proof of separability of the whole input",
+    "off_positive_labels": 0,
+    "pairs": 32,
+    "summary": {
+      "control": {
+        "B_hit": 0.09375,
+        "B_prob_peak": 0.5102503730158787,
+        "D_hit": 0.03125,
+        "D_prob_peak": 0.5101546222285833
+      },
+      "equalized_bin": {
+        "B": 0.27271232653947663,
+        "B_greater_pairs": 17,
+        "B_lower_pairs": 15,
+        "D": 0.27133759042044403,
+        "difference": 0.0013747361190326046,
+        "difference_ci95": [
+          -0.00196568083611055,
+          0.004814054848156956
+        ]
+      },
+      "equalized_peak": {
+        "B": 0.4033442741347244,
+        "B_greater_pairs": 23,
+        "B_lower_pairs": 9,
+        "D": 0.3966547009331407,
+        "difference": 0.006689573201583698,
+        "difference_ci95": [
+          0.0031073459573235595,
+          0.010584059160464676
+        ]
+      },
+      "linear_bin": {
+        "B": 945.9594744220376,
+        "B_greater_pairs": 16,
+        "B_lower_pairs": 16,
+        "D": 944.9781404659152,
+        "difference": 0.9813339561223984,
+        "difference_ci95": [
+          -6.5625531282275915,
+          10.390683991089452
+        ]
+      },
+      "linear_peak": {
+        "B": 1342.69252961874,
+        "B_greater_pairs": 19,
+        "B_lower_pairs": 13,
+        "D": 1338.1592265367508,
+        "difference": 4.533303081989288,
+        "difference_ci95": [
+          -1.7593277551233768,
+          13.697495935112235
+        ]
+      },
+      "raw_minmax_bin": {
+        "B": 0.33811402111496136,
+        "B_greater_pairs": 16,
+        "B_lower_pairs": 16,
+        "D": 0.3370854541562949,
+        "difference": 0.001028566958666488,
+        "difference_ci95": [
+          -0.0025873033975130967,
+          0.006535646933616588
+        ]
+      },
+      "raw_minmax_peak": {
+        "B": 0.47895913317915983,
+        "B_greater_pairs": 20,
+        "B_lower_pairs": 12,
+        "D": 0.47634949892380973,
+        "difference": 0.0026096342553501017,
+        "difference_ci95": [
+          -0.0006979624411542317,
+          0.007929883284668903
+        ]
+      },
+      "supervised": {
+        "B_hit": 0.07421875,
+        "B_prob_peak": 0.5041320855088998,
+        "D_hit": 0.0,
+        "D_prob_peak": 0.5040105004882207
+      }
+    },
+    "weak_positive_labels": 344
+  },
+  "pressure": {
+    "by_lag": {
+      "16": {
+        "control": {
+          "lag_weight": 0.6794070713222027,
+          "neighbor_mass": 0.20597547758370638,
+          "same_mass": 0.3371489495038986
+        },
+        "supervised": {
+          "lag_weight": 0.6564175523817539,
+          "neighbor_mass": 0.21714544744463637,
+          "same_mass": 0.6731922551989555
+        }
+      },
+      "32": {
+        "control": {
+          "lag_weight": 0.16305289044976234,
+          "neighbor_mass": 0.1215886976569891,
+          "same_mass": 0.3914339616894722
+        },
+        "supervised": {
+          "lag_weight": 0.29940770380198956,
+          "neighbor_mass": 0.0056051642168313265,
+          "same_mass": 0.822360597550869
+        }
+      },
+      "4": {
+        "control": {
+          "lag_weight": 0.02060551126487553,
+          "neighbor_mass": 0.2147072460502386,
+          "same_mass": 0.3039707988500595
+        },
+        "supervised": {
+          "lag_weight": 0.004840809954657743,
+          "neighbor_mass": 0.6841483184980461,
+          "same_mass": 0.10102406656369567
+        }
+      },
+      "8": {
+        "control": {
+          "lag_weight": 0.01636434478132287,
+          "neighbor_mass": 0.17192188929766417,
+          "same_mass": 0.24891029484570026
+        },
+        "supervised": {
+          "lag_weight": 0.00031473939770876314,
+          "neighbor_mass": 0.3339906571927713,
+          "same_mass": 0.2877063360065222
+        }
+      }
+    },
+    "limits": "synthetic 3Hz stress, 8 pairs per lag; source support is not V purity",
+    "metrics": {
+      "both_C": {
+        "control": 0.890625,
+        "delta": -0.1171875,
+        "delta_ci95": [
+          -0.234375,
+          0.0078125
+        ],
+        "pairs": 32,
+        "supervised": 0.7734375
+      },
+      "clear_coverage": {
+        "control": 0.98974609375,
+        "delta": -0.014892578125,
+        "delta_ci95": [
+          -0.0269775390625,
+          -0.00439453125
+        ],
+        "pairs": 32,
+        "supervised": 0.974853515625
+      },
+      "h0_alarm": {
+        "control": 0.03125,
+        "delta": -0.03125,
+        "delta_ci95": [
+          -0.09375,
+          0.0
+        ],
+        "pairs": 32,
+        "supervised": 0.0
+      },
+      "neighbor_C": {
+        "control": 0.984375,
+        "delta": -0.0078125,
+        "delta_ci95": [
+          -0.03125,
+          0.015625
+        ],
+        "pairs": 32,
+        "supervised": 0.9765625
+      },
+      "off_D": {
+        "control": 0.90625,
+        "delta": -0.015625,
+        "delta_ci95": [
+          -0.0625,
+          0.0234375
+        ],
+        "pairs": 32,
+        "supervised": 0.890625
+      },
+      "weak_BC": {
+        "control": 0.91796875,
+        "delta": -0.0703125,
+        "delta_ci95": [
+          -0.12109375,
+          -0.01953125
+        ],
+        "pairs": 32,
+        "supervised": 0.84765625
+      },
+      "weak_C": {
+        "control": 0.90625,
+        "delta": -0.109375,
+        "delta_ci95": [
+          -0.2265625,
+          0.0078125
+        ],
+        "pairs": 32,
+        "supervised": 0.796875
+      }
+    }
+  },
+  "seed_check": {
+    "limits": "seed separation, not evidence about unobserved real-world recording overlap; all backgrounds synthetic",
+    "noise_seed_overlaps": {
+      "diagnostic_360__legacy_120": 0,
+      "diagnostic_360__stress_32": 0,
+      "legacy_120__stress_32": 0,
+      "train_27_epochs__diagnostic_360": 0,
+      "train_27_epochs__legacy_120": 0,
+      "train_27_epochs__stress_32": 0,
+      "train_27_epochs__validation": 0,
+      "validation__diagnostic_360": 0,
+      "validation__legacy_120": 0,
+      "validation__stress_32": 0
+    },
+    "scene_seed_overlaps": {
+      "diagnostic_360__legacy_120": 0,
+      "diagnostic_360__stress_32": 0,
+      "legacy_120__stress_32": 0,
+      "train_27_epochs__diagnostic_360": 0,
+      "train_27_epochs__legacy_120": 0,
+      "train_27_epochs__stress_32": 0,
+      "train_27_epochs__validation": 0,
+      "validation__diagnostic_360": 0,
+      "validation__legacy_120": 0,
+      "validation__stress_32": 0
+    },
+    "unique_scene_seeds": {
+      "diagnostic_360": 360,
+      "legacy_120": 120,
+      "stress_32": 32,
+      "train_27_epochs": 102060,
+      "validation": 120
+    }
+  },
+  "temporal": {
+    "legacy_test": {
+      "active_longest_miss_seconds": {
+        "baseline": {
+          "ci95": [
+            139.12394773600207,
+            162.52111663635296
+          ],
+          "mean": 150.75351185379063,
+          "pairs": 120
+        },
+        "paired_delta": {
+          "ci95": [
+            0.929854348187964,
+            3.5564225979100956
+          ],
+          "mean": 2.195260730141656,
+          "pairs": 120
+        },
+        "treatment": {
+          "ci95": [
+            141.42783577760602,
+            164.53788819074043
+          ],
+          "mean": 152.94877258393228,
+          "pairs": 120
+        }
+      },
+      "both": {
+        "baseline": {
+          "ci95": [
+            0.0,
+            0.05
+          ],
+          "mean": 0.020833333333333332,
+          "pairs": 120
+        },
+        "paired_delta": {
+          "ci95": [
+            -0.0125,
+            0.0
+          ],
+          "mean": -0.004166666666666667,
+          "pairs": 120
+        },
+        "treatment": {
+          "ci95": [
+            0.0,
+            0.041666666666666664
+          ],
+          "mean": 0.016666666666666666,
+          "pairs": 120
+        }
+      },
+      "both_confirmed": {
+        "baseline": {
+          "ci95": [
+            0.0,
+            0.03333333333333333
+          ],
+          "mean": 0.0125,
+          "pairs": 120
+        },
+        "paired_delta": {
+          "ci95": [
+            -0.0125,
+            0.0
+          ],
+          "mean": -0.004166666666666667,
+          "pairs": 120
+        },
+        "treatment": {
+          "ci95": [
+            0.0,
+            0.025
+          ],
+          "mean": 0.008333333333333333,
+          "pairs": 120
+        }
+      },
+      "line_coverage": {
+        "baseline": {
+          "ci95": [
+            0.27016012936352257,
+            0.3514972497226119
+          ],
+          "mean": 0.3111877859218416,
+          "pairs": 120
+        },
+        "paired_delta": {
+          "ci95": [
+            -0.008213888739884332,
+            -0.0014104312900243372
+          ],
+          "mean": -0.004754343831245116,
+          "pairs": 120
+        },
+        "treatment": {
+          "ci95": [
+            0.2660173067179647,
+            0.3462913653843526
+          ],
+          "mean": 0.3064334420905965,
+          "pairs": 120
+        }
+      },
+      "off_false_fill": {
+        "baseline": {
+          "ci95": [
+            0.008333333333333333,
+            0.06666666666666667
+          ],
+          "mean": 0.03333333333333333,
+          "pairs": 120
+        },
+        "paired_delta": {
+          "ci95": [
+            -0.041666666666666664,
+            0.0
+          ],
+          "mean": -0.016666666666666666,
+          "pairs": 120
+        },
+        "treatment": {
+          "ci95": [
+            0.0,
+            0.041666666666666664
+          ],
+          "mean": 0.016666666666666666,
+          "pairs": 120
+        }
+      },
+      "target_coverage": {
+        "baseline": {
+          "ci95": [
+            0.15140871526215424,
+            0.23439149372062773
+          ],
+          "mean": 0.19063958321488042,
+          "pairs": 120
+        },
+        "paired_delta": {
+          "ci95": [
+            -0.007454294768070032,
+            0.0021684298106705953
+          ],
+          "mean": -0.002469093484828879,
+          "pairs": 120
+        },
+        "treatment": {
+          "ci95": [
+            0.1489514283194098,
+            0.23151877282066669
+          ],
+          "mean": 0.18817048973005157,
+          "pairs": 120
+        }
+      },
+      "target_longest_miss_seconds": {
+        "baseline": {
+          "ci95": [
+            167.72677083333332,
+            190.26671875000002
+          ],
+          "mean": 179.26875,
+          "pairs": 120
+        },
+        "paired_delta": {
+          "ci95": [
+            -0.5354166666666667,
+            2.595833333333333
+          ],
+          "mean": 0.975,
+          "pairs": 120
+        },
+        "treatment": {
+          "ci95": [
+            168.6978125,
+            191.10463541666664
+          ],
+          "mean": 180.24375,
+          "pairs": 120
+        }
+      }
+    },
+    "test": {
+      "active_longest_miss_seconds": {
+        "baseline": {
+          "ci95": [
+            180.22367864907565,
+            192.11507321373773
+          ],
+          "mean": 186.2955355863032,
+          "pairs": 360
+        },
+        "paired_delta": {
+          "ci95": [
+            -3.7833332571543044,
+            -2.180355139394502
+          ],
+          "mean": -2.9702713755580348,
+          "pairs": 360
+        },
+        "treatment": {
+          "ci95": [
+            177.28205808511038,
+            189.1524860177364
+          ],
+          "mean": 183.32526421074516,
+          "pairs": 360
+        }
+      },
+      "both": {
+        "baseline": {
+          "ci95": [
+            0.019618055555555555,
+            0.04991319444444445
+          ],
+          "mean": 0.033680555555555554,
+          "pairs": 360
+        },
+        "paired_delta": {
+          "ci95": [
+            -0.005381944444444444,
+            0.01970486111111111
+          ],
+          "mean": 0.006944444444444444,
+          "pairs": 360
+        },
+        "treatment": {
+          "ci95": [
+            0.02439236111111111,
+            0.05859375
+          ],
+          "mean": 0.040625,
+          "pairs": 360
+        }
+      },
+      "both_confirmed": {
+        "baseline": {
+          "ci95": [
+            0.010154079861111113,
+            0.033769531249999964
+          ],
+          "mean": 0.021180555555555557,
+          "pairs": 360
+        },
+        "paired_delta": {
+          "ci95": [
+            -0.0038194444444444443,
+            0.016840277777777777
+          ],
+          "mean": 0.005729166666666666,
+          "pairs": 360
+        },
+        "treatment": {
+          "ci95": [
+            0.013454861111111112,
+            0.04227430555555556
+          ],
+          "mean": 0.026909722222222224,
+          "pairs": 360
+        }
+      },
+      "line_coverage": {
+        "baseline": {
+          "ci95": [
+            0.15420233136063208,
+            0.193781379599628
+          ],
+          "mean": 0.17375658070655256,
+          "pairs": 360
+        },
+        "paired_delta": {
+          "ci95": [
+            0.0055076243187226455,
+            0.009933023722133564
+          ],
+          "mean": 0.007734038682495583,
+          "pairs": 360
+        },
+        "treatment": {
+          "ci95": [
+            0.16223700524692222,
+            0.2013170692432552
+          ],
+          "mean": 0.18149061938904815,
+          "pairs": 360
+        }
+      },
+      "off_false_fill": {
+        "baseline": {
+          "ci95": [
+            0.04140625,
+            0.08654513888888889
+          ],
+          "mean": 0.06267361111111111,
+          "pairs": 360
+        },
+        "paired_delta": {
+          "ci95": [
+            -0.011805555555555555,
+            0.01189236111111111
+          ],
+          "mean": 0.00026041666666666666,
+          "pairs": 360
+        },
+        "treatment": {
+          "ci95": [
+            0.04131944444444444,
+            0.08663194444444444
+          ],
+          "mean": 0.06293402777777778,
+          "pairs": 360
+        }
+      },
+      "target_coverage": {
+        "baseline": {
+          "ci95": [
+            0.07447588630694295,
+            0.11049369444942816
+          ],
+          "mean": 0.09222015152818476,
+          "pairs": 360
+        },
+        "paired_delta": {
+          "ci95": [
+            0.002022896420884598,
+            0.010324149840453704
+          ],
+          "mean": 0.006162600653870855,
+          "pairs": 360
+        },
+        "treatment": {
+          "ci95": [
+            0.07998932433934033,
+            0.11732780200109487
+          ],
+          "mean": 0.09838275218205561,
+          "pairs": 360
+        }
+      },
+      "target_longest_miss_seconds": {
+        "baseline": {
+          "ci95": [
+            191.3242534722222,
+            205.81460069444444
+          ],
+          "mean": 198.69722222222222,
+          "pairs": 360
+        },
+        "paired_delta": {
+          "ci95": [
+            -3.8861979166666667,
+            -0.7083333333333334
+          ],
+          "mean": -2.2333333333333334,
+          "pairs": 360
+        },
+        "treatment": {
+          "ci95": [
+            188.9560763888889,
+            203.77756944444445
+          ],
+          "mean": 196.4638888888889,
+          "pairs": 360
+        }
+      }
+    }
+  }
+}
