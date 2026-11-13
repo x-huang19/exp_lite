@@ -1,5 +1,15 @@
 # 执行检查点
 
+2026-11-13 用户要求在本分支继续；HEAD 与远端均为审阅基准 `2a6d127`，工作树原先干净，`exp` 为其祖先。保留既有两臂、开发集及所有负结果，不将注意力权重当作检测收益。首先做已冻结360对预测缓存的CPU背景分层，预先按清单类型分别统计H0场景告警/H0负像素FAR/五变体合计负像素FAR的分子与分母，阈值仍为各臂验证冻结值；这是开发诊断，不反选阈值或推断自然发生率。输入 `diagnostic_pool_v1/test_selected.jsonl` 与 `paired_supervision_20261105/recovery_20261105/recovery_epoch10_20261105/supervised_resume11_20261112/{control,supervised}/evaluation/cache/test`；脚本 `scripts/motion_background_audit.py`，podID4 `/opt/conda/bin/python` CPU，唯一输出 `runs/motion_correspondence_20261104/background_audit_20261113/summary.json`，输出存在即不覆盖，失败保留现场，DO_NOT_RELAUNCH: YES。该统计不进行模型前向；实际启动身份及终态另记。
+
+背景审计已于 2026-11-13 18:06:22 Asia/Shanghai 在 pod `huangxian-4-5877c47f64-25k2b` 以 UID20240803 启动，PID/PGID 141581，日志 `background_audit_20261113/audit.log`；完整输出 `summary.json` 才是成功终态。启动前掩膜及阈值比较小样本检查通过。启动检查发现A100卡1/3被其他进程占用，本CPU作业不使用GPU。不得重复启动。
+
+背景审计已完成，PID为zombie且退出码0、汇总终态存在，360对1800样本核验通过，H0总告警257/360与256/360和既有结果一致。white对照/监督H0告警3/106、2/106；colored 131/131、131/131；nonstationary 123/123、123/123。逐组负像素分子分母、像素加权与pair等权区别、哈希和限制见 `BACKGROUND_AUDIT_20261113.md`；不把开发组结果用于重选阈值。代码路径复核和A/B/C职责见 `CONTINUATION_REVIEW_20261113.md`。
+
+后续准备的只读轨迹统计脚本 `scripts/motion_geometry_coverage_audit.py` 仍是未完成草稿：预设4秒查询锚点、完整非弱活动源块，单独计连续位移与零偏移软支持，尚无实际结果或有效掩码/邻线冲突核验。2026-11-13 18:10左右podID4中启动命令因脚本路径 `ENOENT` 未进入Python；随后pod内对既存 `geometry.jsonl.gz` 的stat在5秒超时，宿主NFS视图仍可见文件。node09直接SSH的DNS不可解析，IP访问认证失败；未取得系统日志，不断言故障根因。无轨迹审计进程或产物，不把该草稿列为完成。下一步先检查pod挂载/存储恢复与脚本、输入哈希，验证规则和频率原点后再执行一次；再冻结独立母场景和源状态审计，落实A/B/C匹配训练及统一评估。不得重复既有训练或绕过A100资源优先规则；目前没有独立测试或A/B/C匹配训练结果。
+
+同次检查中pod挂载 `/huangxian/cds` 的文件系统为GPFS，目录列表对三个既存脚本返回 `Stale file handle`；因此不只是新文件可见性问题，但尚无node09系统日志确认其成因或影响范围。终止的仅是本次只读检查的kubectl会话，不涉及其他作业。
+
 独立工作树从 3b44d40 出发，原工作区保留。阶段记录、路径及旧产物身份见 REPORT.md。
 
 原360对已完成生成和严格源几何审核：66对具备合法可分的非弱源，其中只有8对有至少1 Hz可用位移。按用户要求先补数据覆盖，不能据此扩训。
