@@ -99,3 +99,49 @@ control last.ckpt 可读：epoch index 1、global_step 2700，optimizer/schedule
 已复用360对冻结轨迹和实际有效掩膜完成零偏移覆盖审计：严格有效1020查询-lag、135对中，offset0不在同线支持仅16查询-lag、跨lag去重8对，4/8/16/32秒分别0/0/3/13查询、0/0/2/7对；边界和排除原因按lag见 `ZERO_OFFSET_COVERAGE_20261112.md` 及 `diagnostic_pool_v1/zero_offset_coverage_20261112.json`。脚本重建原几何集合并验证掩膜子集，未运行模型或训练。仅提出先离线检查旧1440候选池其余1080对并对几何合格候选核验掩膜的最小补充方案，尚未执行。
 
 2026-11-13 已完成其余1080对离线几何审核及候选实际掩膜核验：7个新增pair、15个query-lag通过，4/8/16/32秒分别0/0/2/7对，其中16秒上升2对，32秒上升3、下降4对。合并旧360对去重共15对、31个查询，短lag仍无合格事件；新增清单和逐lag/方向数冻结于 `ZERO_OFFSET_ADDITIONAL_MANIFEST.json`，分析及既有实验进展见 `REMAINING_POOL_RESULTS_20261113.md`；完整运行数据在 `runs/motion_correspondence_20261104/zero_offset_remaining_20261112`。原360对几何逐pair完全复算一致，7个候选掩膜均通过；CPU两worker，未做模型前向或训练。下一步仅提出需另行确认的有物理依据压力事件方案，不自动生成或训练。
+
+2026-11-13 用户授权固定两臂模型和背景的有界机制压力测试及训练曲线，不训练。已有1440池15对无法覆盖4/8秒；冻结独立32对合成事件（4/8/16/32秒×上下行×4 seed），每对A/B/C/D/H0共享噪声，4秒弱化、3Hz局部变化、对应斜率0.75/0.375/0.1875/0.09375 Hz/s、邻线4Hz；较大运动为机制压力假设，非实测分布。清单及规则 `runs/motion_correspondence_20261104/pressure_replay_20261113/selection.json`，只用事件相位和时间范围选seed，未读模型输出；运行前核验原缓存logits、逐场景验证几何/掩膜。一次FP32有界前向及固定lag/V/confidence的offset0重放，脚本 `scripts/motion_pressure_replay.py run <目录>`，A100 podID4 GPU3，预计产物 `evidence.json` / `complete.json`，任何失败保留不自动重启，DO_NOT_RELAUNCH: YES。训练曲线 `runs/motion_correspondence_20261104/training_curves_20261113/curves.{csv,png}` 为分段日志同batch seg+0.05local采样均值与val 0.5门限指标，不是全epoch训练精确均值；监督臂第11轮日志只记录198采样batch。
+
+压力重放已启动 PID/PGID 31532，日志 `pressure_replay_20261113/run.log`，先核验缓存复现及逐场景输入合同，后分析终态；不得重复启动。
+
+压力重放32对完成，旧缓存两臂logits逐位复现、模型状态未变。监督组4/8秒同线支持权重10.1/28.8%、邻线68.4/33.4%，相应lag权重0.48/0.03%；16/32秒同线支持67.3/82.2%，各lag仅8对。正常对offset0在C弱召回监督79.69%/77.34%（配对差+2.34个百分点，95%CI 0至5.47），真实停发D误填89.06%/89.06%；对照D误填90.63%/91.41%，表明本4秒停发压力条件下风险但不可外推。A全时段覆盖高、B/C弱检测偏容易、各特征范数变化不能证明V来源或层间衰减。完整设定/因果边界/曲线及唯一下一步见 `PRESSURE_REPLAY_RESULTS_20261113.md`；未新训练、未改阈值。下一步建议仅先做冻结上下文修正去除干预，查停发误填来源，不自动执行。
+
+2026-11-13 用户授权两臂32对同压力事件的L3上下文修正移除干预；重用原selection、checkpoint/config哈希和两组冻结阈值，核验每个事件的原输出时序/弱命中结果与查询概率，保留同次L3 drift及其余decoder输入，仅将skip混合输出替换为drift，移除整个mixed-fused修正（不等价于仅去除跨频读取）。原压力完整logits未保存，不可宣称逐位复现整个压力logit。A100 podID4 GPU3，脚本 `scripts/motion_pressure_no_context.py <旧压力目录> <新输出目录>`，终态 `complete.json`、`evidence.json`，失败保留现场、不自动重启，DO_NOT_RELAUNCH: YES；不训练。
+
+干预进程 PID/PGID 87916，日志 `runs/motion_correspondence_20261104/pressure_no_context_20261113.log`，等待一次终态；不得重复启动。
+
+干预未完成：PID87916先处于D等待，随后为zombie，UID视角 `/proc/87916/stat` exit_code=30720（Python退出码120）；GPU计算进程已退出。新输出目录只有 `launch.json`，日志为空，无 `evidence.json` 或 `complete.json`，因此没有干预结果，不能判断停发误填的依赖。node09 `/var/adm/ras/mmfs.log.2026.11.12.10.02.06.node09` 同期09:04:37、09:04:45及09:06:07出现RDMA retry错误，09:06:18失去成员并卸载，09:06:25重挂；时间相关，直接失败调用和物理根因不可由现存日志断言。保留失败目录和原压力数据、两臂checkpoint；近期反复GPFS异常，不自动重启或持续轮询。原实验仍未保存完整压力logits，后续恢复也只能先核验既存逐事件指标和查询概率，不可声称逐位复现整图。
+
+2026-11-13 对齐本次和11月5/12日事故：节点日志均出现RDMA重试失败、GPFS成员丢失及卸载/重挂；仅11月12日监督臂明确记录 `OSError(116, 'Stale file handle')`，本次日志为空且退出码120，不能断言应用层异常相同。各次原始日志、行号、作业路径及IT排查信息见 `GPFS_INCIDENT_ALIGNMENT_20261113.md`，未重新运行作业。
+
+2026-11-13 10:51 用户要求共享存储恢复且GPU空闲时续做同一压力干预；node09日志最近10:08:21成员丢失、10:08:27重挂，此后约43分钟未再见同类记录；当前1MiB读写fsync哈希通过但不证明长期稳定。A100 GPU0–3空闲、原PID87916为zombie、无活干预；不覆盖旧失败目录，使用 `pressure_no_context_retry_20261113`，A100 podID4 GPU3、相同 `scripts/motion_pressure_no_context.py` 与已冻结事件/两臂checkpoint/阈值，一次只读推理，期望终态evidence/complete，失败保留不自动重试，DO_NOT_RELAUNCH: YES；无训练。
+
+干预重试PID/PGID 97457，日志 `runs/motion_correspondence_20261104/pressure_no_context_retry_20261113.log`，等待本次终态核验。
+
+重试终态完成：32对、两臂64次原事件时序/弱命中核验通过，选定查询概率最大差0，decoder自身重放逐位一致；原压力全图logits未保存不能声称全图逐位复现。固定阈值下去除整个L3时序修正，对照D停发误填90.63%→52.34%、监督89.06%→70.31%，但A清晰覆盖98.97%→60.79%/97.49%→67.21%、C弱召回90.63%→65.63%/79.69%→47.66%；表明该修正对部分误填有因果贡献且对目标检出重要，不能直接关闭，也不能把效应归因单一对应或融合。仅适用于合成压力条件；未训练。详情 `PRESSURE_NO_CONTEXT_RESULTS_20261113.md`，完整摘要位于 `pressure_no_context_retry_20261113/summary.json`。
+
+2026-11-13 用户要求只用已有缓存核对停发/弱化输入、分割响应及边界；压力干预仅有逐事件结果，无逐帧输入/预测logits，不凭空解释残余频点。计划读取正式冻结360对评估清单前32对（不看预测选取）的B/D两臂缓存，重现raw每帧min-max、原冻结阈值的独占匹配、目标/边界掩膜并逐pair汇总；只读缓存、CPU，不导出大量特征，不进行模型前向或训练，结果 `runs/motion_correspondence_20261104/offline_off_audit_20261113`，DO_NOT_RELAUNCH: YES。
+
+缓存核对完成：32对351已知停发帧的目标格均有效且标签为0，64个邻接边界目标格均masked；B/D同帧raw-minmax目标±1Hz局部峰逐pair平均绝对差0.00270，两臂原分割目标±2Hz局部峰平均绝对差约0.00051/0.00047。正式原模型D误填各2/32对；停发32秒的p17在停发第9帧仍误填，不能只归咎边界。另复用原压力去修正逐pair计数：对照12/32、监督19/32 pair停发四帧全误填且配对B弱化四帧全命中；同pair相关仅为描述性，压力缓存无逐帧输入/去修正logits，不可跨数据集归因。详见 `OFF_WEAK_CACHE_AUDIT_20261113.md`，固定p0图及逐帧证据在 `offline_off_audit_20261113`；未新增前向或训练。
+
+2026-11-13 用户授权同32压力pair双向B/D事件窗替换，两臂冻结checkpoint与阈值且全部保持去L3时序修正。线性谱事件q:q+4目标floor频率±2bin核心，左右各2bin渐变，四帧权重0.5/1/1/0.5，事件窗外输入严格不变，B/D对称；对替换区有效mask、真实状态、共享背景和已存原结果及查询概率核验，记录适配后两个通道、输入梯度边缘及输出事件窗外改变。D换入B是含正信号的反事实，不可称其响应为真实停发误填。新输出 `runs/motion_correspondence_20261104/event_swap_20261113`，A100 podID4 GPU3，脚本 `scripts/motion_event_swap.py`；成功终态complete/evidence，失败保留现场、不自动重试，DO_NOT_RELAUNCH: YES；无训练。
+
+已启动替换干预 PID/PGID 102737，日志 `runs/motion_correspondence_20261104/event_swap_20261113.log`，等待一次终态。
+
+双向替换终态完成，两臂32对原事件指标、查询概率、共享背景、mask及未变A/C/H0均通过核验。B换D局部概率对照82.81→82.39%、监督88.52→88.07%；D换B对照82.40→82.80%、监督88.11→88.43%，pair同时呈预期方向20/32、21/32。B弱命中对照52.34→52.34%、监督74.22→71.09%，D换B的D位置匹配是有正信号的反事实，不能叫误填。交换窗外适配两路严格不变、decoder窗外平均logit变化约0.00075–0.00079；同事件帧交换支持外适配raw/equalized仍有变化（归一化及补偿），边缘无sham，不可断言扰动无影响。单次小幅响应不足证明可靠区分或定位某模块；不自动扫窗口、改模型或训练。报告 `EVENT_SWAP_RESULTS_20261113.md`，数据 `event_swap_20261113/{evidence,summary,complete}.json`。
+
+按用户要求只读审阅保留路径：A2实际memory/restore关闭、PlainUNetDecoder读取L5与L4/L3/L2/L1；累计stride为(1,1)/(2,1)/(4,2)/(8,4)/(16,8)，GroupNorm跨整个时频图统计，不能把卷积核等同完整感受野。单一后续提案是同pair双向互换L5 bottleneck而保持各自其余skip及去L3时序修正，检验L5对弱化/停发输出的条件因果敏感性，须控制离分布与全局变化；提案及停止规则在 `RETAINED_PATH_PROPOSAL_20261113.md`，尚未执行前向或训练。
+
+2026-11-13 用户授权同pair双向L5互换：固定32压力pair及两臂checkpoint/config/验证冻结阈值，同一次编码的接收者L4/L3-drift/L2/L1 skip不变，仅交换完整L5；先核验重建事件及旧输出计数、固定查询概率、同次decoder基线与未更改A/C/H0，逐pair记录目标固定bin logits/匹配、L5相对距离及窗外均值/最大值与阈值翻转。全图特征互换或离训练分布，D←B为反事实不当自然误填FAR。node09 13:17失去GPFS成员、13:20重挂，当前14:44可访问但长期稳定未经证实，A100 GPU3空闲；运行 `scripts/motion_l5_swap.py <pressure_replay> <no_context> <l5_swap输出>`，独立输出 `runs/motion_correspondence_20261104/l5_swap_20261113`，终态complete/evidence，失败保留、不得自动重复，DO_NOT_RELAUNCH: YES，无训练。
+
+L5干预已启动PID/PGID 120862，日志 `runs/motion_correspondence_20261104/l5_swap_20261113.log`，等待一次终态。
+
+L5同pair双向互换完成：32对两臂的原事件/去L3修正基线计数及查询概率核验通过，同次decoder自重放和未互换A/C/H0逐位一致，模型/阈值不变。B←D/D←B固定bin logit均值变化对照约+0.000003/-0.000021、监督-0.000120/+0.000294，四个pair-bootstrap 95%区间均跨零；弱线与D反事实匹配对照各1对变化、监督无变化。B/D全图L5相对差中位约1.48%/1.11%，不能区分编码信息弱与decoder不敏感，也不能因小效应认定其他路径根因；窗外有小幅变化，未验证互换组合在训练分布内。报告 `L5_SWAP_RESULTS_20261113.md`、证据 `runs/motion_correspondence_20261104/l5_swap_20261113/{evidence,summary,complete}.json`；按预定停止，不新增前向或训练。
+
+2026-11-13 用户授权固定两臂和32压力pair的L5表征探针：每pair一批次编码、核验原事件及去L3修正输出和C查询概率，只提取q//16、floor(f(q)/8)单个L5位置的512通道B/D特征；模型参数冻结、无梯度。离线预定pair差分线性ridge（标准化仅训练折、核/512、lambda=1、零截距），按预定replicate划4折（每折覆盖4 lag×两方向），4096次pair内标签随机交换和pair bootstrap，逐pair对照既有L5互换效应；探针拟合不更新检测模型。node09最近13:17 GPFS成员丢失、13:20重挂，当前可读但长期稳定未证实；A100 podID4 GPU3，脚本 `scripts/motion_l5_representation.py`，独立输出 `runs/motion_correspondence_20261104/l5_representation_20261113`，complete后离线执行 `scripts/motion_l5_probe.py`；失败保留、不自动重复，DO_NOT_RELAUNCH: YES，不训练检测模型。
+
+L5特征提取已启动PID/PGID 122817，日志 `runs/motion_correspondence_20261104/l5_representation_20261113.log`，等待一次终态。
+
+L5表征检查完成：两臂各32对原事件/去L3基线指标、C查询概率及同次decoder重放核验通过，检测模型无梯度/更新。预设4折pair分组局部L5差分ridge的留出排序对照15/32（46.88%，4096次pair标签置换单侧p=0.673），监督19/32（59.38%，p=0.234）；固定预测pair bootstrap区间分别28.13–65.63%及43.75–75.00%，不包括重拟合不确定性。上行对照3/16、监督6/16；下行12/16、13/16，仅探索性描述。已有整L5互换logit双向差区间均跨零；现有证据不足区分L5信息未保留与decoder未利用，不能证明非线性或其他位置不可分。按预设停止，不扫probe/位置、不追加前向训练；报告 `L5_REPRESENTATION_RESULTS_20261113.md`，证据 `runs/motion_correspondence_20261104/l5_representation_20261113/{records,l5_local_features.npz,probe_summary,complete}`。
+
+按用户请求整理最近压力实验、干预、probe与讨论为 `RECENT_PROGRESS_20261113.md`，在 `evidence_20261113/` 导出小型预锁定清单、配对摘要、训练曲线及两臂末阶段实际配置；不把运行缓存、逐事件特征、数据或checkpoint纳入Git。不启动新任务。

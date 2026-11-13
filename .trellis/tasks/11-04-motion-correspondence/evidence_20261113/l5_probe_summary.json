@@ -1,0 +1,619 @@
+{
+  "pairs": 32,
+  "features": "512 channels at L5 floor(q/16), floor(f(q)/8)",
+  "probe": "pairwise ridge, K=standardized delta dot product/512, regularization=1, intercept=0",
+  "folds": "four folds by predetermined replicate; each test fold has one of each lag/direction",
+  "permutation": "4096 random within-pair label flips; one-sided heldout pair accuracy >= observed; seed20261113",
+  "uncertainty": "pair bootstrap on fixed held-out predictions; does not refit probe and ignores training-fold uncertainty",
+  "limits": "two model arms exploratory; linear probe only; pair position uses ground truth offline; GroupNorm/global confounding; full stress inputs not historically saved",
+  "arms": {
+    "control": {
+      "heldout_pair_ranking_accuracy": 0.46875,
+      "correct_pairs": 15,
+      "incorrect_pairs": 17,
+      "ties": 0,
+      "permutation_p_one_sided": 0.6726873321942886,
+      "permutations": 4096,
+      "conditional_pair_bootstrap_ci95": [
+        0.28125,
+        0.65625
+      ],
+      "local_difference_l2_median": 2.125955104827881,
+      "local_difference_norm_vs_swap_effect_pearson": 0.31356242420582625,
+      "rows": [
+        {
+          "pair_id": "pressure:4:-1:0",
+          "fold": 0,
+          "lag": 4,
+          "direction": "down",
+          "heldout_margin": 0.0059997756523325,
+          "local_difference_l2": 1.770743727684021,
+          "mean_absolute_swap_logit_effect": 0.001031041145324707
+        },
+        {
+          "pair_id": "pressure:4:-1:1",
+          "fold": 1,
+          "lag": 4,
+          "direction": "down",
+          "heldout_margin": 0.017020887971514555,
+          "local_difference_l2": 3.7262797355651855,
+          "mean_absolute_swap_logit_effect": 0.004646865651011467
+        },
+        {
+          "pair_id": "pressure:4:-1:2",
+          "fold": 2,
+          "lag": 4,
+          "direction": "down",
+          "heldout_margin": 0.007959166355390634,
+          "local_difference_l2": 2.1030044555664062,
+          "mean_absolute_swap_logit_effect": 0.0031837355345487595
+        },
+        {
+          "pair_id": "pressure:4:-1:3",
+          "fold": 3,
+          "lag": 4,
+          "direction": "down",
+          "heldout_margin": 0.005076549436911356,
+          "local_difference_l2": 2.1417293548583984,
+          "mean_absolute_swap_logit_effect": 0.0009624380618333817
+        },
+        {
+          "pair_id": "pressure:4:1:0",
+          "fold": 0,
+          "lag": 4,
+          "direction": "up",
+          "heldout_margin": -0.008948002790428903,
+          "local_difference_l2": 2.858241081237793,
+          "mean_absolute_swap_logit_effect": 0.0010421201586723328
+        },
+        {
+          "pair_id": "pressure:4:1:1",
+          "fold": 1,
+          "lag": 4,
+          "direction": "up",
+          "heldout_margin": -0.022374128358934032,
+          "local_difference_l2": 2.989678382873535,
+          "mean_absolute_swap_logit_effect": 0.0003444422036409378
+        },
+        {
+          "pair_id": "pressure:4:1:2",
+          "fold": 2,
+          "lag": 4,
+          "direction": "up",
+          "heldout_margin": -0.009347054707629572,
+          "local_difference_l2": 1.8750557899475098,
+          "mean_absolute_swap_logit_effect": 0.000316523015499115
+        },
+        {
+          "pair_id": "pressure:4:1:3",
+          "fold": 3,
+          "lag": 4,
+          "direction": "up",
+          "heldout_margin": 0.001380118437099,
+          "local_difference_l2": 1.297791838645935,
+          "mean_absolute_swap_logit_effect": 0.00011661089956760406
+        },
+        {
+          "pair_id": "pressure:8:-1:0",
+          "fold": 0,
+          "lag": 8,
+          "direction": "down",
+          "heldout_margin": 0.012296215335490137,
+          "local_difference_l2": 3.4786875247955322,
+          "mean_absolute_swap_logit_effect": 0.0001123230904340744
+        },
+        {
+          "pair_id": "pressure:8:-1:1",
+          "fold": 1,
+          "lag": 8,
+          "direction": "down",
+          "heldout_margin": 0.0010080922513652302,
+          "local_difference_l2": 1.3582059144973755,
+          "mean_absolute_swap_logit_effect": 0.0004924498498439789
+        },
+        {
+          "pair_id": "pressure:8:-1:2",
+          "fold": 2,
+          "lag": 8,
+          "direction": "down",
+          "heldout_margin": 0.0022714382793038567,
+          "local_difference_l2": 2.6163506507873535,
+          "mean_absolute_swap_logit_effect": 0.0006870608776807785
+        },
+        {
+          "pair_id": "pressure:8:-1:3",
+          "fold": 3,
+          "lag": 8,
+          "direction": "down",
+          "heldout_margin": 0.00582507056299537,
+          "local_difference_l2": 1.7205522060394287,
+          "mean_absolute_swap_logit_effect": 0.0007470697164535522
+        },
+        {
+          "pair_id": "pressure:8:1:0",
+          "fold": 0,
+          "lag": 8,
+          "direction": "up",
+          "heldout_margin": -0.005178261141988302,
+          "local_difference_l2": 1.7237309217453003,
+          "mean_absolute_swap_logit_effect": 0.0008854195475578308
+        },
+        {
+          "pair_id": "pressure:8:1:1",
+          "fold": 1,
+          "lag": 8,
+          "direction": "up",
+          "heldout_margin": -0.02813779564962978,
+          "local_difference_l2": 3.6424312591552734,
+          "mean_absolute_swap_logit_effect": 0.0014352947473526
+        },
+        {
+          "pair_id": "pressure:8:1:2",
+          "fold": 2,
+          "lag": 8,
+          "direction": "up",
+          "heldout_margin": -0.004330621627686577,
+          "local_difference_l2": 2.5580811500549316,
+          "mean_absolute_swap_logit_effect": 0.0014995578676462173
+        },
+        {
+          "pair_id": "pressure:8:1:3",
+          "fold": 3,
+          "lag": 8,
+          "direction": "up",
+          "heldout_margin": -0.0065431754237647004,
+          "local_difference_l2": 2.3553218841552734,
+          "mean_absolute_swap_logit_effect": 0.004650114104151726
+        },
+        {
+          "pair_id": "pressure:16:-1:0",
+          "fold": 0,
+          "lag": 16,
+          "direction": "down",
+          "heldout_margin": -0.001564646564401963,
+          "local_difference_l2": 0.8998788595199585,
+          "mean_absolute_swap_logit_effect": 0.0011380426585674286
+        },
+        {
+          "pair_id": "pressure:16:-1:1",
+          "fold": 1,
+          "lag": 16,
+          "direction": "down",
+          "heldout_margin": 0.0025690510986004196,
+          "local_difference_l2": 0.8795947432518005,
+          "mean_absolute_swap_logit_effect": 0.0010326504707336426
+        },
+        {
+          "pair_id": "pressure:16:-1:2",
+          "fold": 2,
+          "lag": 16,
+          "direction": "down",
+          "heldout_margin": 0.008128449320807512,
+          "local_difference_l2": 2.5243327617645264,
+          "mean_absolute_swap_logit_effect": 0.0017082691192626953
+        },
+        {
+          "pair_id": "pressure:16:-1:3",
+          "fold": 3,
+          "lag": 16,
+          "direction": "down",
+          "heldout_margin": -0.005940951070948314,
+          "local_difference_l2": 1.7051615715026855,
+          "mean_absolute_swap_logit_effect": 0.0011105164885520935
+        },
+        {
+          "pair_id": "pressure:16:1:0",
+          "fold": 0,
+          "lag": 16,
+          "direction": "up",
+          "heldout_margin": -0.006599008301774682,
+          "local_difference_l2": 4.086556911468506,
+          "mean_absolute_swap_logit_effect": 0.005925081670284271
+        },
+        {
+          "pair_id": "pressure:16:1:1",
+          "fold": 1,
+          "lag": 16,
+          "direction": "up",
+          "heldout_margin": -0.0058766717964034995,
+          "local_difference_l2": 1.5101500749588013,
+          "mean_absolute_swap_logit_effect": 0.00410839170217514
+        },
+        {
+          "pair_id": "pressure:16:1:2",
+          "fold": 2,
+          "lag": 16,
+          "direction": "up",
+          "heldout_margin": -0.004152795933459137,
+          "local_difference_l2": 1.1628366708755493,
+          "mean_absolute_swap_logit_effect": 8.67992639541626e-05
+        },
+        {
+          "pair_id": "pressure:16:1:3",
+          "fold": 3,
+          "lag": 16,
+          "direction": "up",
+          "heldout_margin": 0.005080642858875571,
+          "local_difference_l2": 2.206224203109741,
+          "mean_absolute_swap_logit_effect": 0.007447130978107452
+        },
+        {
+          "pair_id": "pressure:32:-1:0",
+          "fold": 0,
+          "lag": 32,
+          "direction": "down",
+          "heldout_margin": -0.010013314493844606,
+          "local_difference_l2": 2.740751028060913,
+          "mean_absolute_swap_logit_effect": 0.0007630810141563416
+        },
+        {
+          "pair_id": "pressure:32:-1:1",
+          "fold": 1,
+          "lag": 32,
+          "direction": "down",
+          "heldout_margin": -0.0008471588470036755,
+          "local_difference_l2": 1.8962632417678833,
+          "mean_absolute_swap_logit_effect": 0.002704266458749771
+        },
+        {
+          "pair_id": "pressure:32:-1:2",
+          "fold": 2,
+          "lag": 32,
+          "direction": "down",
+          "heldout_margin": 0.018864030799081985,
+          "local_difference_l2": 2.714251756668091,
+          "mean_absolute_swap_logit_effect": 0.001940809190273285
+        },
+        {
+          "pair_id": "pressure:32:-1:3",
+          "fold": 3,
+          "lag": 32,
+          "direction": "down",
+          "heldout_margin": 0.007497706634475699,
+          "local_difference_l2": 2.1101808547973633,
+          "mean_absolute_swap_logit_effect": 0.000873275101184845
+        },
+        {
+          "pair_id": "pressure:32:1:0",
+          "fold": 0,
+          "lag": 32,
+          "direction": "up",
+          "heldout_margin": -0.001871930023097052,
+          "local_difference_l2": 1.609858512878418,
+          "mean_absolute_swap_logit_effect": 0.004149258136749268
+        },
+        {
+          "pair_id": "pressure:32:1:1",
+          "fold": 1,
+          "lag": 32,
+          "direction": "up",
+          "heldout_margin": -0.01943628359323928,
+          "local_difference_l2": 3.1024203300476074,
+          "mean_absolute_swap_logit_effect": 0.00848814845085144
+        },
+        {
+          "pair_id": "pressure:32:1:2",
+          "fold": 2,
+          "lag": 32,
+          "direction": "up",
+          "heldout_margin": 0.004729725915235258,
+          "local_difference_l2": 1.38595712184906,
+          "mean_absolute_swap_logit_effect": 0.004174351692199707
+        },
+        {
+          "pair_id": "pressure:32:1:3",
+          "fold": 3,
+          "lag": 32,
+          "direction": "up",
+          "heldout_margin": -0.012929701651777002,
+          "local_difference_l2": 2.8979642391204834,
+          "mean_absolute_swap_logit_effect": 0.005324661731719971
+        }
+      ]
+    },
+    "supervised": {
+      "heldout_pair_ranking_accuracy": 0.59375,
+      "correct_pairs": 19,
+      "incorrect_pairs": 13,
+      "ties": 0,
+      "permutation_p_one_sided": 0.2338296314376373,
+      "permutations": 4096,
+      "conditional_pair_bootstrap_ci95": [
+        0.4375,
+        0.75
+      ],
+      "local_difference_l2_median": 1.6642762422561646,
+      "local_difference_norm_vs_swap_effect_pearson": -0.07548431987878643,
+      "rows": [
+        {
+          "pair_id": "pressure:4:-1:0",
+          "fold": 0,
+          "lag": 4,
+          "direction": "down",
+          "heldout_margin": 0.012196905093565254,
+          "local_difference_l2": 1.641958236694336,
+          "mean_absolute_swap_logit_effect": 0.0010106153786182404
+        },
+        {
+          "pair_id": "pressure:4:-1:1",
+          "fold": 1,
+          "lag": 4,
+          "direction": "down",
+          "heldout_margin": 0.0067189542002811286,
+          "local_difference_l2": 3.02532958984375,
+          "mean_absolute_swap_logit_effect": 0.0008963784202933311
+        },
+        {
+          "pair_id": "pressure:4:-1:2",
+          "fold": 2,
+          "lag": 4,
+          "direction": "down",
+          "heldout_margin": 0.01347045077794189,
+          "local_difference_l2": 1.956243634223938,
+          "mean_absolute_swap_logit_effect": 2.4259090423583984e-05
+        },
+        {
+          "pair_id": "pressure:4:-1:3",
+          "fold": 3,
+          "lag": 4,
+          "direction": "down",
+          "heldout_margin": 0.011317842479199026,
+          "local_difference_l2": 1.5985854864120483,
+          "mean_absolute_swap_logit_effect": 0.000746551901102066
+        },
+        {
+          "pair_id": "pressure:4:1:0",
+          "fold": 0,
+          "lag": 4,
+          "direction": "up",
+          "heldout_margin": 0.008434795761793597,
+          "local_difference_l2": 2.0181424617767334,
+          "mean_absolute_swap_logit_effect": 0.0001996755599975586
+        },
+        {
+          "pair_id": "pressure:4:1:1",
+          "fold": 1,
+          "lag": 4,
+          "direction": "up",
+          "heldout_margin": -0.0013911696219023198,
+          "local_difference_l2": 2.7080180644989014,
+          "mean_absolute_swap_logit_effect": 0.0008889064192771912
+        },
+        {
+          "pair_id": "pressure:4:1:2",
+          "fold": 2,
+          "lag": 4,
+          "direction": "up",
+          "heldout_margin": 0.007288569027474904,
+          "local_difference_l2": 2.454099416732788,
+          "mean_absolute_swap_logit_effect": 0.0012491792440414429
+        },
+        {
+          "pair_id": "pressure:4:1:3",
+          "fold": 3,
+          "lag": 4,
+          "direction": "up",
+          "heldout_margin": -0.0023519286765694776,
+          "local_difference_l2": 1.583228588104248,
+          "mean_absolute_swap_logit_effect": 0.00048744864761829376
+        },
+        {
+          "pair_id": "pressure:8:-1:0",
+          "fold": 0,
+          "lag": 8,
+          "direction": "down",
+          "heldout_margin": 0.0002568055759677827,
+          "local_difference_l2": 3.224677085876465,
+          "mean_absolute_swap_logit_effect": 0.002114448696374893
+        },
+        {
+          "pair_id": "pressure:8:-1:1",
+          "fold": 1,
+          "lag": 8,
+          "direction": "down",
+          "heldout_margin": 0.006144683542393914,
+          "local_difference_l2": 0.9283883571624756,
+          "mean_absolute_swap_logit_effect": 0.001608099788427353
+        },
+        {
+          "pair_id": "pressure:8:-1:2",
+          "fold": 2,
+          "lag": 8,
+          "direction": "down",
+          "heldout_margin": 0.005298925015418054,
+          "local_difference_l2": 1.4824261665344238,
+          "mean_absolute_swap_logit_effect": 0.00010652095079421997
+        },
+        {
+          "pair_id": "pressure:8:-1:3",
+          "fold": 3,
+          "lag": 8,
+          "direction": "down",
+          "heldout_margin": 0.008975003888529039,
+          "local_difference_l2": 2.010403871536255,
+          "mean_absolute_swap_logit_effect": 0.0013492144644260406
+        },
+        {
+          "pair_id": "pressure:8:1:0",
+          "fold": 0,
+          "lag": 8,
+          "direction": "up",
+          "heldout_margin": -0.004683127180702667,
+          "local_difference_l2": 2.076031446456909,
+          "mean_absolute_swap_logit_effect": 0.0004455745220184326
+        },
+        {
+          "pair_id": "pressure:8:1:1",
+          "fold": 1,
+          "lag": 8,
+          "direction": "up",
+          "heldout_margin": -0.016621496666996315,
+          "local_difference_l2": 2.7258474826812744,
+          "mean_absolute_swap_logit_effect": 0.0008197128772735596
+        },
+        {
+          "pair_id": "pressure:8:1:2",
+          "fold": 2,
+          "lag": 8,
+          "direction": "up",
+          "heldout_margin": 0.008466559052420367,
+          "local_difference_l2": 2.192068099975586,
+          "mean_absolute_swap_logit_effect": 0.00037619471549987793
+        },
+        {
+          "pair_id": "pressure:8:1:3",
+          "fold": 3,
+          "lag": 8,
+          "direction": "up",
+          "heldout_margin": -0.0060122639406553005,
+          "local_difference_l2": 3.193814992904663,
+          "mean_absolute_swap_logit_effect": 0.00032960250973701477
+        },
+        {
+          "pair_id": "pressure:16:-1:0",
+          "fold": 0,
+          "lag": 16,
+          "direction": "down",
+          "heldout_margin": 0.001726110157480037,
+          "local_difference_l2": 0.7645114064216614,
+          "mean_absolute_swap_logit_effect": 0.001164700835943222
+        },
+        {
+          "pair_id": "pressure:16:-1:1",
+          "fold": 1,
+          "lag": 16,
+          "direction": "down",
+          "heldout_margin": 0.0006123750868221664,
+          "local_difference_l2": 0.6406174302101135,
+          "mean_absolute_swap_logit_effect": 0.00043831393122673035
+        },
+        {
+          "pair_id": "pressure:16:-1:2",
+          "fold": 2,
+          "lag": 16,
+          "direction": "down",
+          "heldout_margin": 0.002802040877504816,
+          "local_difference_l2": 2.3852779865264893,
+          "mean_absolute_swap_logit_effect": 0.00018394365906715393
+        },
+        {
+          "pair_id": "pressure:16:-1:3",
+          "fold": 3,
+          "lag": 16,
+          "direction": "down",
+          "heldout_margin": -0.011945122785236656,
+          "local_difference_l2": 1.6865942478179932,
+          "mean_absolute_swap_logit_effect": 0.0008073784410953522
+        },
+        {
+          "pair_id": "pressure:16:1:0",
+          "fold": 0,
+          "lag": 16,
+          "direction": "up",
+          "heldout_margin": 0.02255575624617101,
+          "local_difference_l2": 3.0051538944244385,
+          "mean_absolute_swap_logit_effect": 0.005239889025688171
+        },
+        {
+          "pair_id": "pressure:16:1:1",
+          "fold": 1,
+          "lag": 16,
+          "direction": "up",
+          "heldout_margin": -0.002879104107792973,
+          "local_difference_l2": 1.0622576475143433,
+          "mean_absolute_swap_logit_effect": 0.0029937028884887695
+        },
+        {
+          "pair_id": "pressure:16:1:2",
+          "fold": 2,
+          "lag": 16,
+          "direction": "up",
+          "heldout_margin": -0.001010290370431518,
+          "local_difference_l2": 0.9993427991867065,
+          "mean_absolute_swap_logit_effect": 0.0005960315465927124
+        },
+        {
+          "pair_id": "pressure:16:1:3",
+          "fold": 3,
+          "lag": 16,
+          "direction": "up",
+          "heldout_margin": -0.000558778236223655,
+          "local_difference_l2": 1.5487415790557861,
+          "mean_absolute_swap_logit_effect": 0.004123806953430176
+        },
+        {
+          "pair_id": "pressure:32:-1:0",
+          "fold": 0,
+          "lag": 32,
+          "direction": "down",
+          "heldout_margin": -0.0038080889209410325,
+          "local_difference_l2": 1.9171476364135742,
+          "mean_absolute_swap_logit_effect": 0.0019265413284301758
+        },
+        {
+          "pair_id": "pressure:32:-1:1",
+          "fold": 1,
+          "lag": 32,
+          "direction": "down",
+          "heldout_margin": -0.0018585120570718094,
+          "local_difference_l2": 1.1367651224136353,
+          "mean_absolute_swap_logit_effect": 0.001467440277338028
+        },
+        {
+          "pair_id": "pressure:32:-1:2",
+          "fold": 2,
+          "lag": 32,
+          "direction": "down",
+          "heldout_margin": 0.0009449871841846672,
+          "local_difference_l2": 2.106781244277954,
+          "mean_absolute_swap_logit_effect": 0.004270073026418686
+        },
+        {
+          "pair_id": "pressure:32:-1:3",
+          "fold": 3,
+          "lag": 32,
+          "direction": "down",
+          "heldout_margin": 0.005948829874947579,
+          "local_difference_l2": 1.4725804328918457,
+          "mean_absolute_swap_logit_effect": 0.0018669702112674713
+        },
+        {
+          "pair_id": "pressure:32:1:0",
+          "fold": 0,
+          "lag": 32,
+          "direction": "up",
+          "heldout_margin": -0.01110124534065727,
+          "local_difference_l2": 1.0989822149276733,
+          "mean_absolute_swap_logit_effect": 0.0036669373512268066
+        },
+        {
+          "pair_id": "pressure:32:1:1",
+          "fold": 1,
+          "lag": 32,
+          "direction": "up",
+          "heldout_margin": -0.0032323117968337807,
+          "local_difference_l2": 1.2992689609527588,
+          "mean_absolute_swap_logit_effect": 0.0028296709060668945
+        },
+        {
+          "pair_id": "pressure:32:1:2",
+          "fold": 2,
+          "lag": 32,
+          "direction": "up",
+          "heldout_margin": 0.001188169534670468,
+          "local_difference_l2": 1.5112054347991943,
+          "mean_absolute_swap_logit_effect": 0.0054909586906433105
+        },
+        {
+          "pair_id": "pressure:32:1:3",
+          "fold": 3,
+          "lag": 32,
+          "direction": "up",
+          "heldout_margin": 0.005583358754312559,
+          "local_difference_l2": 1.1204332113265991,
+          "mean_absolute_swap_logit_effect": 0.002884387969970703
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,225 @@
+{
+  "cache_replay_max_abs": {
+    "control": 0.0,
+    "supervised": 0.0
+  },
+  "pairs": 32,
+  "arms": {
+    "control": {
+      "per_lag": {
+        "4": {
+          "pairs": 8,
+          "same_weight": 0.3039707988500595,
+          "neighbor_weight": 0.2147072460502386,
+          "raw_same_wins": 7,
+          "winner_same": 2,
+          "winner_neighbor": 0,
+          "lag_weight": 0.02060551126487553
+        },
+        "8": {
+          "pairs": 8,
+          "same_weight": 0.24891029484570026,
+          "neighbor_weight": 0.17192188929766417,
+          "raw_same_wins": 6,
+          "winner_same": 0,
+          "winner_neighbor": 0,
+          "lag_weight": 0.01636434478132287
+        },
+        "16": {
+          "pairs": 8,
+          "same_weight": 0.3371489495038986,
+          "neighbor_weight": 0.20597547758370638,
+          "raw_same_wins": 8,
+          "winner_same": 6,
+          "winner_neighbor": 0,
+          "lag_weight": 0.6794070713222027
+        },
+        "32": {
+          "pairs": 8,
+          "same_weight": 0.3914339616894722,
+          "neighbor_weight": 0.1215886976569891,
+          "raw_same_wins": 8,
+          "winner_same": 6,
+          "winner_neighbor": 0,
+          "lag_weight": 0.16305289044976234
+        }
+      },
+      "metrics": {
+        "weak_B": {
+          "pairs": 32,
+          "original": 0.9296875,
+          "offset0": 0.9296875,
+          "difference": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "pairs_changed": 0
+        },
+        "weak_C": {
+          "pairs": 32,
+          "original": 0.90625,
+          "offset0": 0.8984375,
+          "difference": 0.0078125,
+          "ci95": [
+            -0.0234375,
+            0.046875
+          ],
+          "pairs_changed": 2
+        },
+        "neighbor_C": {
+          "pairs": 32,
+          "original": 0.984375,
+          "offset0": 0.984375,
+          "difference": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "pairs_changed": 0
+        },
+        "both_C": {
+          "pairs": 32,
+          "original": 0.890625,
+          "offset0": 0.8828125,
+          "difference": 0.0078125,
+          "ci95": [
+            -0.0234375,
+            0.046875
+          ],
+          "pairs_changed": 2
+        },
+        "off_D": {
+          "pairs": 32,
+          "original": 0.90625,
+          "offset0": 0.9140625,
+          "difference": -0.0078125,
+          "ci95": [
+            -0.0234375,
+            0.0
+          ],
+          "pairs_changed": 1
+        }
+      },
+      "H0_alarms": {
+        "original": 1,
+        "offset0": 1
+      },
+      "feature_change_median": {
+        "context_delta_norm": 6.270359039306641,
+        "fused_delta_norm": 4.195070862770081,
+        "skip_delta_norm": 0.06522029638290405
+      },
+      "clear_A_line_coverage": 0.98974609375
+    },
+    "supervised": {
+      "per_lag": {
+        "4": {
+          "pairs": 8,
+          "same_weight": 0.10102406656369567,
+          "neighbor_weight": 0.6841483184980461,
+          "raw_same_wins": 2,
+          "winner_same": 0,
+          "winner_neighbor": 6,
+          "lag_weight": 0.004840809954657743
+        },
+        "8": {
+          "pairs": 8,
+          "same_weight": 0.2877063360065222,
+          "neighbor_weight": 0.3339906571927713,
+          "raw_same_wins": 4,
+          "winner_same": 0,
+          "winner_neighbor": 4,
+          "lag_weight": 0.00031473939770876314
+        },
+        "16": {
+          "pairs": 8,
+          "same_weight": 0.6731922551989555,
+          "neighbor_weight": 0.21714544744463637,
+          "raw_same_wins": 8,
+          "winner_same": 8,
+          "winner_neighbor": 0,
+          "lag_weight": 0.6564175523817539
+        },
+        "32": {
+          "pairs": 8,
+          "same_weight": 0.822360597550869,
+          "neighbor_weight": 0.0056051642168313265,
+          "raw_same_wins": 8,
+          "winner_same": 8,
+          "winner_neighbor": 0,
+          "lag_weight": 0.29940770380198956
+        }
+      },
+      "metrics": {
+        "weak_B": {
+          "pairs": 32,
+          "original": 0.8984375,
+          "offset0": 0.8984375,
+          "difference": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "pairs_changed": 0
+        },
+        "weak_C": {
+          "pairs": 32,
+          "original": 0.796875,
+          "offset0": 0.7734375,
+          "difference": 0.0234375,
+          "ci95": [
+            0.0,
+            0.0546875
+          ],
+          "pairs_changed": 3
+        },
+        "neighbor_C": {
+          "pairs": 32,
+          "original": 0.9765625,
+          "offset0": 0.9765625,
+          "difference": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "pairs_changed": 0
+        },
+        "both_C": {
+          "pairs": 32,
+          "original": 0.7734375,
+          "offset0": 0.75,
+          "difference": 0.0234375,
+          "ci95": [
+            0.0,
+            0.0546875
+          ],
+          "pairs_changed": 3
+        },
+        "off_D": {
+          "pairs": 32,
+          "original": 0.890625,
+          "offset0": 0.890625,
+          "difference": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "pairs_changed": 0
+        }
+      },
+      "H0_alarms": {
+        "original": 0,
+        "offset0": 0
+      },
+      "feature_change_median": {
+        "context_delta_norm": 3.694240689277649,
+        "fused_delta_norm": 2.6642773151397705,
+        "skip_delta_norm": 0.06471141800284386
+      },
+      "clear_A_line_coverage": 0.974853515625
+    }
+  },
+  "intervals": "10000 bootstrap resamples of independent pair IDs; original minus offset0",
+  "limits": "per-lag 8 pairs only; synthetic pressure, global offset0 changes boundaries; no physical V purity"
+}

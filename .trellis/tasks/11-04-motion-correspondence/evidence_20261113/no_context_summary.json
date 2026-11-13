@@ -1,0 +1,187 @@
+{
+  "pairs": 32,
+  "arms": {
+    "control": {
+      "clear_A_coverage": {
+        "pairs": 32,
+        "original": 0.98974609375,
+        "no_correction": 0.60791015625,
+        "delta": -0.3818359375,
+        "delta_ci95": [
+          -0.439208984375,
+          -0.32507019042968754
+        ],
+        "pairs_changed": 32
+      },
+      "weak_B": {
+        "pairs": 32,
+        "original": 0.9296875,
+        "no_correction": 0.5234375,
+        "delta": -0.40625,
+        "delta_ci95": [
+          -0.5390625,
+          -0.2734375
+        ],
+        "pairs_changed": 20
+      },
+      "weak_C": {
+        "pairs": 32,
+        "original": 0.90625,
+        "no_correction": 0.65625,
+        "delta": -0.25,
+        "delta_ci95": [
+          -0.375,
+          -0.140625
+        ],
+        "pairs_changed": 16
+      },
+      "neighbor_C": {
+        "pairs": 32,
+        "original": 0.984375,
+        "no_correction": 0.9921875,
+        "delta": 0.0078125,
+        "delta_ci95": [
+          -0.0234375,
+          0.046875
+        ],
+        "pairs_changed": 2
+      },
+      "both_C": {
+        "pairs": 32,
+        "original": 0.890625,
+        "no_correction": 0.65625,
+        "delta": -0.234375,
+        "delta_ci95": [
+          -0.3671875,
+          -0.1015625
+        ],
+        "pairs_changed": 16
+      },
+      "off_D": {
+        "pairs": 32,
+        "original": 0.90625,
+        "no_correction": 0.5234375,
+        "delta": -0.3828125,
+        "delta_ci95": [
+          -0.5234375,
+          -0.2421875
+        ],
+        "pairs_changed": 19
+      },
+      "H0": {
+        "original": 1,
+        "no_correction": 0
+      },
+      "off_by_lag": {
+        "4": {
+          "original": 0.6875,
+          "no_correction": 0.0625
+        },
+        "8": {
+          "original": 0.96875,
+          "no_correction": 0.3125
+        },
+        "16": {
+          "original": 0.96875,
+          "no_correction": 0.71875
+        },
+        "32": {
+          "original": 1.0,
+          "no_correction": 1.0
+        }
+      }
+    },
+    "supervised": {
+      "clear_A_coverage": {
+        "pairs": 32,
+        "original": 0.974853515625,
+        "no_correction": 0.672119140625,
+        "delta": -0.302734375,
+        "delta_ci95": [
+          -0.3549835205078125,
+          -0.2496337890625
+        ],
+        "pairs_changed": 32
+      },
+      "weak_B": {
+        "pairs": 32,
+        "original": 0.8984375,
+        "no_correction": 0.7421875,
+        "delta": -0.15625,
+        "delta_ci95": [
+          -0.2734375,
+          -0.0625
+        ],
+        "pairs_changed": 8
+      },
+      "weak_C": {
+        "pairs": 32,
+        "original": 0.796875,
+        "no_correction": 0.4765625,
+        "delta": -0.3203125,
+        "delta_ci95": [
+          -0.421875,
+          -0.21875
+        ],
+        "pairs_changed": 21
+      },
+      "neighbor_C": {
+        "pairs": 32,
+        "original": 0.9765625,
+        "no_correction": 1.0,
+        "delta": 0.0234375,
+        "delta_ci95": [
+          0.0,
+          0.0546875
+        ],
+        "pairs_changed": 3
+      },
+      "both_C": {
+        "pairs": 32,
+        "original": 0.7734375,
+        "no_correction": 0.4765625,
+        "delta": -0.296875,
+        "delta_ci95": [
+          -0.40625,
+          -0.1875
+        ],
+        "pairs_changed": 20
+      },
+      "off_D": {
+        "pairs": 32,
+        "original": 0.890625,
+        "no_correction": 0.703125,
+        "delta": -0.1875,
+        "delta_ci95": [
+          -0.3046875,
+          -0.0859375
+        ],
+        "pairs_changed": 11
+      },
+      "H0": {
+        "original": 0,
+        "no_correction": 0
+      },
+      "off_by_lag": {
+        "4": {
+          "original": 0.59375,
+          "no_correction": 0.3125
+        },
+        "8": {
+          "original": 0.96875,
+          "no_correction": 0.6875
+        },
+        "16": {
+          "original": 1.0,
+          "no_correction": 0.8125
+        },
+        "32": {
+          "original": 1.0,
+          "no_correction": 1.0
+        }
+      }
+    }
+  },
+  "bootstrap": "10000 paired resamples of pair IDs, no-correction minus original",
+  "limits": "synthetic pressure not natural prevalence; removing mixed-fused correction includes more than alignment; baseline full logits not previously saved"
+}

@@ -1,0 +1,282 @@
+{
+  "pairs": 32,
+  "arms": {
+    "control": {
+      "metrics": {
+        "B_probability": {
+          "pairs": 32,
+          "original": 0.8280984950251877,
+          "swapped": 0.8239138857461512,
+          "delta": -0.004184609279036522,
+          "delta_ci95": [
+            -0.00864869535434991,
+            0.0002199656446464319
+          ],
+          "positive_pairs": 9,
+          "negative_pairs": 23,
+          "unchanged_pairs": 0
+        },
+        "D_probability": {
+          "pairs": 32,
+          "original": 0.8240235787816346,
+          "swapped": 0.8280054815113544,
+          "delta": 0.003981902729719877,
+          "delta_ci95": [
+            7.949804421514278e-05,
+            0.00800702725537121
+          ],
+          "positive_pairs": 20,
+          "negative_pairs": 12,
+          "unchanged_pairs": 0
+        },
+        "B_weak_hit": {
+          "pairs": 32,
+          "original": 0.5234375,
+          "swapped": 0.5234375,
+          "delta": 0.0,
+          "delta_ci95": [
+            -0.0390625,
+            0.046875
+          ],
+          "positive_pairs": 2,
+          "negative_pairs": 3,
+          "unchanged_pairs": 27
+        },
+        "D_label_match": {
+          "pairs": 32,
+          "original": 0.5234375,
+          "swapped": 0.5234375,
+          "delta": 0.0,
+          "delta_ci95": [
+            -0.0234375,
+            0.0234375
+          ],
+          "positive_pairs": 1,
+          "negative_pairs": 1,
+          "unchanged_pairs": 30
+        }
+      },
+      "outside_effects": {
+        "B": {
+          "logit_delta_mean_abs_outside_event": {
+            "mean": 0.0007489466588594951,
+            "max": 0.006150844506919384
+          },
+          "logit_delta_mean_abs_event_outside_support": {
+            "mean": 0.0027226749816691154,
+            "max": 0.030613871291279793
+          },
+          "adapter_channel_delta_mean_abs_outside_event": {
+            "mean": [
+              0.0,
+              0.0
+            ],
+            "max": [
+              0.0,
+              0.0
+            ]
+          },
+          "adapter_channel_delta_mean_abs_event_outside_support": {
+            "mean": [
+              0.0009556958005985106,
+              0.001603629061531886
+            ],
+            "max": [
+              0.01776704378426075,
+              0.017603585496544838
+            ]
+          }
+        },
+        "D": {
+          "logit_delta_mean_abs_outside_event": {
+            "mean": 0.0007488080341317982,
+            "max": 0.006143265403807163
+          },
+          "logit_delta_mean_abs_event_outside_support": {
+            "mean": 0.002758733121027035,
+            "max": 0.03052264079451561
+          },
+          "adapter_channel_delta_mean_abs_outside_event": {
+            "mean": [
+              0.0,
+              0.0
+            ],
+            "max": [
+              0.0,
+              0.0
+            ]
+          },
+          "adapter_channel_delta_mean_abs_event_outside_support": {
+            "mean": [
+              0.000981608982411869,
+              0.0016539926698485585
+            ],
+            "max": [
+              0.017766758799552917,
+              0.01760423742234707
+            ]
+          }
+        }
+      }
+    },
+    "supervised": {
+      "metrics": {
+        "B_probability": {
+          "pairs": 32,
+          "original": 0.8851735186763108,
+          "swapped": 0.8806529860012233,
+          "delta": -0.004520532675087452,
+          "delta_ci95": [
+            -0.007999792625196279,
+            -0.0013757425243966295
+          ],
+          "positive_pairs": 9,
+          "negative_pairs": 23,
+          "unchanged_pairs": 0
+        },
+        "D_probability": {
+          "pairs": 32,
+          "original": 0.8811349323950708,
+          "swapped": 0.8843184020370245,
+          "delta": 0.0031834696419537067,
+          "delta_ci95": [
+            0.0002425333601422608,
+            0.006048596242908388
+          ],
+          "positive_pairs": 21,
+          "negative_pairs": 11,
+          "unchanged_pairs": 0
+        },
+        "B_weak_hit": {
+          "pairs": 32,
+          "original": 0.7421875,
+          "swapped": 0.7109375,
+          "delta": -0.03125,
+          "delta_ci95": [
+            -0.0625,
+            -0.0078125
+          ],
+          "positive_pairs": 0,
+          "negative_pairs": 4,
+          "unchanged_pairs": 28
+        },
+        "D_label_match": {
+          "pairs": 32,
+          "original": 0.703125,
+          "swapped": 0.71875,
+          "delta": 0.015625,
+          "delta_ci95": [
+            0.0,
+            0.0390625
+          ],
+          "positive_pairs": 2,
+          "negative_pairs": 0,
+          "unchanged_pairs": 30
+        }
+      },
+      "outside_effects": {
+        "B": {
+          "logit_delta_mean_abs_outside_event": {
+            "mean": 0.0007851908585507772,
+            "max": 0.0056320494040846825
+          },
+          "logit_delta_mean_abs_event_outside_support": {
+            "mean": 0.002367816040532489,
+            "max": 0.025655271485447884
+          },
+          "adapter_channel_delta_mean_abs_outside_event": {
+            "mean": [
+              0.0,
+              0.0
+            ],
+            "max": [
+              0.0,
+              0.0
+            ]
+          },
+          "adapter_channel_delta_mean_abs_event_outside_support": {
+            "mean": [
+              0.0009556958005985106,
+              0.001603629061531886
+            ],
+            "max": [
+              0.01776704378426075,
+              0.017603585496544838
+            ]
+          }
+        },
+        "D": {
+          "logit_delta_mean_abs_outside_event": {
+            "mean": 0.0007869307169130479,
+            "max": 0.005652927793562412
+          },
+          "logit_delta_mean_abs_event_outside_support": {
+            "mean": 0.002390966883922374,
+            "max": 0.025613859295845032
+          },
+          "adapter_channel_delta_mean_abs_outside_event": {
+            "mean": [
+              0.0,
+              0.0
+            ],
+            "max": [
+              0.0,
+              0.0
+            ]
+          },
+          "adapter_channel_delta_mean_abs_event_outside_support": {
+            "mean": [
+              0.000981608982411869,
+              0.0016539926698485585
+            ],
+            "max": [
+              0.017766758799552917,
+              0.01760423742234707
+            ]
+          }
+        }
+      }
+    }
+  },
+  "input_edges": {
+    "B": {
+      "frequency_edge_gradient_delta_mean": {
+        "mean": 0.02130620926618576,
+        "max": 0.029976725578308105
+      },
+      "input_mean_abs_change": {
+        "mean": 4.074207939207554,
+        "max": 5.318310260772705
+      },
+      "reference_frame_median": {
+        "mean": 48.36156511306763,
+        "max": 54.88664245605469
+      },
+      "temporal_edge_gradient_delta_mean": {
+        "mean": 2.413926463574171,
+        "max": 3.5523924827575684
+      }
+    },
+    "D": {
+      "frequency_edge_gradient_delta_mean": {
+        "mean": 0.021306145936250687,
+        "max": 0.029977083206176758
+      },
+      "input_mean_abs_change": {
+        "mean": 4.074207961559296,
+        "max": 5.31831169128418
+      },
+      "reference_frame_median": {
+        "mean": 48.315940737724304,
+        "max": 54.9637451171875
+      },
+      "temporal_edge_gradient_delta_mean": {
+        "mean": 2.4139264076948166,
+        "max": 3.552391767501831
+      }
+    }
+  },
+  "clear_H0_checks": "unchanged original inputs; no-correction logits asserted exact",
+  "intervals": "10000 paired pair-level bootstrap; swapped minus original",
+  "limits": "D receiving B contains weak signal: D label match is counterfactual, not true-off false alarm; synthetic pressure; minmax/equalization may change outside replacement support"
+}
