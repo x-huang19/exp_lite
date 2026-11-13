@@ -119,6 +119,8 @@ class BiEGTrajLGNetConfig:
 # participates in the loss graph and DDP sees no unused parameters.
 # Inference-time `inference_ablation` switches remain a separate mechanism.
 _TRAJLG_VARIANT_PLANS: Dict[str, Dict[str, Any]] = {
+    # A0: the same encoder/decoder scaffold without the L3 temporal mixer.
+    "A0": {"correlation": False, "mixer": False, "memory": False, "restore_stages": [], "thin_decoder": False, "thin_head": False},
     # A1: matched scaffold, direct non-aligned L3 temporal readout.
     "A1": {"correlation": False, "mixer": True, "memory": False, "restore_stages": [], "thin_decoder": False, "thin_head": False},
     # A2: A1 + legacy correlation volume and soft trajectory alignment.
@@ -137,7 +139,7 @@ _TRAJLG_VARIANT_PLANS: Dict[str, Dict[str, Any]] = {
     "A5b": {"correlation": True, "mixer": True, "memory": True, "restore_stages": [2, 1], "thin_decoder": True, "thin_head": True, "restore_mode": "additive"},
 }
 _TRAJLG_VARIANT_PREDECESSOR: Dict[str, Optional[str]] = {
-    "A1": None, "A2": "A1", "A3": "A2", "A3LP": "A3", "A4": "A3", "A5a": "A4", "A5b": "A5a",
+    "A0": None, "A1": None, "A2": "A1", "A3": "A2", "A3LP": "A3", "A4": "A3", "A5a": "A4", "A5b": "A5a",
 }
 
 

@@ -1,5 +1,41 @@
 # 执行检查点
 
+2026-11-13 用户要求重检恢复并继续。podID4 Ready，`/huangxian/cds` 为GPFS；原脚本及轨迹文件stat可读，1MiB写入/fsync/读回哈希通过，冻结轨迹SHA256 `8b2cd79aaa59d0f9fbc51f1aec5aaae9022a83995f9c07f5bae9355b6de968d5`与先前记录一致。A100卡0/1/2当前0MiB、无compute，卡3有其他进程；零占用不证明未预留。无法用现有主机SSH身份读取node09系统日志，本短检查不能证明长期存储稳定。CPU读取冻结轨迹的草稿已一次成功完成，结果 `background_audit_20261113/geometry_summary.json`；q=4t弱查询、完整已知非弱源块，未核验像素valid或邻线冲突，4/8秒零偏移支持分别293/293和477/477查询，16/32秒713/718和865/895；这不是严格可分结论。无GPU新作业。
+
+独立清单冻结规则先于任何生成/预测：沿用现有 compact_motion_v1 混合背景生成参数、基准配置和SNR范围，base test seed 9813117，连续前360个母场景，每对A/B/C/D/H0，不看轨迹或分数筛选；与记录中的两组27轮训练seed、验证、旧120对、完整1440开发候选池及32压力母场景进行scene和background seed交集检查。`scripts/motion_independent_manifest.py` 只枚举描述符、不渲染不前向，输出 `runs/motion_correspondence_20261104/independent_20261113/manifest.json`，写入不覆盖。之后才审计实际生成状态和位移；不足或冲突应如实保留，不以成绩反选。轨迹统计与隔离检查仅覆盖已记录的运行，不假装对未知来源完成隔离证明。
+
+独立描述符清单已冻结，360对SHA256 `1247643448cda2bb87556e2d0bf0d55240fb665a7b30d70d0448d5cdd62281fe`，实际仿真未运行。源状态审计预先固定：逐pair渲染五变体，失败计入申请分母且保留错误；检查母背景seed/功率、目标轨迹、B/C弱段非零、D真实停发零幅及边界、H0无源；逐弱帧统计4/8/16/32秒实际位移、目标与邻线间距/弱段幅度差、活动/未知/边界，另采用历史严格掩码审计定义的L3零偏移支持。目标全轨迹32秒绝对位移最大值 <0.25 Hz为稳定、0.25至<1 Hz为小漂移、≥1 Hz为较明显运动；仅是本生成器的描述性网格尺度分组，不称实测自然发生率或物理分辨能力。压力组仍单列，绝不按检测结果更改筛选。
+
+清单7项源哈希已验证；CPU首pair完整五变体预检成功。准备一次podID4 CPU源状态审计，UID20240803、`/opt/conda/bin/python scripts/motion_independent_source_audit.py runs/motion_correspondence_20261104/independent_20261113`，源码SHA256 `aab6e07279616fa33142e3c4a0c7d5e684594a161fa689a9d7001cd9f99a8c1a`、2 worker、不调用模型；日志与TMPDIR/MPLCONFIGDIR使用findmnt确认非GPFS的pod本地overlay `/tmp/el_source_audit_20261113`，唯一持久终态 `independent_20261113/source_audit.json`，失败保留现场、DO_NOT_RELAUNCH: YES。即将启动，PID/PGID随后记入；清单首pair预检输出仅真值，不用于选择数据或模型。
+
+已启动源状态审计，pod `huangxian-4-5877c47f64-25k2b`，2026-11-13 21:25:15 Asia/Shanghai（容器UTC 13:25:15），PID/PGID 151789；日志 `/tmp/el_source_audit_20261113/audit.log`。尚无终态，不得重复启动。
+
+源状态审计已终态：PID zombie、退出码0，完整文件SHA256 `327bf3ff2c6cd92237c9e8f1e6c878c2ea764f63dcf675fe3b99533349a9a632`；360/360母场景、1800/1800变体验证成功，过渡实际应用58/请求63。按预定32秒最大位移划分稳定105、小漂移91、较明显运动164；严格来源与有效mask后4/8/16/32秒零偏移支持分别54/54、87/87、129/129、141/142查询。间距、弱段幅差、逐lag实际位移和每pair状态在结果文件；上述分层是生成器分布，不是自然样本。独立集尚未评价模型、不得因这些统计重选场景。
+
+A/B/C准备：发现现有 `[0]` offset配置及固定读取测试可复用作B；旧matched-fixed在不同数据分布训练，不能直接当作本次匹配B。新增A0构造计划使L3原样进入相同普通decoder，其他编码器/decoder时序依赖仍保留；A0接线和既有同频读取两个CPU测试通过。两臂正式训练尚未启动；应先准备与现有C相同27轮/5400样本、实际数据顺序和last选模的独立A/B配置，验证共享初始参数、source差异、预热和本地scratch归档，再检查空卡与预留。无需重训已完成C臂或覆盖冻结模型。
+
+已在pod本地 `/tmp/el_abc_20261113` 准备A/B配置、初始状态与已完成C的27轮顺序参考；A保留257项共同张量、B保留298项并从C对应四个lag的零偏移通道复制变化形状的相关卷积。参数量A 11,183,758、B 11,424,601、C 11,430,649，不能称完全同容量。`prepared.json`状态prepared_not_launched；last checkpoint归档逻辑的检查/不覆盖CPU测试通过，但未完成真实训练时机验证。pod `/tmp` 为findmnt显示overlay、3.3TiB空闲；A100卡2仅3MiB且无compute，卡3为其他任务。拟在卡2执行一次孤立预热 `scripts/motion_abc_benchmark.py /tmp/el_abc_20261113`，每臂8步预热+20步测量，batch4/worker4/fp16，仅诊断模型和优化器不进入训练，输出本地 `benchmark.json`，另本地记录nvidia-smi利用率；DO_NOT_RELAUNCH: YES。正式A/B训练仍未启动。
+
+预热已启动：podID4 2026-11-13 21:32:50 Asia/Shanghai，benchmark PID/PGID 152539，GPU2；独立利用率采样PID/PGID 152540，最多60秒。日志 `/tmp/el_abc_20261113/benchmark.log`，采样 `/tmp/el_abc_20261113/gpu_utilization.csv`；尚未判定完成，不重复启动。
+
+A100预热终态存在且退出码0：A/B诊断吞吐11.36/9.40样本每秒，数据等待均约0.0007秒，峰值显存3.02/3.59GiB、梯度有限；采样期其他进程开始占用0/1/2卡，GPU2利用率及总显存包含其他作业，故吞吐与利用率不能当独占测量。当前A100四卡均有其他compute；hx4八A40暂时0MiB且无compute，项目环境Torch2.0.1+cu117/Lightning2.0.9，`/tmp` overlay剩180GiB（已用94%）。本地A/B初始值与pod状态哈希一致，重建hx4 scratch `/tmp/el_abc_a40_20261113` 仅改变容器路径；前述pod初始化与污染预热已验证后暂存/校验/发布到 `runs/motion_correspondence_20261104/abc_20261113`，未训练。依据A100全忙回退规则，准备在hx4单卡A40 GPU5做一次A/B同一28步隔离预热，需独立结果及利用率；若后续训练在A40，与已完成C的A100硬件差异必须报告，不宣称硬件完全匹配。
+
+hx4预热已启动：2026-11-13 21:36:02 Asia/Shanghai，GPU5，PID/PGID 756581，最多90秒利用率采样PID/PGID 756582，日志 `/tmp/el_abc_a40_20261113/benchmark.log`，独立输出 `benchmark.json`；DO_NOT_RELAUNCH: YES。尚无正式训练。
+
+hx4预热正常终态：A/B 26.06/19.39样本每秒，batch4/worker4/fp16，峰值3.02/3.59GiB、损失与梯度有限；利用率采样含初始化等空闲间隙，不代表整轮训练均值。用户随后要求回到A100池：hx4未启动正式训练且不再采用；A40预热和准备产物保留。重新检查podID4：A100 0/1/2为0MiB、无compute，3有其他进程。按用户新指示转回A100，准备独立新scratch及校验后的快照，重新做未受并发污染的A/B预热，然后才考虑启动；不重跑已完成C或此前结果。
+
+新A100 scratch `/tmp/el_abc_a100_v2_20261113` 的A/B初始模型及27轮顺序参考已严格验证；随后再查卡0/1/2空、3有其他compute。计划仅在GPU1执行A/B各8+20步隔离预热，原GPU2预热因其他作业并发而不可用于确定本次资源表现，故本次重测有明确原因。批量4、4 workers、fp16不变，日志及采样本地保存，终态 `benchmark.json`，DO_NOT_RELAUNCH: YES。
+
+GPU1预热于2026-11-13 21:39:13 Asia/Shanghai启动，PID/PGID 153133；本地60秒采样PID/PGID 153134。未启动正式训练。
+
+GPU1预热完成且退出码0；A/B 33.19/30.07样本/秒，平均数据等待0.0309/0.0273秒，峰值3.02/3.59GiB，梯度有限。采样中显存非零的16个采样点GPU利用率均值24.4%（含加载/切换，非整轮均值）；batch4、workers4、fp16与C保持一致，不能把改变预算或物理窗作为优化。冻结源码快照和两臂初始值已经hash校验后发布到 `runs/motion_correspondence_20261104/abc_a100_v2_20261113`，source manifest SHA256 `41a67ea47517acc3c01c5a4eedfaaea95733b9be336249fc7ea980c87bf36132`。
+
+准备一次A/B串行匹配训练：podID4、单A100 GPU1、UID20240803、`/opt/conda/bin/python /tmp/el_abc_a100_v2_20261113/source/scripts/motion_abc_controller.py /tmp/el_abc_a100_v2_20261113 /huangxian/cds/exp_lite_motion_correspondence/runs/motion_correspondence_20261104/abc_a100_v2_20261113 1`；A先B后，各27轮×5400、seed42、4/worker4/fp16、相同C数据顺序及last选模。高频文件写本地overlay，每三轮检查point并暂存、核hash、发布GPFS且保留本地副本；终态 `controller_status.json` 的 `training_complete_evaluation_pending` 和两臂 `epoch26.ckpt`；当前无训练结果，任何失败保留现场，DO_NOT_RELAUNCH: YES。启动前还须重新确认GPU1空闲及快照身份；进程身份随后补记。
+
+已启动控制器PID/PGID 153377，pod `huangxian-4-5877c47f64-25k2b`，2026-11-13 21:41:26 Asia/Shanghai，GPU1；日志 `/tmp/el_abc_a100_v2_20261113/controller.log`，A/B各自 `training.log` 位于scratch。须核查子进程、GPU占用、初始化与有限loss/梯度及实际更新；目前无训练终态，禁止重复启动。
+
+启动核验通过：控制器153377及A子进程153383存活、world_size=1，GPU1约4079MiB；A初始状态哈希 `9fea615ebd983a40159faedffdbab794f608425dbce5380e7ffccf38a669453d` 加载一致，前32步loss/梯度有限且观察到优化器更新，首批输入/标签/mask哈希 `d0211e821e4ba5966f242a003ba11dddbae4b232f44ac9ba847e86df05e2e001` 与现有C原始训练一致。完整27轮顺序要逐轮成功后才能宣称匹配；B尚未启动，所有训练及独立评价尚无终态。
+
 2026-11-13 用户要求在本分支继续；HEAD 与远端均为审阅基准 `2a6d127`，工作树原先干净，`exp` 为其祖先。保留既有两臂、开发集及所有负结果，不将注意力权重当作检测收益。首先做已冻结360对预测缓存的CPU背景分层，预先按清单类型分别统计H0场景告警/H0负像素FAR/五变体合计负像素FAR的分子与分母，阈值仍为各臂验证冻结值；这是开发诊断，不反选阈值或推断自然发生率。输入 `diagnostic_pool_v1/test_selected.jsonl` 与 `paired_supervision_20261105/recovery_20261105/recovery_epoch10_20261105/supervised_resume11_20261112/{control,supervised}/evaluation/cache/test`；脚本 `scripts/motion_background_audit.py`，podID4 `/opt/conda/bin/python` CPU，唯一输出 `runs/motion_correspondence_20261104/background_audit_20261113/summary.json`，输出存在即不覆盖，失败保留现场，DO_NOT_RELAUNCH: YES。该统计不进行模型前向；实际启动身份及终态另记。
 
 背景审计已于 2026-11-13 18:06:22 Asia/Shanghai 在 pod `huangxian-4-5877c47f64-25k2b` 以 UID20240803 启动，PID/PGID 141581，日志 `background_audit_20261113/audit.log`；完整输出 `summary.json` 才是成功终态。启动前掩膜及阈值比较小样本检查通过。启动检查发现A100卡1/3被其他进程占用，本CPU作业不使用GPU。不得重复启动。

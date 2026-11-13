@@ -128,6 +128,24 @@ def test_inactive_rungs_have_no_trainable_shells():
     assert not a1.thin_head_active
 
 
+def test_a0_sends_unmixed_l3_to_plain_decoder():
+    model = _build("A0").eval()
+    assert not model.trajectory_correlation.enable and not model.trajectory_mixer.enable
+    assert not model.trajectory_memory.enable and not model.restore_stages
+    assert model.variant_manifest()["decoder"] == "PlainUNetDecoder"
+    features, skips = [], []
+    encoder = model.nre.register_forward_hook(lambda module, args, out: features.append(out[0][2]))
+    decoder = model.decoder.register_forward_pre_hook(lambda module, args: skips.append(args[1][1]))
+    try:
+        with torch.no_grad():
+            model(torch.randn(1, 1, 16, 32))
+    finally:
+        encoder.remove()
+        decoder.remove()
+    assert len(features) == len(skips) == 1
+    assert torch.equal(features[0], skips[0])
+
+
 # ------------------------------------------------------- causal readout flow
 
 
