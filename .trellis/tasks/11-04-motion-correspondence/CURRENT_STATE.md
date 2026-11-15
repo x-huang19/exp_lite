@@ -1,5 +1,25 @@
 # 执行检查点
 
+2026-11-15 用户要求检查A100并完成冻结评价。podID4 Ready、四卡0MiB无compute；选择GPU0，UID/GID20240803，`/opt/conda/bin/python`。模型/数据来源复核：A/B已归档epoch26/step36450、27轮顺序匹配，独立清单及源状态摘要哈希不变；在复用原验证阈值0.7812前，将用C历史validation缓存首批逐logit核验同一OTA前向。已准备唯一运行 `runs/motion_correspondence_20261104/abc_independent_evaluation_20261115`，本地overlay `/tmp/el_abc_eval_20261115`，冻结源码418项manifest SHA256 `c3617758fc86ab838e660ad6fd971ca7bcc02ec68018bb3dbc16ba7774e27720`，源码src与A/B训练快照逐文件一致。控制器 `/tmp/el_abc_eval_20261115/source/scripts/motion_abc_eval_controller.py <study> <scratch> <durable> 0` 依次执行A/B验证10000-bin负像素FAR≤0.001标定、阈值冻结后A/B/C独立360母场景五变体推理、CPU配对bootstrap汇总；各阶段成功后才进入下一阶段，期望 `thresholds.json`、`independent_inference_complete.json`、`summary.json` 和控制器complete，失败保留现场不重跑。模型缓存和高频日志写本地，已完成各臂小型指标与最终汇总写持久目录。DO_NOT_RELAUNCH: YES。正式评价尚未启动，启动前再次检查GPU0及进程。
+
+评价控制器已于2026-11-15 13:35:05 Asia/Shanghai启动，pod `huangxian-4-5877c47f64-25k2b`，PID/PGID 226563，GPU0，日志 `/tmp/el_abc_eval_20261115/controller.log`；完成、失败或日志静默均须依据进程与终态文件核验，禁止重复启动。首先检查子进程与C缓存重放、验证定阈启动。
+
+启动核验：控制器226563及验证子进程226569存活，GPU0约1119MiB；C历史validation首批重放已通过并进入A标定，A首批缓存logits有限、shape [4,1,256,256]，数据为原validation seed4725102。仅验证阶段启动，不宣称阈值或独立推理已完成。
+
+验证标定终态 `thresholds.json` 已冻结：A 0.7839、B 0.7816、C既有0.7812，各用38285057个验证负像素，C历史验证首批重放最大误差0；阈值文件SHA256 `47b927d83bf0dfb24f94f1156f26cdaa6d6e29692fd7f6faefdb0640c523f6d2`。控制器226563已自动进入independent阶段，子进程226966；独立结果尚未产生，不重复启动或重选阈值。
+
+A/B/C独立推理均已结束，各臂指标文件已持久化，`independent_inference_complete.json` SHA256 `29d9b1e39e460950bd4c443799ce8134eeb74e726be72806e702c4e5c8c612ce`；控制器226563进入CPU缓存汇总，子进程227670。逐批输入一致性与配对bootstrap尚在执行，未完成前不报告最终比较，不重新前向。
+
+2026-11-15 独立评价完成：控制器PID226563 zombie、退出码0，状态complete、总耗时483.37秒；三臂各1800变体，配对汇总逐批输入/标签/valid一致，360对、15项指标的配对差及背景组/总体负像素分母重新核对一致。最终 `summary.json` SHA256 `86d6dfe7856daf9bba022d8dfdfa1d25ebd751088b65848edc24e6cf04eb45d7`。每母场景等权弱召回A/B/C 9.44%/12.41%/11.96%，C−B −0.46个百分点（95%CI −1.58至+0.65）；真实停发误填1.94%/4.52%/3.78%，C−B −0.75个百分点（CI −1.67至−0.07）；五变体总负像素FAR 1.1765%/2.2247%/2.0110%，H0告警239/237/238对（各360对）。独立集未显示可变偏移相对固定同频的可确认弱线增益；其他指标、分组、次要比较和限制见 `INDEPENDENT_ABC_RESULTS_20261115.md`。未评估独立集正对应监督臂或扩展压力条件；独立输入和预测缓存仍在本地scratch，逐模型指标和摘要在持久目录，未清理本地副本。
+
+2026-11-14 用户再次要求终态核查及完成后独立评价：同一podID4控制器153377已退出为zombie，`controller_status.json` 为 `training_complete_evaluation_pending`，A/B都完成。两臂各9个阶段归档逐文件SHA256与训练日志匹配，最终均epoch26/step36450、含optimizer/scheduler/AMP及四类RNG；B末轮SHA256 `c763c75aa088323715930a9b6981b0cbcdcbda61106c8cde3d04b7324e486d5c`，A为 `cf087583eb4d9de52debded203c53030c52689a0debbe52466ee496da1fb49b5`。两臂27个data_order文件均与C参考完全一致。尚未重标A/B阈值或评价独立集，训练不可重启。当前podID4四张A100均有其他计算进程，等待安全资源时先准备基于现有验证标定与评估入口的评价；用户上次明确要求回到A100池，不改变其资源选择。
+
+2026-11-14 09:24 Asia/Shanghai：已准备 `scripts/motion_abc_evaluate.py`（先A/B验证标定、复用C验证阈值0.7812并冻结全部阈值；单独第二阶段才独立推理）和 `scripts/motion_abc_summary.py`（复用既有配对缓存指标，按预登记运动/背景组以独立母场景bootstrap，并另给负像素及H0分子分母）。阈值不可覆盖和配对bootstrap两项CPU测试通过；CPU逐项核验A/B/C模型对应的1800个冻结描述符一致，C权重SHA256 `bfe5ff9d15c9321d8dda3270b9f63809af124e14a8d2c7205f29b3300162d90f`。本次未执行模型前向，也未产生A/B验证阈值或独立集结果。复查A100 0/1/2/3分别有其他进程4868/5598/4970/1590MiB；不能将0%利用率视为空闲。下一步等待一个无进程、无预留的A100，先核验脚本/输入、制定唯一运行路径和本地scratch，再先启动验证定阈；验证终态冻结后再独立推理和汇总。保持原训练终态、不得重复启动。
+
+2026-11-14 00:06 Asia/Shanghai 按用户要求检查A/B：podID4同一pod，控制器PID/PGID 153377存活；A训练27轮完成，B子进程163838存活并在GPU1运行，已完成epoch index0–5、正在epoch index6（第7轮）。A的epoch02/05/08/11/14/17/20/23/26共9个归档、B的epoch02/05共2个归档，逐文件SHA256均与各自训练日志中的发布校验值一致；A末轮 `epoch26.ckpt` SHA256 `cf087583eb4d9de52debded203c53030c52689a0debbe52466ee496da1fb49b5`。A的27轮、B已完成的6轮data_order均与C参考逐文件一致；两臂前32步梯度有限且观察到参数更新，首批输入/标签/mask哈希均与C一致。B最终checkpoint和控制器 `training_complete_evaluation_pending` 尚不存在，故不启动独立集评价；继续等待原控制器，不重复启动。清单及源状态审计哈希分别仍为 `1247643448cda2bb87556e2d0bf0d55240fb665a7b30d70d0448d5cdd62281fe` / `327bf3ff2c6cd92237c9e8f1e6c878c2ea764f63dcf675fe3b99533349a9a632`。下一步只在B训练与归档终态完成并验证全部27轮顺序后，冻结A/B验证阈值，再使用原独立清单统一评估A/B/C。
+
+归档内容另行只读加载核对：A末轮epoch26/step36450、B最近epoch05/step8100，均包含optimizer、scheduler、AMP precision和Python/NumPy/Torch/CUDA RNG状态；这验证文件可读及恢复所需关键字段存在，不等同于实际恢复测试。
+
 2026-11-13 用户要求重检恢复并继续。podID4 Ready，`/huangxian/cds` 为GPFS；原脚本及轨迹文件stat可读，1MiB写入/fsync/读回哈希通过，冻结轨迹SHA256 `8b2cd79aaa59d0f9fbc51f1aec5aaae9022a83995f9c07f5bae9355b6de968d5`与先前记录一致。A100卡0/1/2当前0MiB、无compute，卡3有其他进程；零占用不证明未预留。无法用现有主机SSH身份读取node09系统日志，本短检查不能证明长期存储稳定。CPU读取冻结轨迹的草稿已一次成功完成，结果 `background_audit_20261113/geometry_summary.json`；q=4t弱查询、完整已知非弱源块，未核验像素valid或邻线冲突，4/8秒零偏移支持分别293/293和477/477查询，16/32秒713/718和865/895；这不是严格可分结论。无GPU新作业。
 
 独立清单冻结规则先于任何生成/预测：沿用现有 compact_motion_v1 混合背景生成参数、基准配置和SNR范围，base test seed 9813117，连续前360个母场景，每对A/B/C/D/H0，不看轨迹或分数筛选；与记录中的两组27轮训练seed、验证、旧120对、完整1440开发候选池及32压力母场景进行scene和background seed交集检查。`scripts/motion_independent_manifest.py` 只枚举描述符、不渲染不前向，输出 `runs/motion_correspondence_20261104/independent_20261113/manifest.json`，写入不覆盖。之后才审计实际生成状态和位移；不足或冲突应如实保留，不以成绩反选。轨迹统计与隔离检查仅覆盖已记录的运行，不假装对未知来源完成隔离证明。
