@@ -341,6 +341,14 @@ class DatasetOnlineGenerate:
         else:
             snr = int(getattr(self.cfg, "snr", -20))
 
+        weak_snr_range = self.simulation.get("weak_line_snr_1hz_db")
+        weak_snr = None
+        if weak_snr_range is not None:
+            lo, hi = map(float, weak_snr_range)
+            if not np.isfinite([lo, hi]).all() or lo > hi:
+                raise ValueError("invalid weak-line 1 Hz SNR range")
+            weak_snr = float(np.random.default_rng(snr_seed).uniform(lo, hi)) if lo < hi else lo
+
         scene_id = f"{split}:{base_seed}:e{sample_epoch}:p{pair_index}"
         noise_seed = int(scene_seed + 503)
         return {
@@ -358,6 +366,7 @@ class DatasetOnlineGenerate:
             "noise_seed": noise_seed,
             "background_recording_id": f"white:{split}:{noise_seed}",
             "requested_snr_db": float(snr),
+            **({"weak_line_snr_1hz_db": weak_snr} if weak_snr is not None else {}),
             "epoch": int(sample_epoch),
             "is_noise_only": variant == "H0",
         }
@@ -548,6 +557,7 @@ class DatasetOnlineGenerate:
             dynamics_version=self.simulation.get("dynamics_version", "legacy_v4"),
             motion_fade_fraction=float(fade_cfg.get("motion_fraction", 0.5)),
             motion_evidence=self.simulation.get('motion_evidence'),
+            weak_line_snr_1hz_db=descriptor.get('weak_line_snr_1hz_db'),
         )
         metadata.update(descriptor)
         if 'motion_evidence' in metadata:

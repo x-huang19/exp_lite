@@ -1194,6 +1194,7 @@ def generate_spec_v4_mainline(
     dynamics_version="legacy_v4",
     motion_fade_fraction=0.5,
     motion_evidence=None,
+    weak_line_snr_1hz_db=None,
 ):
     """Generate one paired v4 scene variant with fixed additive background.
 
@@ -1221,6 +1222,9 @@ def generate_spec_v4_mainline(
         raise ValueError("v4-mainline fixes the STFT at 1 s window and 1 s shift")
     if int(sample_rate) != 2000:
         raise ValueError("v4-mainline currently fixes sample_rate=2000 Hz")
+    if weak_line_snr_1hz_db is not None:
+        if not np.isfinite(weak_line_snr_1hz_db) or background_type != 'white' or background_boost_db != 0:
+            raise ValueError('1 Hz weak-line calibration requires finite SNR, white noise and no background burst')
     origin = int(frequency_origin_hz)
     if origin != frequency_origin_hz or origin < 0:
         raise ValueError('frequency origin must be a nonnegative integer on the 1Hz grid')
@@ -1331,6 +1335,7 @@ def generate_spec_v4_mainline(
     per_frame_power = []
     amplitude_envelopes = []
     reference_signal_power = 0.0
+    weak_reference_power = None
     for line_idx, track in enumerate(tracks):
         inst_freq = np.repeat(track, frame_samples)
         phase = phase_rng.uniform(0.0, 2.0 * np.pi) + 2.0 * np.pi * np.cumsum(
@@ -1338,6 +1343,9 @@ def generate_spec_v4_mainline(
         )
         amp = np.repeat(amplitudes[line_idx], frame_samples)
         reference_signal_power += float(np.mean((amp * np.cos(phase)) ** 2))
+        if line_idx == target_idx:
+            event = slice(weak_start * frame_samples, weak_end * frame_samples)
+            weak_reference_power = float(np.mean((amp[event] * np.cos(phase[event])) ** 2)) * 10.0 ** (-attenuation_db / 10.0)
         if line_idx == target_idx and variant in {"B", "C"}:
             start_sample, end_sample = weak_start * frame_samples, weak_end * frame_samples
             ramp = min(int(0.1 * sample_rate), frame_samples // 2)
@@ -1419,6 +1427,16 @@ def generate_spec_v4_mainline(
         if noise.shape != (total_samples,) or not np.isfinite(noise).all() or np.mean(noise**2) <= 0:
             raise ValueError('measured background must be a decoded finite 2000 Hz waveform of the exact scene duration')
         noise = noise * np.sqrt(noise_power / np.mean(noise**2))
+    if weak_line_snr_1hz_db is not None:
+        if weak_reference_power is None or weak_reference_power <= 0:
+            raise ValueError('1 Hz weak-line calibration requires a nonzero target')
+        event = slice(weak_start * frame_samples, weak_end * frame_samples)
+        event_noise_power = float(np.mean(noise[event] ** 2))
+        if event_noise_power <= 0:
+            raise ValueError('1 Hz weak-line calibration requires event noise power')
+        noise *= np.sqrt((weak_reference_power * (sample_rate / 2.0) /
+                          (10.0 ** (float(weak_line_snr_1hz_db) / 10.0))) / event_noise_power)
+        noise_power = float(np.mean(noise ** 2))
     background_gain = np.ones(total_samples, dtype=np.float64)
     if target_idx >= 0 and float(background_boost_db) > 0.0:
         start_sample, end_sample = weak_start * frame_samples, weak_end * frame_samples
@@ -1545,6 +1563,9 @@ def generate_spec_v4_mainline(
             'transition_attempts':transition_attempts, 'neighbor_side_requested':neighbor_side_requested,
             'neighbor_independent_requested':neighbor_independent_requested, 'neighbor_independent_applied':neighbor_independent_applied,
             'background_type':background_type}
+    if weak_line_snr_1hz_db is not None:
+        metadata['weak_reference_snr_1hz_db'] = float(weak_line_snr_1hz_db)
+        metadata['weak_reference_power'] = weak_reference_power
     return spec.astype(np.float32), label, metadata
 
 
