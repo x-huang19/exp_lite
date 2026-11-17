@@ -30,13 +30,13 @@ The host source is /gpfs/home/huangxian/cds/exp_lite on DSS8440. Container paths
 
 ### Docker usage
 
-Use the owning UID/GID and the existing exp_lite environment:
+As explicitly requested by the user on 2026-11-17, run all future experiments (including training, evaluation, inference and GPU diagnostics) as Linux root inside the selected container, using the existing exp_lite environment. Verify the effective UID before launching:
 
-    docker exec --user 20240803:20240803 -w /data/gpfs/huangxian/cds/exp_lite hx4 /workplace/conda/bin/python <script-and-arguments>
+    docker exec --user 0:0 -w /data/gpfs/huangxian/cds/exp_lite hx4 /workplace/conda/bin/python <script-and-arguments>
 
 For shell commands:
 
-    docker exec --user 20240803:20240803 hx4 /bin/bash -lc 'cd /data/gpfs/huangxian/cds/exp_lite && <command>'
+    docker exec --user 0:0 hx4 /bin/bash -lc 'cd /data/gpfs/huangxian/cds/exp_lite && <command>'
 
 Use /workplace/conda/bin/python for project Python, tests, training, inference and simulation in hx4. It provides PyTorch 2.0.1+cu117 and Lightning 2.0.9, matching the active formal protocol. Do not substitute hx4's older /opt/conda environment merely because 3d_query uses it. Run from the repository root so imports resolve; do not copy 3d_query's PYTHONPATH=src assumption into this project.
 
@@ -63,9 +63,9 @@ Use this proxy-independent wrapper and resolve a Running, Ready pod dynamically;
 
 After selecting a genuinely free GPU (0 is an example, not a permanent assignment):
 
-    kctl exec -n huangxian "$KUBE_POD" -- /bin/bash -lc 'cd /huangxian/cds/exp_lite && exec /usr/bin/setpriv --reuid=20240803 --regid=20240803 --clear-groups /usr/bin/env CUDA_VISIBLE_DEVICES=0 /opt/conda/bin/python <script-and-arguments>'
+    kctl exec -n huangxian "$KUBE_POD" -- /bin/bash -lc 'cd /huangxian/cds/exp_lite && test "$(id -u)" = 0 && exec /usr/bin/env CUDA_VISIBLE_DEVICES=0 /opt/conda/bin/python <script-and-arguments>'
 
-- exec defaults to Linux root in these pods. The verified setpriv command runs as the durable repository's UID/GID 20240803:20240803 and can write runs/. Use it for new outputs instead of creating root-owned artifacts; do not confuse kubectl's authentication `--user` option with Linux UID selection. Set job-local TMPDIR/MPLCONFIGDIR under the owned durable run directory.
+- Pod exec defaults to Linux root; explicitly check `id -u` is 0 before an experiment and do not use `setpriv` to drop privileges. Kubernetes authentication `--user` does not select the container's Linux UID. On 2026-11-17 hx4's NFS view displayed UID 65534 for root-created files while the pod's direct GPFS view displayed UID 0 for the same files. This view discrepancy alone does not establish server-side credential mapping or quota exemption. Verify storage ownership and readable checkpoints, and do not change ownership or permissions of unrelated files. Set job-local TMPDIR/MPLCONFIGDIR to writable run paths.
 - Use `exec -i` when piping a script/heredoc to Python; omit `-t` for noninteractive jobs. An exec connection or shell ending does not prove its child job exited. Long jobs retain the same launch/PID/terminal-artifact rules below.
 - GPU utilization 0% alone is not proof of availability. Inspect memory, compute processes, UUID and task reservations; protect all other projects in Kubernetes as well as hx4. The 2026-10-26 pod GPU request/limit fields were empty, so pod visibility is not evidence of scheduler-enforced GPU exclusivity.
 - In podID=4, /workplace/conda is a symlink to /opt/conda, not a second environment. Prefer its canonical /opt/conda/bin/python: Python 3.9.7, PyTorch 2.0.1+cu117, Lightning 2.0.9. In hx4 those two prefixes are independent and contain different PyTorch/Lightning versions.
@@ -85,7 +85,7 @@ After selecting a genuinely free GPU (0 is an example, not a permanent assignmen
 ## Durable files and path handling
 
 - New outputs, logs and checkpoints belong under the selected container's durable cds repository/run path. The existing exp_lite convention is runs/<task-or-run>/; do not rename historical layouts just to match 3d_query.
-- Store temporaries and caches under the durable cds mount. The shared cds/tmp and cds/cache parents are not writable by hx4 UID 20240803 in the current audit; use an existing owned subdirectory or runs/<run>/{tmp,cache} under exp_lite instead of changing shared permissions. Set TMPDIR/MPLCONFIGDIR to those writable job-local paths, not the container's possibly unwritable HOME.
+- For high-frequency experiment output, use verified non-GPFS local scratch and publish stable checkpoints to the durable run path via target-side staging and checksum verification. Set TMPDIR/MPLCONFIGDIR to writable job-local paths. Root execution does not prove quota exemption or write access on a remote mount; check the actual mount and output ownership before a new job, and do not change shared permissions merely for convenience.
 - Offline wheels are staged at host /gpfs/home/huangxian/cds/whl, hx4 /data/gpfs/huangxian/cds/whl, Kubernetes /huangxian/cds/whl. Install only for a demonstrated missing dependency.
 - No untracked datasets, intermediate runs, old logs or checkpoints were migrated. Select and verify necessary old artifacts before dependent work instead of copying or regenerating everything.
 - Historical manifests and resolved configs are immutable evidence. For new jobs, override data/output roots for the selected mount. exp_lite currently has no general data.path_remap contract; do not copy that 3d_query setting and assume it works. Implement a scoped runtime mapping only if a selected loader needs it.
