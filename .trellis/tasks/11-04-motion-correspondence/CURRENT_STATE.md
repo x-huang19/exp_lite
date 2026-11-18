@@ -1,6 +1,12 @@
 # 执行检查点
 
-校准/评价controller已启动 GPU1 PID/PGID 496527，日志 `/tmp/el_1hz_eval_20261118/{controller,validate,independent,summary}.log`。验证集阈值已冻结：B 0.6960、C 0.6993、监督0.6972，各38288087有效负像素，10000-bin FAR≤0.001规则，`thresholds.json` SHA `21d1ec313a4a280017194ed6a3ad3dd539c275eb4582c8f29abc701807b5120e`；独立推理子进程496785运行中，尚无汇总结果。阶段完成后controller依次执行配对summary，任何阶段失败不自动重跑。
+2026-11-18 最新终态：三臂 54 轮完成且完整数据顺序摘要一致，末轮 checkpoint 已校验归档。360 母场景源状态审计后固定验证阈值，三臂独立推理各 450/450 批及母场景配对汇总完成；controller 状态 complete，`summary.json` SHA `f1efb4ec107137d01a4e57a62bae5ccbf4be099d2077a62270f641ce57528a44`。C−B 弱召回 +0.477 个百分点（95%CI +0.035～+0.942）；监督−C −1.927（−3.290～−0.564），停发误填 −2.665（−4.384～−0.981）。仅白噪仿真，分组区间、各项分母与局限见 `CALIBRATED_INDEPENDENT_RESULTS_20261118.md`；训练/验证曲线已拼接并校验发布至 `weak1hz_eval_20261118/curves`。不重复训练或评价；新增背景条件须另行设计。
+
+推理后补充标签审计已完成：只读取 C 缓存的离线输入/标签和源状态，不读 logits、不做模型前向；360 对 B/C 各 23040 个弱像素均为有效正标签、D 停发无同频其他线碰撞、H0 全负，配对 SNR 与背景功率一致。源快照 `/tmp/el_1hz_label_audit_20261118/source`，脚本 SHA `201239b7a542735b074f1a53de00ca851caa428f68116debbf88fa0ff76746a7`，CPU PID/PGID 497713，`label_audit.json` SHA `6b45be7ef8e5849d095a1da9e500baabff50d6ec45333f5bb2b4a07398963a3d`。DO_NOT_RELAUNCH: YES。
+
+校准/评价controller GPU1 PID/PGID 496527 已完成，日志 `/tmp/el_1hz_eval_20261118/{controller,validate,independent,summary}.log`。验证集阈值 B 0.6960、C 0.6993、监督0.6972，各38288087有效负像素，10000-bin FAR≤0.001规则，`thresholds.json` SHA `21d1ec313a4a280017194ed6a3ad3dd539c275eb4582c8f29abc701807b5120e`；独立推理和配对汇总均完成。
+
+以下为按发生时间倒序保留的历史记录；其中进行中或尚未启动的描述以本页最新终态为准。
 
 验证前A100 GPU1 root预热通过：batch4、4 workers、8个测量批约44.24样本/秒、平均数据等待0.0585 s、峰值475447296字节、logits有限，三臂验证前5个输入/标签/mask逐位一致；既有缓存测试1项和配对指标测试2项通过。已准备唯一controller `/tmp/el_1hz_eval_20261118/controller.py` SHA `ae9d2a835ef8d4ea8849fc881bf3c80a408b816c5105214d394028d7fbc32a97`：依次运行验证集10000-bin FAR≤0.001阈值、独立360对三臂、CPU母场景配对汇总；严格前一阶段终态成功才进入下一阶段，每阶段创建独占launch标记，失败保留现场不自动重跑。使用GPU1、root，启动前复核空闲；执行过程 `controller_status.json`，终态 `summary.json`。DO_NOT_RELAUNCH: YES；尚无阈值或独立检测结果。
 
