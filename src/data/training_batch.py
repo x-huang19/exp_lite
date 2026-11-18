@@ -83,17 +83,29 @@ class SpecLineDataBatch:
     def mask_obs(self) -> Tensor:
         return self.ground_truth
 
+    def pin_memory(self) -> "SpecLineDataBatch":
+        if not self.valid:
+            return self
+        return dataclasses.replace(self, **{
+            name: value.pin_memory()
+            for name in ("network_input", "ground_truth", "is_noise_only", "valid_mask", "mask_latent")
+            if isinstance(value := getattr(self, name), Tensor)
+        })
+
     def to(self, device: torch.device) -> "SpecLineDataBatch":
         if self.valid:
+            non_blocking = self.network_input.is_pinned()
+            def move(value):
+                return value.to(device, non_blocking=non_blocking) if isinstance(value, Tensor) else value
             return SpecLineDataBatch(
                 self.batch_size,
                 self.keys,
-                self.network_input.to(device),
-                self.ground_truth.to(device),
+                move(self.network_input),
+                move(self.ground_truth),
                 self.valid,
-                self.is_noise_only.to(device) if isinstance(self.is_noise_only, Tensor) else self.is_noise_only,
-                self.valid_mask.to(device) if isinstance(self.valid_mask, Tensor) else self.valid_mask,
-                self.mask_latent.to(device) if isinstance(self.mask_latent, Tensor) else self.mask_latent,
+                move(self.is_noise_only),
+                move(self.valid_mask),
+                move(self.mask_latent),
                 self.metadata,
             )
         else:

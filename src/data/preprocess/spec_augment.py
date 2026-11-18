@@ -1165,6 +1165,21 @@ render_spec_from_base = _render_spec_from_base_v2
 generate_spec = _generate_spec_v2
 
 
+def hann_noise_power_1hz(noise_frames, center_hz, sample_rate):
+    """Integrate one-sided Hann periodograms over center ± 0.5 Hz."""
+    frames = np.asarray(noise_frames, dtype=np.float64)
+    centers = np.asarray(center_hz, dtype=np.float64)
+    window = np.hanning(frames.shape[-1])
+    fft_length = 16 * frames.shape[-1]
+    hz = np.fft.rfftfreq(fft_length, 1 / sample_rate)
+    bin_width = sample_rate / fft_length
+    density = 2 * abs(np.fft.rfft(frames * window, n=fft_length))**2 / (sample_rate * np.sum(window**2))
+    density[:, [0, -1]] *= .5
+    widths = np.maximum(0, np.minimum(hz + bin_width / 2, centers[:, None] + .5)
+                        - np.maximum(hz - bin_width / 2, centers[:, None] - .5))
+    return (density * widths).sum(axis=1)
+
+
 def generate_spec_v4_mainline(
     snr=-20,
     variant="A",
@@ -1195,6 +1210,9 @@ def generate_spec_v4_mainline(
     motion_fade_fraction=0.5,
     motion_evidence=None,
     weak_line_snr_1hz_db=None,
+    *,
+    continuous_profile=None,
+    component_output=None,
 ):
     """Generate one paired v4 scene variant with fixed additive background.
 
@@ -1222,9 +1240,25 @@ def generate_spec_v4_mainline(
         raise ValueError("v4-mainline fixes the STFT at 1 s window and 1 s shift")
     if int(sample_rate) != 2000:
         raise ValueError("v4-mainline currently fixes sample_rate=2000 Hz")
+    local_reference = continuous_profile is not None and continuous_profile.get("local_snr", False)
     if weak_line_snr_1hz_db is not None:
-        if not np.isfinite(weak_line_snr_1hz_db) or background_type != 'white' or background_boost_db != 0:
-            raise ValueError('1 Hz weak-line calibration requires finite SNR, white noise and no background burst')
+        if not np.isfinite(weak_line_snr_1hz_db) or background_boost_db != 0:
+            raise ValueError("1 Hz weak-line calibration requires finite SNR and no background burst")
+        if not local_reference and background_type != "white":
+            raise ValueError("the wideband-to-1 Hz reference requires white noise")
+    if continuous_profile is not None:
+        ramp_frames = int(continuous_profile["ramp_frames"])
+        event_bounds = continuous_profile["event_bounds"]
+        if (ramp_frames < 1 or not 0 <= event_bounds[0] < event_bounds[1] <= n_frames
+                or weak_line_snr_1hz_db is None):
+            raise ValueError("continuous rendering requires interior event bounds, ramps and calibrated SNR")
+        centers = (np.arange(n_frames) + .5) * sample_rate
+        sample_positions = np.arange(n_frames * sample_rate) + .5
+
+    def expand_frame_values(values):
+        if continuous_profile is None:
+            return np.repeat(values, frame_samples)
+        return np.interp(sample_positions, centers, values)
     origin = int(frequency_origin_hz)
     if origin != frequency_origin_hz or origin < 0:
         raise ValueError('frequency origin must be a nonnegative integer on the 1Hz grid')
@@ -1330,6 +1364,13 @@ def generate_spec_v4_mainline(
                     motion_fade_selected = True
         weak_end = weak_start + length
         attenuation_db = float(state_rng.choice(np.asarray(fade_db, dtype=np.float64)))
+        if continuous_profile is not None:
+            lo, hi = event_bounds
+            if hi - lo < length + 2 * ramp_frames:
+                raise ValueError("weak plateau and ramps do not fit the event bounds")
+            weak_start = int(state_rng.integers(lo + ramp_frames, hi - length - ramp_frames + 1))
+            weak_end = weak_start + length
+            motion_fade_selected = False
 
     source_waves = []
     per_frame_power = []
@@ -1337,16 +1378,27 @@ def generate_spec_v4_mainline(
     reference_signal_power = 0.0
     weak_reference_power = None
     for line_idx, track in enumerate(tracks):
-        inst_freq = np.repeat(track, frame_samples)
+        inst_freq = expand_frame_values(track)
         phase = phase_rng.uniform(0.0, 2.0 * np.pi) + 2.0 * np.pi * np.cumsum(
             np.concatenate(([0.0], inst_freq[:-1])) / float(sample_rate)
         )
-        amp = np.repeat(amplitudes[line_idx], frame_samples)
+        amp = expand_frame_values(amplitudes[line_idx])
         reference_signal_power += float(np.mean((amp * np.cos(phase)) ** 2))
         if line_idx == target_idx:
             event = slice(weak_start * frame_samples, weak_end * frame_samples)
             weak_reference_power = float(np.mean((amp[event] * np.cos(phase[event])) ** 2)) * 10.0 ** (-attenuation_db / 10.0)
-        if line_idx == target_idx and variant in {"B", "C"}:
+        if line_idx == target_idx and variant in {"B", "C", "D"} and continuous_profile is not None:
+            start_sample, end_sample = weak_start * frame_samples, weak_end * frame_samples
+            ramp = ramp_frames * frame_samples
+            ramp_x = (np.arange(ramp) + .5) / ramp
+            smooth = ramp_x**2 * (3 - 2 * ramp_x)
+            gain = 0.0 if variant == "D" else 10.0 ** (-attenuation_db / 20.0)
+            abrupt = bool(continuous_profile.get("abrupt", False))
+            if not abrupt:
+                amp[start_sample-ramp:start_sample] *= 1 - (1 - gain) * smooth
+                amp[end_sample:end_sample+ramp] *= gain + (1 - gain) * smooth
+            amp[start_sample:end_sample] *= gain
+        elif line_idx == target_idx and variant in {"B", "C"}:
             start_sample, end_sample = weak_start * frame_samples, weak_end * frame_samples
             ramp = min(int(0.1 * sample_rate), frame_samples // 2)
             weak_gain = 10.0 ** (-attenuation_db / 20.0)
@@ -1385,7 +1437,14 @@ def generate_spec_v4_mainline(
             if not allowed(direction):raise ValueError('no legal side for close neighbor')
         neighbor_offset = direction * spacing
         neighbor_track = target_track + neighbor_offset
-        if independent_probability:
+        if continuous_profile is not None and continuous_profile.get("crossing", False):
+            middle = (weak_start + weak_end - 1) / 2
+            progress = np.clip((np.arange(n_frames) - middle) / ((weak_end - weak_start) / 2), -1, 1)
+            relative_offset = spacing * (1.5 * progress - .5 * progress**3)
+            neighbor_track = target_track + direction * relative_offset
+            if neighbor_track.min() < origin or neighbor_track.max() >= origin+n_freq-1:
+                raise InvalidSceneError("crossing neighbor would leave the physical grid")
+        elif independent_probability:
             neighbor_rng = np.random.default_rng(seed + 811)
             neighbor_independent_requested = bool(neighbor_rng.random() < independent_probability)
             if neighbor_independent_requested:
@@ -1394,15 +1453,21 @@ def generate_spec_v4_mainline(
                 if proposed.min() >= origin and proposed.max() < origin+n_freq-1:
                     neighbor_track = proposed
                     neighbor_independent_applied = True
-        inst_freq = np.repeat(neighbor_track, frame_samples)
+        inst_freq = expand_frame_values(neighbor_track)
         phase = phase_rng.uniform(0.0, 2.0 * np.pi) + 2.0 * np.pi * np.cumsum(
             np.concatenate(([0.0], inst_freq[:-1])) / float(sample_rate)
         )
         neighbor_amp = amplitudes[target_idx] * 10.0 ** (float(neighbor_delta_db) / 20.0)
-        neighbor_wave = np.repeat(neighbor_amp, frame_samples) * np.cos(phase)
+        if continuous_profile is not None:
+            plateau = slice(weak_start * frame_samples, weak_end * frame_samples)
+            unit_wave = expand_frame_values(amplitudes[target_idx]) * np.cos(phase)
+            ratio = np.mean(source_waves[target_idx][plateau] ** 2) / np.mean(unit_wave[plateau] ** 2)
+            neighbor_amp = amplitudes[target_idx] * np.sqrt(ratio) * 10 ** (float(neighbor_delta_db) / 20)
+        neighbor_envelope = expand_frame_values(neighbor_amp)
+        neighbor_wave = neighbor_envelope * np.cos(phase)
         neighbor_idx = len(source_waves)
         source_waves.append(neighbor_wave)
-        amplitude_envelopes.append(np.repeat(neighbor_amp, frame_samples))
+        amplitude_envelopes.append(neighbor_envelope)
         per_frame_power.append(np.mean(neighbor_wave.reshape(int(n_frames), frame_samples) ** 2, axis=1))
         tracks.append(neighbor_track)
         amplitudes = np.concatenate([amplitudes, neighbor_amp[None, :]], axis=0)
@@ -1431,11 +1496,20 @@ def generate_spec_v4_mainline(
         if weak_reference_power is None or weak_reference_power <= 0:
             raise ValueError('1 Hz weak-line calibration requires a nonzero target')
         event = slice(weak_start * frame_samples, weak_end * frame_samples)
-        event_noise_power = float(np.mean(noise[event] ** 2))
+        if local_reference:
+            event_noise_power = float(np.mean(hann_noise_power_1hz(
+                noise[event].reshape(-1, frame_samples), tracks[target_idx][weak_start:weak_end], sample_rate)))
+        else:
+            event_noise_power = float(np.mean(noise[event] ** 2)) / (sample_rate / 2.0)
         if event_noise_power <= 0:
             raise ValueError('1 Hz weak-line calibration requires event noise power')
-        noise *= np.sqrt((weak_reference_power * (sample_rate / 2.0) /
-                          (10.0 ** (float(weak_line_snr_1hz_db) / 10.0))) / event_noise_power)
+        target_ratio = 10.0 ** (float(weak_line_snr_1hz_db) / 10.0)
+        if local_reference:
+            noise *= np.sqrt(weak_reference_power / target_ratio / event_noise_power)
+        else:
+            # Keep the original operation order for exact legacy replay.
+            noise *= np.sqrt((weak_reference_power * (sample_rate / 2.0) / target_ratio)
+                             / float(np.mean(noise[event] ** 2)))
         noise_power = float(np.mean(noise ** 2))
     background_gain = np.ones(total_samples, dtype=np.float64)
     if target_idx >= 0 and float(background_boost_db) > 0.0:
@@ -1474,8 +1548,9 @@ def generate_spec_v4_mainline(
         if line_idx == target_idx and variant == "D":
             active[weak_start:weak_end] = False
             true_off[weak_start:weak_end] = True
-            boundary[max(0, weak_start - 1)] = True
-            boundary[min(int(n_frames) - 1, weak_end)] = True
+            boundary_width = ramp_frames if continuous_profile is not None else 1
+            boundary[max(0, weak_start-boundary_width):weak_start] = True
+            boundary[weak_end:min(n_frames, weak_end+boundary_width)] = True
             boundary_mask[np.flatnonzero(boundary), bins[np.flatnonzero(boundary)]] = True
         unknown = np.zeros(int(n_frames), dtype=bool)
         if line_idx == target_idx and unknown_frame_range is not None:
@@ -1490,6 +1565,9 @@ def generate_spec_v4_mainline(
         sample_amp = amplitude_envelopes[line_idx].reshape(int(n_frames), frame_samples)
         frame_amp = np.sqrt(np.mean(sample_amp ** 2, axis=1))
         base_amp = np.asarray(amplitudes[line_idx], dtype=np.float64)
+        if continuous_profile is not None:
+            unattenuated = expand_frame_values(base_amp).reshape(n_frames, frame_samples)
+            base_amp = np.sqrt(np.mean(unattenuated**2, axis=1))
         fade_gain = frame_amp / np.maximum(base_amp, 1e-12)
         frame_noise = np.mean(noise.reshape(int(n_frames), frame_samples) ** 2, axis=1)
         local_snr = 10.0 * np.log10(np.maximum(power, 1e-12) / np.maximum(frame_noise, 1e-12))
@@ -1566,6 +1644,24 @@ def generate_spec_v4_mainline(
     if weak_line_snr_1hz_db is not None:
         metadata['weak_reference_snr_1hz_db'] = float(weak_line_snr_1hz_db)
         metadata['weak_reference_power'] = weak_reference_power
+        if local_reference:
+            metadata['weak_snr_reference'] = 'hann_psd_centered_1hz'
+    if continuous_profile is not None:
+        metadata["sample_envelope"] = {
+            "amplitude_mode": "linear_frame_center_interpolation",
+            "frequency_mode": "linear_frame_center_interpolation",
+            "transition_ramp_ms": 0 if continuous_profile.get("abrupt", False) else ramp_frames * 1000,
+            "abrupt_stress": bool(continuous_profile.get("abrupt", False)),
+            "neighbor_delta_reference": "weak_plateau",
+            "crossing": bool(continuous_profile.get("crossing", False)),
+        }
+        if neighbor_idx >= 0:
+            metadata["line_tracks"][target_idx]["neighbor_strength_ratio"] = 10 ** (float(neighbor_delta_db) / 20)
+            metadata["line_tracks"][neighbor_idx]["neighbor_strength_ratio"] = 10 ** (float(neighbor_delta_db) / 20)
+    if component_output is not None:
+        component_output.update(waves=source_waves if variant != "H0" else [],
+                                envelopes=amplitude_envelopes if variant != "H0" else [],
+                                background=noise, mixture=(clean + noise).astype(np.float32))
     return spec.astype(np.float32), label, metadata
 
 

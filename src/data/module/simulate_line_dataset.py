@@ -523,23 +523,17 @@ class DatasetOnlineGenerate:
 
         return sample
 
-    def _getitem_v4_mainline(self, idx):
-        """Render one deterministic member of a split-isolated paired scene."""
-        descriptor = self.v4_sample_descriptor(idx)
-        variant = descriptor["variant"]
-        split = descriptor["split"]
-        scene_seed = descriptor["scene_seed"]
-        snr = descriptor["requested_snr_db"]
+    def render_v4_scene(self, descriptor, **render_overrides):
+        """Render a scene using the dataset's resolved v4 settings."""
         scene_cfg = dict(self.simulation.get("scene", {}))
         fade_cfg = dict(self.simulation.get("fade", {}))
         neighbor_cfg = dict(self.simulation.get("neighbor", {}))
         background_cfg = dict(self.simulation.get("background", {}))
         n_freq = int(self.simulation.get("n_freq", getattr(self.cfg, "n_freq", 256)))
         n_frames = int(self.simulation.get("n_frames", getattr(self.cfg, "n_frames", 256)))
-        if n_frames != 256 or n_freq != 256 or int(getattr(self.cfg, "res", 1)) != 1:
-            raise ValueError("v4-mainline currently requires 256x256 at res=1")
-        spec, label, metadata = generate_spec_v4_mainline(
-            snr=snr, variant=variant, seed=scene_seed, split=split, scene_id=descriptor["scene_id"],
+        options = dict(
+            snr=descriptor["requested_snr_db"], variant=descriptor["variant"], seed=descriptor["scene_seed"],
+            split=descriptor["split"], scene_id=descriptor["scene_id"],
             n_freq=n_freq, n_frames=n_frames,
             sample_rate=int(self.simulation.get("sample_rate", 2000)),
             frame_length_ms=int(self.simulation.get("frame_length_ms", 1000)),
@@ -559,6 +553,19 @@ class DatasetOnlineGenerate:
             motion_evidence=self.simulation.get('motion_evidence'),
             weak_line_snr_1hz_db=descriptor.get('weak_line_snr_1hz_db'),
         )
+        options.update(render_overrides)
+        return generate_spec_v4_mainline(**options)
+
+    def _getitem_v4_mainline(self, idx):
+        """Render one deterministic member of a split-isolated paired scene."""
+        descriptor = self.v4_sample_descriptor(idx)
+        variant = descriptor["variant"]
+        scene_seed = descriptor["scene_seed"]
+        n_frames = int(self.simulation.get("n_frames", getattr(self.cfg, "n_frames", 256)))
+        n_freq = int(self.simulation.get("n_freq", getattr(self.cfg, "n_freq", 256)))
+        if n_frames != 256 or n_freq != 256 or int(getattr(self.cfg, "res", 1)) != 1:
+            raise ValueError("v4-mainline currently requires 256x256 at res=1")
+        spec, label, metadata = self.render_v4_scene(descriptor)
         metadata.update(descriptor)
         if 'motion_evidence' in metadata:
             kind=metadata['motion_evidence']['background_type']
@@ -923,6 +930,17 @@ class WavDataModule(LightningDataModule):
         simulation_cfg = getattr(self.cfg, "simulation", {})
         if OmegaConf.is_config(simulation_cfg):
             simulation_cfg = OmegaConf.to_container(simulation_cfg, resolve=True)
+        if isinstance(simulation_cfg, dict) and simulation_cfg.get("continuity_master_root"):
+            from src.data.module.continuity_master_dataset import ContinuityMasterDataset
+            root = simulation_cfg["continuity_master_root"]
+            online_root = simulation_cfg.get("continuity_online_root")
+            if online_root:
+                from src.data.module.continuity_online_dataset import ContinuityOnlineDataset
+                self.dataset = ContinuityOnlineDataset(online_root, root, simulation_cfg.get("continuity_producer_workers", 12))
+            else:
+                self.dataset = ContinuityMasterDataset(root, "train")
+            self.valid_set = ContinuityMasterDataset(root, "validation") if self.cfg.has_valid else None
+            return
         if isinstance(simulation_cfg, dict) and simulation_cfg.get("version") == "line_sim_v4_mainline":
             if not (self.cfg.Online and self.cfg.Generate) or self.cfg.RandomLenth:
                 raise ValueError("line_sim_v4_mainline requires Online=true, Generate=true, RandomLenth=false")
@@ -1044,15 +1062,18 @@ class WavDataModule(LightningDataModule):
     def train_dataloader(self):
 
         if not self.cfg.RandomLenth:
+            from src.data.module.continuity_online_dataset import ContinuityEpochSampler, ContinuityOnlineDataset
             collate_fn = SLDB.default_collate_fn
             assert collate_fn is not None, f'invalid collate_type {self.cfg.collate_type}'
+            sampler = ContinuityEpochSampler(self.dataset) if isinstance(self.dataset, ContinuityOnlineDataset) else None
             return DataLoader(
                 self.dataset,
                 batch_size=self.dl_cfg.batch_size,
                 num_workers=self.dl_cfg.num_workers,
                 collate_fn=collate_fn,
                 pin_memory=True,
-                shuffle=True,
+                shuffle=sampler is None,
+                sampler=sampler,
                 drop_last=True
             )
         else:
