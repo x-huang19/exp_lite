@@ -119,7 +119,7 @@ def joined(windows):
 
 
 @torch.inference_mode()
-def infer(model, test, threshold, workers=6):
+def infer(model, test, threshold, workers=6, *, condition_counts=None):
     pending = []
     results = []
     enqueued = deque()
@@ -150,8 +150,9 @@ def infer(model, test, threshold, workers=6):
         while enqueued:
             results.append(enqueued.popleft().result())
     assert not pending
-    assert Counter(r["condition"] for r in results) == dict(
-        isolated=360, near=360, far=360, H0=360, edge=360, crossing=360, abrupt=12)
+    if condition_counts is None:
+        condition_counts = dict(isolated=360, near=360, far=360, H0=360, edge=360, crossing=360, abrupt=12)
+    assert Counter(r["condition"] for r in results) == condition_counts
     return results, fingerprint.hexdigest()
 
 
@@ -229,6 +230,8 @@ def compare(arms):
         result[name] = entry
     for arm, data in indexed.items():
         for comparison in ("isolated", "far"):
+            if comparison not in groups:
+                continue
             for metric in ("weak_recall", "attributable_recall", "local_far"):
                 num, den = RATIOS[metric]
                 left, right = [], []

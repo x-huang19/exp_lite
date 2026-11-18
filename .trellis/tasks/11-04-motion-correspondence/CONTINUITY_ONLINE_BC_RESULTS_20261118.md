@@ -35,6 +35,7 @@ B 固定同频读取，C 使用允许零偏移的局部可变偏移读取。两�
 
 ## 核查与复现入口
 
+- [有色与非平稳背景配对评价](CONTINUITY_BACKGROUND_PAIRED_20261118.md)复用本报告的 360 个冻结母场景、末轮 B/C 权重与验证阈值，补充可分辨近邻和同母纯背景的分层结果。
 - [数据计划](DATA_FIRST_CONTINUITY_PLAN.md)和[源状态与连续切窗审计](DATA_FIRST_CONTINUITY_AUDIT.md)记录数据验收规则、失败试样、冻结分层和生成命令。[训练数据复核](CONTINUITY_TRAIN_DATA_REVIEW.md)记录背景配方扩充的依据。
 - [在线首轮验收](CONTINUITY_ONLINE_EPOCH00.md)记录母场景配额、重叠窗一致性、实测 1 Hz SNR 和复现命令。[吞吐预热](CONTINUITY_ONLINE_A40_PROFILE.md)及[并行短测与正式启动](CONTINUITY_ONLINE_A40_MATCH_START.md)记录供数和训练设置。[执行检查点](CURRENT_STATE.md)记录 54 轮顺序核验及检查点发布终态。
 - [冻结阈值与独立评分脚本](../../../scripts/motion_continuity_evaluate.py)按验证、逐臂评分、固定机制样例、配对汇总的顺序执行。[分层汇总脚本](../../../scripts/motion_continuity_result_review.py)直接读取归档评分结果。此次评价使用已训练权重及预先规定的验证阈值规则，在 podID1 A40 容器以 root 执行，评分临时文件保存在 node06 本地。

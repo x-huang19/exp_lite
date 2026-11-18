@@ -1,5 +1,9 @@
 # 执行检查点
 
+背景配对补充评价已完成，详见[报告](CONTINUITY_BACKGROUND_PAIRED_20261118.md)。360 个冻结母场景的源分量、包络、轨迹、标签及掩膜在三个背景下逐位一致，白噪近邻和 H0 逐位重放，弱段局部 1 Hz SNR 最大目标误差小于 0.00001 dB。沿用 B 0.6703/C 0.6813 及末轮权重，有色近邻弱召回 C−B +0.357 pp（95% CI −0.279～+1.139），非平稳 −0.041 pp（−0.748～+0.707）。两臂的近邻全图 FAR 较白噪均增加。两种新背景 H0 均为 B 4/360、C 0/360 场景告警。未重训或重校准。
+
+唯一运行 PID/PGID 570964，podID4 node09 root，基准 `64b7595`，2026-11-18T15:10:28+00:00 启动，使用 A100 GPU2 和本地 overlay `/tmp/el_motion_background_eval_20261118`。约 4 分钟完成，退出码 0。GPFS 归档 `runs/motion_correspondence_20261104/continuity_background_a100_eval_20261118` 保留命令、日志、数据审计及四份逐母场景结果。配对汇总 SHA256 `8ea56be655e054539957cbf5d87e8c306c73742fb738f7c9696794f49b3086dc`。7 项仿真器与配对评分回归通过。DO_NOT_RELAUNCH: YES。
+
 在线 B/C 冻结独立评价已完成。A40 controller 422104 终态 complete，val 960 窗共 45,995,544 有效负像素，阈值 B 0.6703/C 0.6813；独立 test 360 母场景、4344 窗，两臂输入/标签/掩膜哈希一致。可分辨近邻弱召回 98.53%/98.39%，C−B −0.15 pp（95% CI −0.65～+0.41），共同命中弱帧 MAE 0.5374/0.5399 Hz；交叉压力可归属召回 C−B −1.62 pp（−2.31～−0.93）。H0 B 2/360 场景、21/35,389,440 负像素，C 为零。固定机制样例 45/48 查询零偏移已覆盖同线格，额外 3 个动态格可覆盖，证据不足选择模型增量。只支持本次冻结白噪合成条件。报告 `CONTINUITY_ONLINE_BC_RESULTS_20261118.md`；持久 `runs/motion_correspondence_20261104/continuity_online_a40_eval_20261118`，summary SHA `5236c8db9c820726d31c5411c4485c51dbd41659fe0d2b89b34b65c63c227cbd`，终态 SHA `f087bee9b2e704d33c76a4eaf8924694adcf519dffbb0e0308d1018a3dfe955e`，保留分组、训练曲线、失败例及机制。7 项回归通过，未重训或重选阈值。DO_NOT_RELAUNCH: YES。
 
 用户授权推进在线 B/C 的冻结独立评价。podID1 A40 容器 root、CUDA0、/tmp overlay，在已验收训练源码快照上仅替换评估脚本，唯一 controller PID/PGID 422104，`/tmp/el_motion_continuity_eval_a40_20261118/{run.sh,eval.log,last_phase,output}`，持久 `runs/motion_correspondence_20261104/continuity_online_a40_eval_20261118`。逐文件核验并迁入冻结测试，val/test 共 2892 NPZ SHA 通过、训练候选池与 val/test 种子无交集，val 120/test 360 母场景。冻结验证集 FAR≤0.001 阈值后再评分，共 4344 窗，按预定 192 秒分摊合并母场景，强边界/交叉/突变单列。两臂逐批输入哈希，输出保留弱帧定位用于共同命中配对分析。验证、B评分、C评分、固定12例机制、CPU配对汇总依次进行，各阶段成功才进入下一阶段，成功阶段不重做；DO_NOT_RELAUNCH: YES，未启动训练。
