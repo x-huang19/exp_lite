@@ -1,0 +1,18 @@
+{
+  "id": "adjacent-line-resolvability",
+  "name": "adjacent-line-resolvability",
+  "title": "冻结 B：相邻强弱线能否分别检出",
+  "description": "用同母单线、清楚双峰和分辨边界核对标签、匹配与双线判断。",
+  "status": "completed",
+  "priority": "P2",
+  "createdAt": "2026-11-19",
+  "completedAt": "2026-11-19",
+  "branch": "codex/line-motion-correspondence",
+  "parent": null,
+  "children": [],
+  "subtasks": [],
+  "relatedFiles": [
+    "prd.md",
+    "implement.md"
+  ]
+}

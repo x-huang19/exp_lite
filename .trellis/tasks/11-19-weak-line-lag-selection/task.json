@@ -1,0 +1,18 @@
+{
+  "id": "weak-line-lag-selection",
+  "name": "weak-line-lag-selection",
+  "title": "弱线低谷的同频跨帧证据选择",
+  "description": "先用冻结 B 定位错误，再按证据决定是否进行窄带读取对照。",
+  "status": "completed",
+  "priority": "P2",
+  "createdAt": "2026-11-19",
+  "completedAt": "2026-11-19",
+  "branch": "codex/line-motion-correspondence",
+  "parent": null,
+  "children": [],
+  "subtasks": [],
+  "relatedFiles": [
+    "prd.md",
+    "implement.md"
+  ]
+}

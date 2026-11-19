@@ -1,0 +1,18 @@
+{
+  "id": "weak-line-frequency-readout",
+  "name": "weak-line-frequency-readout",
+  "title": "冻结 B：弱线从下降到回升的频率读数",
+  "description": "在同一批候选峰上比较整数格、格中点和原谱三点插值，按阶段量化剩余定位误差。",
+  "status": "completed",
+  "priority": "P2",
+  "createdAt": "2026-11-19",
+  "completedAt": "2026-11-19",
+  "branch": "codex/line-motion-correspondence",
+  "parent": null,
+  "children": [],
+  "subtasks": [],
+  "relatedFiles": [
+    "prd.md",
+    "implement.md"
+  ]
+}

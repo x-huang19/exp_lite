@@ -199,7 +199,7 @@ def measure(rendered, with_peaks):
     return output
 
 
-def separation(rendered, frames, target_index, neighbor_index):
+def separation(rendered, frames, target_index, neighbor_index, *, return_frame_masks=False):
     spec, _, meta, raw = rendered
     waves = np.stack([wave.reshape(-1, FS)[frames] for wave in raw["waves"]])
     target_wave = waves[target_index]
@@ -239,9 +239,14 @@ def separation(rendered, frames, target_index, neighbor_index):
                     valley_db[i] = amplitude_db(min(values[i, lo], values[i, hi])) - amplitude_db(values[i, lo+1:hi].min())
             return (valley_db >= 1) & local_peak(values, target_peak) & local_peak(values, neighbor_peak)
 
-        valid = good_leak & distinct_labels & distinct_peaks & two_peaks(clean)
+        clean_double = good_leak & distinct_peaks & two_peaks(clean)
+        valid = distinct_labels & clean_double
         noisy = distinct_peaks & two_peaks(spec[frames])
         result = dict(label_collision_frames=int((~distinct_labels).sum()))
+    if return_frame_masks:
+        if neighbor_index is None:
+            raise ValueError("double-peak masks require the designated second line")
+        result.update(clean_double_mask=clean_double.tolist(), distinct_labels_mask=distinct_labels.tolist())
     return dict(result, clean_resolvable_frames=int(valid.sum()), clean_resolvable_fraction=float(valid.mean()),
                 noisy_two_peak_or_isolated_peak_fraction=float(noisy.mean()),
                 target_over_other_lines_db_quantiles=np.quantile(leak_contrast, [0, .1, .5, 1]).tolist(),
