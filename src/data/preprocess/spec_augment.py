@@ -1213,12 +1213,16 @@ def generate_spec_v4_mainline(
     *,
     continuous_profile=None,
     component_output=None,
+    controlled_tracks=None,
 ):
     """Generate one paired v4 scene variant with fixed additive background.
 
     A/B/C/D differ only in the target fade/off and optional close strong line.
     The white-noise waveform and scale are seeded by the scene, so A/B/C/D
     share the exact same background. H0 contains white noise only.
+    controlled_tracks supplies absolute frame-center frequencies for deliberate
+    interventions with a synthetic or external background. component_output
+    carries the initial phases needed to vary frequency at fixed amplitude.
     """
     variant = str(variant).upper()
     if dynamics_version not in {"legacy_v4", "compact_motion_v1"}:
@@ -1262,8 +1266,12 @@ def generate_spec_v4_mainline(
     origin = int(frequency_origin_hz)
     if origin != frequency_origin_hz or origin < 0:
         raise ValueError('frequency origin must be a nonnegative integer on the 1Hz grid')
-    if origin and (external_background is None or injected_tracks is None):
-        raise ValueError('nonzero frequency origin is reserved for explicit measured-background injection')
+    if controlled_tracks is not None and injected_tracks is not None:
+        raise ValueError("choose either controlled tracks or external injected tracks")
+    if controlled_tracks is not None and origin + n_freq > int(sample_rate) // 2 + 1:
+        raise ValueError("controlled frequency grid exceeds Nyquist")
+    if origin and controlled_tracks is None and (external_background is None or injected_tracks is None):
+        raise ValueError('a nonzero frequency origin requires explicit controlled or external injected tracks')
 
     seed = int(seed)
     if background_type == 'mixed':
@@ -1285,16 +1293,17 @@ def generate_spec_v4_mainline(
     base = None
     last_scene_error = None
     for scene_attempt in range(attempt_limit):
-        if injected_tracks is not None:
-            if external_background is None:
+        if injected_tracks is not None or controlled_tracks is not None:
+            if injected_tracks is not None and external_background is None:
                 raise ValueError('explicit injected tracks are reserved for measured-background external validation')
-            supplied = [np.asarray(track, dtype=np.float64) for track in injected_tracks]
+            values = injected_tracks if controlled_tracks is None else controlled_tracks
+            supplied = [np.asarray(track, dtype=np.float64) for track in values]
             if not supplied or any(track.shape != (int(n_frames),) or not np.isfinite(track).all()
                                    or track.min() < origin+3 or track.max() >= origin+int(n_freq)-3 for track in supplied):
-                raise ValueError('external injected tracks must be finite frame-wise frequencies inside the physical grid')
+                raise ValueError('explicit tracks must be finite frame-wise frequencies inside the physical grid')
             base = {'line_seqs': [(None, track) for track in supplied],
                     'base_amps': np.full(len(supplied), .3),
-                    'track_type_names': ['external_dynamic'] * len(supplied)}
+                    'track_type_names': ['external_dynamic' if controlled_tracks is None else 'controlled'] * len(supplied)}
             break
         try:
             base = _generate_base_spec_v2(
@@ -1373,6 +1382,7 @@ def generate_spec_v4_mainline(
             motion_fade_selected = False
 
     source_waves = []
+    initial_phases = []
     per_frame_power = []
     amplitude_envelopes = []
     reference_signal_power = 0.0
@@ -1416,6 +1426,7 @@ def generate_spec_v4_mainline(
                 amp[start_sample-ramp:start_sample] *= np.linspace(1.0, 0.0, ramp, endpoint=False)
                 amp[end_sample:end_sample+ramp] *= np.linspace(0.0, 1.0, ramp, endpoint=False)
         wave = amp * np.cos(phase)
+        initial_phases.append(float(phase[0]))
         source_waves.append(wave)
         amplitude_envelopes.append(amp)
         per_frame_power.append(np.mean(wave.reshape(int(n_frames), frame_samples) ** 2, axis=1))
@@ -1465,6 +1476,7 @@ def generate_spec_v4_mainline(
             neighbor_amp = amplitudes[target_idx] * np.sqrt(ratio) * 10 ** (float(neighbor_delta_db) / 20)
         neighbor_envelope = expand_frame_values(neighbor_amp)
         neighbor_wave = neighbor_envelope * np.cos(phase)
+        initial_phases.append(float(phase[0]))
         neighbor_idx = len(source_waves)
         source_waves.append(neighbor_wave)
         amplitude_envelopes.append(neighbor_envelope)
@@ -1660,6 +1672,7 @@ def generate_spec_v4_mainline(
             metadata["line_tracks"][neighbor_idx]["neighbor_strength_ratio"] = 10 ** (float(neighbor_delta_db) / 20)
     if component_output is not None:
         component_output.update(waves=source_waves if variant != "H0" else [],
+                                initial_phases=initial_phases if variant != "H0" else [],
                                 envelopes=amplitude_envelopes if variant != "H0" else [],
                                 background=noise, mixture=(clean + noise).astype(np.float32))
     return spec.astype(np.float32), label, metadata

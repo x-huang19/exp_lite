@@ -422,7 +422,7 @@ class BiEGTrajLGNet(nn.Module):
     def _run_ablation(self, ablation_key: str) -> bool:
         return bool(self.ablation.get(ablation_key, False))
 
-    def forward(self, x: torch.Tensor) -> Dict[str, torch.Tensor]:
+    def forward(self, x: torch.Tensor, *, return_decoder_features: bool = False) -> Dict[str, torch.Tensor]:
         x = self._as_4d(x)
         output_size = x.shape[-2:]
         x_in = self.input_adapter(x)
@@ -518,6 +518,8 @@ class BiEGTrajLGNet(nn.Module):
             "trajectory_correlation": corr_out.get("trajectory_correlation"),
             "trajectory_memory": memory,
         }
+        if return_decoder_features:
+            outputs["decoder_features"] = decoder_feature
         if self.offset_supervision_enabled and self.training:
             outputs['offset_probabilities'] = mixer_out['offset_probabilities']
         if self.null_correspondence_enabled and corr_out:
