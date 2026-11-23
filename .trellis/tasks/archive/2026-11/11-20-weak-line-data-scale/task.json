@@ -1,0 +1,31 @@
+{
+  "id": "weak-line-data-scale",
+  "name": "weak-line-data-scale",
+  "title": "扩充近邻弱线训练与验证数据，冻结四组对照",
+  "description": "按录音隔离构建约 9600 个训练母场景，以自然与定向组的有效母数验收，再用冻结四组作一次配对盲测。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-20",
+  "completedAt": "2026-11-20",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "implement.md",
+    "mainline.md",
+    "CURRENT_STATE.md"
+  ],
+  "notes": "按实际四组各 2400 步记录扩量结果；冻结 H/Q 的同母形变接续对照已按停止条件收口。",
+  "meta": {}
+}

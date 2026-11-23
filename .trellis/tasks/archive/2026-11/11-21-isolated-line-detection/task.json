@@ -1,0 +1,31 @@
+{
+  "id": "isolated-line-detection",
+  "name": "isolated-line-detection",
+  "title": "同等逐帧误报下的线谱检测与孤立线改进",
+  "description": "统一逐帧误报预算；先复用缓存比较 FLDNet 与 f＋H，再按验证结果决定是否调整孤立线活动损失。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-21",
+  "completedAt": "2026-11-21",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "implement.md",
+    "CURRENT_STATE.md",
+    "closeout.md"
+  ],
+  "notes": "同预算四槽对照、多线数据验收、稠密 f＋H 匹配训练和锁定测试已收口。相邻频格去重与中点保护止于验证和开发集，保留为诊断。结论和证据入口见 closeout.md。",
+  "meta": {}
+}

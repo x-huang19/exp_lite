@@ -1,0 +1,30 @@
+{
+  "id": "weak-presence-localizable-center",
+  "name": "weak-presence-localizable-center",
+  "title": "弱线存在与中心可定位监督：冻结数据审计",
+  "description": "先核查弱线真关断的成对母数，冻结四类标签与同预算验收，仅做数据审计和设计。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-23",
+  "completedAt": "2026-11-23",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "implement.md",
+    "CURRENT_STATE.md"
+  ],
+  "notes": "",
+  "meta": {}
+}

@@ -1,0 +1,29 @@
+{
+  "id": "dense-temporal-owner",
+  "name": "dense-temporal-owner",
+  "title": "冻结候选的前后帧双中心延续",
+  "description": "一次验证比较，核对 20 对真双线、原弱帧与重复报告。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-22",
+  "completedAt": "2026-11-22",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "CURRENT_STATE.md"
+  ],
+  "notes": "验证保住 1/20 对真双线、75/84 个同格弱帧；剩余重复 1,254。保留原读出。",
+  "meta": {}
+}

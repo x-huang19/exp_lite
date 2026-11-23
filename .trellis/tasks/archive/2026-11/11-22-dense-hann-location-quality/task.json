@@ -1,0 +1,32 @@
+{
+  "id": "dense-hann-location-quality",
+  "name": "dense-hann-location-quality",
+  "title": "稠密 f＋H 的定位质量监督与同预算检测",
+  "description": "冻结中心和去重半径，只学习候选定位质量；验证近邻弱线保留后，与 FLDNet 作同逐帧误报预算比较。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-22",
+  "completedAt": "2026-11-22",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "implement.md",
+    "CURRENT_STATE.md",
+    "failure-audit.md",
+    "noncooccurrence.md"
+  ],
+  "notes": "冻结质量头训练与固定排序验证已完成。修复 1 帧、新增损失 8 帧，未过双线净得失门槛；按计划停止在验证，未送测或重选门限。",
+  "meta": {}
+}

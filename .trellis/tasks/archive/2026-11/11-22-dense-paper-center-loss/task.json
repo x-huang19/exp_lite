@@ -1,0 +1,29 @@
+{
+  "id": "dense-paper-center-loss",
+  "name": "dense-paper-center-loss",
+  "title": "中心格监督与近邻负例的一次训练",
+  "description": "按论文中心格定义训练，在冻结验证上比较虚警与弱帧检出。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-22",
+  "completedAt": "2026-11-22",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "CURRENT_STATE.md"
+  ],
+  "notes": "一次训练完成，固定验证 FAR 降低，总体 PD 与弱帧门槛失败，止于验证。",
+  "meta": {}
+}

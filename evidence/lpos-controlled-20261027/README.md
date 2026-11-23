@@ -5,7 +5,7 @@
 
 结论保持不变：不支持 `L_original + 0.005 Lpos` 带来弱检出与定位联合收益，
 停止该增量，保留 matched-fixed。默认 Lpos 开关关闭，不启动任何训练。
-完整解释见 [POSITION_SUPERVISION_RESULTS.md](../../.trellis/tasks/10-23-trajectory-feasibility/POSITION_SUPERVISION_RESULTS.md)。
+完整解释见 [POSITION_SUPERVISION_RESULTS.md](../../.trellis/tasks/archive/2026-11/10-23-trajectory-feasibility/POSITION_SUPERVISION_RESULTS.md)。
 
 2个分片合计1,337,933字节（约1.28 MiB），包含92个文件。
 分片按 manifest.json 中的顺序拼成一个 ZIP；manifest 记录分片与内部文件的

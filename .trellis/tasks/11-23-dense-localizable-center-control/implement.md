@@ -1,0 +1,6 @@
+# 执行顺序
+
+1. **核对冻结输入。** 按[上一任务封存脚本](/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/dense-fldnet-budget-switch-validation-20261123a/freeze-protection.py)找到原末步权重、正式训练及验证清单、逐格候选缓存和评分器。校验 [c-protection.json](/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/dense-fldnet-budget-switch-validation-20261123a/c-protection.json) 的 SHA-256 为 `bdef803cd0f48143d26fffb3da788ad77326bcbcbf3f74834b04d73ef70feab5`。用其三个列表对齐母键、帧、原格或源号；冲突对用[原逐对记录](/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/dense-temporal-owner-20261122a/distinct-pairs.json)回查。原臂须重现 [PRD](prd.md) 表中基数。输入、身份或分母对不上，停在核对阶段。
+2. **只拟合一个 C 头。** 借用[已有冻结头训练入口](../../../scripts/train_dense_hann_quality.py)的正式训练清单、批次顺序、优化器与末步预算（种子 42，批量 8，2,400 批）。原检测器用 eval 模式，冻结参数和运行统计。在原解码特征上接一个单输出 1×1 卷积，切断回传；按 PRD 的正负掩膜做二元交叉熵，非空正负类各取均值再等权平均，空掩膜跳过。训练记录正、负、忽略和缺正确候选的数量。只用训练划分，验证保护名单、弱线开关补集和测试集均不进训练。沿用原 f 和 H 输出，仅 C 有梯度。
+3. **固定读法，评分一次。** 验证以原缓存的候选身份、分数和频率为准，按母键、帧和格对齐冻结解码特征。每个原过门候选仅在 C 的 logit > 0 时保留；因此一帧可报零、一条或多条。原去重半径和其他读出规则照旧，不乘分、不移点、不补点；不按误报上限回填。只用 C 末步，禁止用验证结果另选门限、半径、权重或轮次。
+4. **交回一张成对表。** 用[原评分器](../../../scripts/single_band_frame_detection.py)填出原读出、加 C、差值和 PRD 五项通过与否。保存三份清单的逐项保留标记及失败样例。谷中未分辨带、回升首个可定位帧沿用原分母另列，作为误删解释。最后给出“保留原读出”或“C 通过本次验证”，结束本轮。运行按[仓库规范](../../../.trellis/spec/engineering/experiment-runtime.md)登记，只维护本任务一个执行检查点。

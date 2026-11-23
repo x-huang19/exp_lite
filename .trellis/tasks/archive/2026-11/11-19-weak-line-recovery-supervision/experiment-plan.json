@@ -1,0 +1,31 @@
+{
+  "recipe_version": 3,
+  "grid": {"time_frames": 256, "frequency_bins": 256, "frame_seconds": 1, "bin_hz": 1},
+  "natural": {
+    "development": {"roots": [19112011, 19112012, 19112013], "mothers_per_root": 48},
+    "train": {"roots": [19112021, 19112022, 19112023, 19112024, 19112025, 19112026, 19112027, 19112028, 19112029, 19112030, 19112031, 19112032], "mothers_per_root": 48},
+    "validation": {"roots": [19112041, 19112042, 19112043, 19112044], "mothers_per_root": 48},
+    "test": {"roots": [19112051, 19112052, 19112053, 19112054], "mothers_per_root": 48}
+  },
+  "challenge": {
+    "development": {"1": [19112061, 19112062], "-1": [19112063, 19112064]},
+    "test": {"1": [19112071, 19112072, 19112073, 19112074], "-1": [19112075, 19112076, 19112077, 19112078]},
+    "attempts_per_root": 48,
+    "min_mothers_per_direction": 2,
+    "peak_shift_bins": 1
+  },
+  "background": {
+    "development": ["white", "colored", "dalian"],
+    "train": ["white", "colored"],
+    "validation": ["white", "colored"],
+    "test": ["white", "colored"],
+    "recording_test_pending_source_verification": "measured-attribution-voyages-20261119/results/recording_candidates.json"
+  },
+  "training_budget": {
+    "global_seed": 42,
+    "batch_size": 8,
+    "optimizer_updates_per_arm": 1200,
+    "validation_every_updates": 300,
+    "formal_launch_requires": "Pass the data and end-to-end gates and freeze the remaining validation operating-point settings before launch."
+  }
+}

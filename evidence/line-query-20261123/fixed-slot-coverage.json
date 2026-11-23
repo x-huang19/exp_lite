@@ -1,0 +1,114 @@
+{
+  "groups": {
+    "double": {
+      "geometry_only": {
+        "any_slot_hits": 223268,
+        "any_two": 109826,
+        "fixed_pair_double_frames_upper": 103556,
+        "fixed_slot_hits_upper": 215837,
+        "truth": 226890,
+        "truth_double_frames": 113445
+      },
+      "locatable_no_score_cut": {
+        "any_slot_hits": 223031,
+        "any_two": 109589,
+        "fixed_pair_double_frames_upper": 103009,
+        "fixed_slot_hits_upper": 215254,
+        "truth": 226890,
+        "truth_double_frames": 113445
+      },
+      "original_reports": {
+        "any_slot_hits": 127782,
+        "any_two": 32472,
+        "fixed_pair_double_frames_upper": 28893,
+        "fixed_slot_hits_upper": 118582,
+        "truth": 226890,
+        "truth_double_frames": 113445
+      }
+    },
+    "empty": {
+      "geometry_only": {
+        "any_slot_hits": 0,
+        "any_two": 0,
+        "fixed_pair_double_frames_upper": 0,
+        "fixed_slot_hits_upper": 0,
+        "truth": 0,
+        "truth_double_frames": 0
+      },
+      "locatable_no_score_cut": {
+        "any_slot_hits": 0,
+        "any_two": 0,
+        "fixed_pair_double_frames_upper": 0,
+        "fixed_slot_hits_upper": 0,
+        "truth": 0,
+        "truth_double_frames": 0
+      },
+      "original_reports": {
+        "any_slot_hits": 0,
+        "any_two": 0,
+        "fixed_pair_double_frames_upper": 0,
+        "fixed_slot_hits_upper": 0,
+        "truth": 0,
+        "truth_double_frames": 0
+      }
+    },
+    "isolated": {
+      "geometry_only": {
+        "any_slot_hits": 8106,
+        "any_two": 0,
+        "fixed_pair_double_frames_upper": 0,
+        "fixed_slot_hits_upper": 8105,
+        "truth": 8114,
+        "truth_double_frames": 0
+      },
+      "locatable_no_score_cut": {
+        "any_slot_hits": 8106,
+        "any_two": 0,
+        "fixed_pair_double_frames_upper": 0,
+        "fixed_slot_hits_upper": 8105,
+        "truth": 8114,
+        "truth_double_frames": 0
+      },
+      "original_reports": {
+        "any_slot_hits": 8099,
+        "any_two": 0,
+        "fixed_pair_double_frames_upper": 0,
+        "fixed_slot_hits_upper": 8099,
+        "truth": 8114,
+        "truth_double_frames": 0
+      }
+    },
+    "overall": {
+      "geometry_only": {
+        "any_slot_hits": 231374,
+        "any_two": 109826,
+        "fixed_pair_double_frames_upper": 103556,
+        "fixed_slot_hits_upper": 223942,
+        "truth": 235004,
+        "truth_double_frames": 113445
+      },
+      "locatable_no_score_cut": {
+        "any_slot_hits": 231137,
+        "any_two": 109589,
+        "fixed_pair_double_frames_upper": 103009,
+        "fixed_slot_hits_upper": 223359,
+        "truth": 235004,
+        "truth_double_frames": 113445
+      },
+      "original_reports": {
+        "any_slot_hits": 135881,
+        "any_two": 32472,
+        "fixed_pair_double_frames_upper": 28893,
+        "fixed_slot_hits_upper": 126681,
+        "truth": 235004,
+        "truth_double_frames": 113445
+      }
+    }
+  },
+  "interpretation": "Hindsight best distinct slot per physical source per full 256-frame mother. Two bounds maximize source-frame hits and simultaneous double hits separately. No false-positive constraint in upper bounds; never use these assignments at inference.",
+  "manifest_sha256": "8a8d3aeff6b39e18c75ce7428a8f99e04bc875659c493b9dd8c4911afc0570c3",
+  "mothers": 2160,
+  "official_threshold": 0.7325382828712463,
+  "readout_sha256": "9afac4e1eedb49e24a1f836a4607ef25d2e686ca8f8f2ebfca346e713024925f",
+  "tolerance_hz": 0.75
+}

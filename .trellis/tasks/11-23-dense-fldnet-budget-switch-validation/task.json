@@ -1,0 +1,30 @@
+{
+  "id": "dense-fldnet-budget-switch-validation",
+  "name": "dense-fldnet-budget-switch-validation",
+  "title": "稠密 f＋H 与 FLDNet 同预算主表及弱线开关验证补集",
+  "description": "先复用冻结候选作同预算比较，再建独立开关验证补集；预登记一次 C 对照，本轮不训练。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-23",
+  "completedAt": "2026-11-23",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "implement.md",
+    "CURRENT_STATE.md"
+  ],
+  "notes": "",
+  "meta": {}
+}

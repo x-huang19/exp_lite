@@ -30,15 +30,17 @@ function run() {
     frame_num=256
     dropout=0.5
     batch_size=32
+    local log_day
+    log_day=$(TZ=Asia/Shanghai date +%y-%m-%d) || return 1
     echo $option
     if [ $option == 'debug' ]; then
-        pro=debug
+        pro="$log_day/debug"
         config_debug="gpus=1 trainer.max_epochs=2
             trainer.limit_train_batches=2
             trainer.val_check_interval=1.0 
             trainer.limit_val_batches=1"
     else
-        pro="0303_$model-FLDNet-lr1e-3-1e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type-localloss-$local_loss"
+        pro="$log_day/$model-FLDNet-lr1e-3-1e-6-outdim512-dropout$dropout-framelength$frame_num-$train_type-localloss-$local_loss"
         config_debug=""
     fi
     exp=$model

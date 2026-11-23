@@ -19,7 +19,7 @@
 | 固定候选的连续频率读数 | 近邻低谷按母场景汇总，整数格、格中点、三点插值的 MAE 分别为 0.498、0.276、0.381 Hz。 | 旧预测保留格中点读法。首版不追求亚频格精度。 |
 | 可分辨性诊断 | 局部配对开发集的近邻与边界组严格双命中分别为 99.04% 和 17.80%；边界 2,928 个失败帧中 2,925 帧不足两个候选。双方均满足净谱双峰清楚且标签隔格的严格子集仅 6 个母场景、19 帧，4 个漏峰来自同一母场景。 | 不能把全组差距归因于模型。单通道标签与连续区域取单峰直接限制了可表达的结果；新原型须保留分量标识并允许同帧形成多个独立预测。 |
 
-记录来源：[B/C](../../.trellis/tasks/11-04-motion-correspondence/CONTINUITY_ONLINE_BC_RESULTS_20261118.md)、[时滞干预](../../.trellis/tasks/11-19-weak-line-lag-selection/implement.md)、[频率读数](../../.trellis/tasks/11-19-weak-line-frequency-readout/implement.md)、[可分辨性诊断](../../.trellis/tasks/11-19-adjacent-line-resolvability/implement.md)。冻结 B 说明旧训练目标及输出的局限，不能否定为近邻分量专门训练的模型。开发样本只用于设计，不再追加冻结 B 的时滞干预、阈值筛选或插值变体。
+记录来源：[B/C](../../.trellis/tasks/archive/2026-11/11-04-motion-correspondence/CONTINUITY_ONLINE_BC_RESULTS_20261118.md)、[时滞干预](../../.trellis/tasks/archive/2026-11/11-19-weak-line-lag-selection/implement.md)、[频率读数](../../.trellis/tasks/archive/2026-11/11-19-weak-line-frequency-readout/implement.md)、[可分辨性诊断](../../.trellis/tasks/archive/2026-11/11-19-adjacent-line-resolvability/implement.md)。冻结 B 说明旧训练目标及输出的局限，不能否定为近邻分量专门训练的模型。开发样本只用于设计，不再追加冻结 B 的时滞干预、阈值筛选或插值变体。
 
 ## 3. 原文所用信息、监督及迁移边界
 

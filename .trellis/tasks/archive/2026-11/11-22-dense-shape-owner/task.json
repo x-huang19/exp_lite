@@ -1,0 +1,30 @@
+{
+  "id": "dense-shape-owner",
+  "name": "dense-shape-owner",
+  "title": "冻结检出分数的相邻候选谱形归属",
+  "description": "一次验证比较一条与两条谱形解释，核对物理重复和原命中弱帧。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-22",
+  "completedAt": "2026-11-22",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "CURRENT_STATE.md",
+    "weak_trace.py"
+  ],
+  "notes": "验证重复减少 97.52%，原文同格弱帧从 83 降至 75；连续频率弱帧仍为 84。保留原读出。",
+  "meta": {}
+}

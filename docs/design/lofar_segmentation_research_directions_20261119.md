@@ -19,7 +19,7 @@
 | Xiao 等，Multiple DeepLofargram，2026；Chen 等，FLARE，2026。 | 前者用区域级监督进行多线检测，通过梯度响应和形状约束恢复碎裂、起伏的线。后者从有噪谱图进行迭代自监督恢复，利用线在时频上的结构相关性，并报告实测应用。 | 降低标注成本和恢复连续形状已有深入研究。持续邻线也有结构；合理问题是对照相同混合观测，测出增强或平滑在什么条件下保住弱线、误连或合并。[Multiple DeepLofargram](https://doi.org/10.1121/10.0046669) · [FLARE](https://www.sciencedirect.com/science/article/pii/S0952197626014107) |
 | 其他信息条件：Accurate DeepLofargram；Radon 强线消减；双输入净化。 | 分别利用波形扩散恢复、矢量水听器 LOFAR 的直线累积与强分量消减、以及混合谱加单独干扰参考谱。 | 这些路线证明强弱干扰已有专门研究。需记录是否有波形、阵列信息、单独干扰参考及输出任务，按相同信息预算选直接基线。[波形扩散](https://doi.org/10.1121/10.0041865) · [Radon 方法](https://doi.org/10.1038/s41598-025-10679-7) · [双输入净化](https://www.mdpi.com/2077-1312/14/8/700) |
 
-不同论文的名义 SNR 可指时域总功率、频带功率或单线功率；相同 dB 数不能推出相同难度。本项目用弱段目标相对局部 1 Hz 背景的 SNR，邻线功率另列。比较方法时统一窗函数、窗长、输入图、阈值选择集和误警单位，并记录方法使用的上下文和监督信息。[项目原文口径核对](../../.trellis/tasks/11-04-motion-correspondence/LITERATURE_SNR_ALIGNMENT_20261117.md)
+不同论文的名义 SNR 可指时域总功率、频带功率或单线功率；相同 dB 数不能推出相同难度。本项目用弱段目标相对局部 1 Hz 背景的 SNR，邻线功率另列。比较方法时统一窗函数、窗长、输入图、阈值选择集和误警单位，并记录方法使用的上下文和监督信息。[项目原文口径核对](../../.trellis/tasks/archive/2026-11/11-04-motion-correspondence/LITERATURE_SNR_ALIGNMENT_20261117.md)
 
 ## 图像分割里值得借的是什么
 
@@ -37,6 +37,6 @@
 | 2　该续的弱线与该断的空段 | 在最近 120 个验证近邻低谷中，42 个漏检集中于 5 个场景，各场景连续漏检长度为 36、2、2、1、1 帧。最长一例在同母孤立、近邻、远邻各有 23、36、13 帧漏检（各 39 个低谷帧）。当前连续主集弱平台的分量始终活动。旧独立协议另有弱化/真实停发配对。 | 先比较不补、固定短补缝和现有 B 的事件统计。去掉最长个案复核可重复性。若需检验误续，使用同一冻结模型和同一数据协议的成对弱化/停止事件；旧模型历史值只作动机。若平滑仅交换漏检与误填、或收益由单例支撑，保留描述性结果。 |
 | 3　从合成到实测的部分真值评价 | 更换模拟背景后全图像素误警增加，弱线召回差无稳定方向。实测注入和伪标签已有先例。 | 按录音而非相邻切窗隔离开发与测试，使用同一背景的注入前后配对、少量独立人工确认片段和未知掩膜。分别报告对注入线的恢复、背景原有线的保留，以及未标区域占比。先判断在真实背景上是否仍能看到前两种失败。 |
 
-项目数字来自[冻结近邻与压力测试](../../.trellis/tasks/11-04-motion-correspondence/CONTINUITY_ONLINE_BC_RESULTS_20261118.md)、[连续场景与双峰筛选](../../.trellis/tasks/11-04-motion-correspondence/DATA_FIRST_CONTINUITY_AUDIT.md)、[仅强线与时滞干预](../../.trellis/tasks/11-19-weak-line-lag-selection/implement.md)、[频率读数对照](../../.trellis/tasks/11-19-weak-line-frequency-readout/implement.md)、[背景配对](../../.trellis/tasks/11-04-motion-correspondence/CONTINUITY_BACKGROUND_PAIRED_20261118.md)及[旧弱化/停发审计](../../.trellis/tasks/11-04-motion-correspondence/OFF_WEAK_CACHE_AUDIT_20261113.md)。连续漏检长度是本次对已保存的近邻低谷逐帧候选按母场景和连续帧号做的描述性复算，没有新模型推理。
+项目数字来自[冻结近邻与压力测试](../../.trellis/tasks/archive/2026-11/11-04-motion-correspondence/CONTINUITY_ONLINE_BC_RESULTS_20261118.md)、[连续场景与双峰筛选](../../.trellis/tasks/archive/2026-11/11-04-motion-correspondence/DATA_FIRST_CONTINUITY_AUDIT.md)、[仅强线与时滞干预](../../.trellis/tasks/archive/2026-11/11-19-weak-line-lag-selection/implement.md)、[频率读数对照](../../.trellis/tasks/archive/2026-11/11-19-weak-line-frequency-readout/implement.md)、[背景配对](../../.trellis/tasks/archive/2026-11/11-04-motion-correspondence/CONTINUITY_BACKGROUND_PAIRED_20261118.md)及[旧弱化/停发审计](../../.trellis/tasks/archive/2026-11/11-04-motion-correspondence/OFF_WEAK_CACHE_AUDIT_20261113.md)。连续漏检长度是本次对已保存的近邻低谷逐帧候选按母场景和连续帧号做的描述性复算，没有新模型推理。
 
 可成立的研究主张是：**在给定的时间窗、背景和误报预算下，量出弱线可以被发现、可以与邻线分开、以及只能谨慎报告为未分辨的范围。** 有独立数据支持后，可再主张某种评分、监督或算法扩大了可信范围。现有冻结验证只支持提出和筛选问题。

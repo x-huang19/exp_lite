@@ -43,4 +43,4 @@
 恢复不是训练/模型重放命令，不应重新启动旧脚本的训练入口。
 
 结果解释、验证范围和停止决定见
-[DELIVERY.md](../../.trellis/tasks/10-23-trajectory-feasibility/DELIVERY.md)。
+[DELIVERY.md](../../.trellis/tasks/archive/2026-11/10-23-trajectory-feasibility/DELIVERY.md)。

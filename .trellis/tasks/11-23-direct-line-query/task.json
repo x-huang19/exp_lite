@@ -1,0 +1,31 @@
+{
+  "id": "direct-line-query",
+  "name": "direct-line-query",
+  "title": "逐线 query 的独立分量归属与同预算报告",
+  "description": "前两轮已完成。第三轮按同背景弱线开关检验逐源可定位、报告排序与固定身份。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-23",
+  "completedAt": null,
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "design.md",
+    "implement.md",
+    "CURRENT_STATE.md"
+  ],
+  "notes": "第一、二轮于 2026-11-23 完成；逐点漏检、固定槽上限和阈值虚警三次冻结复核已完成。第三轮已写入 PRD、设计与停点，尚未实施或训练。",
+  "meta": {}
+}

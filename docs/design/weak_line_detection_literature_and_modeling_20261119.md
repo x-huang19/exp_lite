@@ -18,7 +18,7 @@
 
 主场景是多条线谱共存时，一条线的接收幅度平滑下降并回升，且附近有一条较强、在干净谱上仍可分辨的线。孤立弱线用于隔离背景噪声和幅度变化的影响，远邻用于区分“多线共存”与“频率接近”。分辨边界和交叉可测试方法适用范围，但在证据不足、两线无法可靠分开时，不承诺逐帧恢复两个峰。整段平均弱召回只能说明总量；低谷漏检、局部误警以及共同命中时的定位误差需要分别衡量。
 
-[连续数据审计](../../.trellis/tasks/11-04-motion-correspondence/DATA_FIRST_CONTINUITY_AUDIT.md)记录了已冻结的配方：先连续生成 384 s 波形，再取两个重叠的 256 s 窗；幅度和频率在采样层连续，下降与回升采用平滑过渡，弱平台约 24–40 s。正式测试可分辨近邻约为 3.51–6.00 Hz，强弱线功率差采用 12 或 18 dB，弱段目标相对局部 1 Hz 背景的 SNR 约为 −2.99 至 +5.96 dB。邻线功率不在 SNR 分母中；各帧局部 SNR 仍可变化。[三篇原文的 SNR 口径核对](../../.trellis/tasks/11-04-motion-correspondence/LITERATURE_SNR_ALIGNMENT_20261117.md)说明了这一口径与论文中的单线时域 SNR、场景总 SNR 和理想带内换算的区别。
+[连续数据审计](../../.trellis/tasks/archive/2026-11/11-04-motion-correspondence/DATA_FIRST_CONTINUITY_AUDIT.md)记录了已冻结的配方：先连续生成 384 s 波形，再取两个重叠的 256 s 窗；幅度和频率在采样层连续，下降与回升采用平滑过渡，弱平台约 24–40 s。正式测试可分辨近邻约为 3.51–6.00 Hz，强弱线功率差采用 12 或 18 dB，弱段目标相对局部 1 Hz 背景的 SNR 约为 −2.99 至 +5.96 dB。邻线功率不在 SNR 分母中；各帧局部 SNR 仍可变化。[三篇原文的 SNR 口径核对](../../.trellis/tasks/archive/2026-11/11-04-motion-correspondence/LITERATURE_SNR_ALIGNMENT_20261117.md)说明了这一口径与论文中的单线时域 SNR、场景总 SNR 和理想带内换算的区别。
 
 当前数据主要由一次平滑下降、平台和回升构成；它不是任意幅度波动的覆盖，也未建立自然海况下的发生频率。核心分层按干净谱双峰、谷深和分量泄漏等条件筛选，约三分之一候选通过。结论首先适用于通过这些判据的合成场景。
 
@@ -59,9 +59,9 @@
 | 有色与非平稳背景仍用相同冻结阈值。C 相对 B 的近邻弱召回差分别为 +0.357、−0.041 个百分点，区间均跨零；固定阈值下 C 的全图像素 FAR 略低。 | 尚无稳定的弱线召回或定位增益；也不能忽略小幅全图 FAR 差异，或将不同阈值下的变化归因于单个模块。 |
 | 交叉压力组 C 的严格可归属弱召回比 B 低 1.62 个百分点；定点机制诊断中 45/48 的几何同线格由零位移覆盖。 | 暂无扩大频移范围的理由。48 个查询为小样本诊断，不能代表总体；几何格和权重不表明 V 来自同一物理分量。 |
 
-数据见[白噪评估](../../.trellis/tasks/11-04-motion-correspondence/CONTINUITY_ONLINE_BC_RESULTS_20261118.md)及[背景配对复核](../../.trellis/tasks/11-04-motion-correspondence/CONTINUITY_BACKGROUND_PAIRED_20261118.md)。360 个测试母场景支撑配对区间，模型训练比较只覆盖一个共同训练种子。现有集已用于研究设计，只作开发回归。
+数据见[白噪评估](../../.trellis/tasks/archive/2026-11/11-04-motion-correspondence/CONTINUITY_ONLINE_BC_RESULTS_20261118.md)及[背景配对复核](../../.trellis/tasks/archive/2026-11/11-04-motion-correspondence/CONTINUITY_BACKGROUND_PAIRED_20261118.md)。360 个测试母场景支撑配对区间，模型训练比较只覆盖一个共同训练种子。现有集已用于研究设计，只作开发回归。
 
-源码已有 A2-S 的[逐时滞空匹配分支](../../src/module/blocks/trajectory_correlation.py)，[融合模块](../../src/module/blocks/trajectory_aligned_mixer.py)也能保留非空匹配质量。B/C 不使用这一路径。另有[旧冻结干预](../../.trellis/tasks/11-04-motion-correspondence/PHASE_REVIEW_20261113.md)直接用局部检测概率乘 L3 残差，约只留下 2.7% 残差并损害弱线和清晰线。因此不能把“新加 null”或“用局部检出置信度抑制融合”当作本次创新，也不宜重跑同一种固定门控。
+源码已有 A2-S 的[逐时滞空匹配分支](../../src/module/blocks/trajectory_correlation.py)，[融合模块](../../src/module/blocks/trajectory_aligned_mixer.py)也能保留非空匹配质量。B/C 不使用这一路径。另有[旧冻结干预](../../.trellis/tasks/archive/2026-11/11-04-motion-correspondence/PHASE_REVIEW_20261113.md)直接用局部检测概率乘 L3 残差，约只留下 2.7% 残差并损害弱线和清晰线。因此不能把“新加 null”或“用局部检出置信度抑制融合”当作本次创新，也不宜重跑同一种固定门控。
 
 ## 6. 拟议方法：分开决定读哪里、读什么、用多少
 

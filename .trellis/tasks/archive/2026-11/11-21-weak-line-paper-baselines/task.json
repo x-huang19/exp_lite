@@ -1,0 +1,31 @@
+{
+  "id": "weak-line-paper-baselines",
+  "name": "weak-line-paper-baselines",
+  "title": "近邻弱线跨谷接续与同数据基线",
+  "description": "冻结候选隔离连线收益，同数据比较 FLDNet，验收单谱图 MDL 后再训练。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-21",
+  "completedAt": "2026-11-21",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "implement.md",
+    "CURRENT_STATE.md",
+    "manuscript-review.md"
+  ],
+  "notes": "冻结接续、FLDNet 和用户授权的完整 MDL 训练及固定工作点评价均已完成。已记录 f＋H 单线失效、活动分数与验证阈值网格复核。用户已批准实验结果稿并已回写根目录。",
+  "meta": {}
+}

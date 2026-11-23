@@ -7,7 +7,7 @@ import sys
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
 ROOT=Path(__file__).resolve().parents[1]
-EXPORT=ROOT/'.trellis/tasks/10-23-trajectory-feasibility/training_scalar_export'
+EXPORT=ROOT/'.trellis/tasks/archive/2026-11/10-23-trajectory-feasibility/training_scalar_export'
 ORIGINAL={'fixed':'raw_minmax_20261027','shared':'shared_score_20261030'}
 TAGS=('train/loss_seg','train/loss_local','val/loss_total','val/loss_seg','val/loss_local',
       'val_anchor_precision','val_anchor_recall','val_anchor_f1','val/final_precision','val/final_recall')

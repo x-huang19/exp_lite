@@ -1,0 +1,278 @@
+{
+  "cohort": "Synthetic, fully labelled validation mothers only. One truth is one eligible source-frame.",
+  "first_frame_with_two_distinct_correct_candidates_but_no_report": {
+    "frame": 27,
+    "key": "26121000_13",
+    "lines": [
+      {
+        "existence": 0.9649873375892639,
+        "joint": 0.7265583276748657,
+        "locatable": 0.7529200911521912,
+        "predicted_hz": 87.43310546875,
+        "slot": 24,
+        "source": 0,
+        "truth_hz": 87.48062529326737
+      },
+      {
+        "existence": 0.9842154383659363,
+        "joint": 0.715890645980835,
+        "locatable": 0.727371871471405,
+        "predicted_hz": 90.122802734375,
+        "slot": 10,
+        "source": 1,
+        "truth_hz": 90.16047090532807
+      }
+    ],
+    "total_reported": 0
+  },
+  "frames": {
+    "0_truth_0_matched": 431401,
+    "1_truth_0_matched": 15,
+    "1_truth_1_matched": 8099,
+    "2_truth_0_matched": 18135,
+    "2_truth_1_matched": 62838,
+    "2_truth_2_matched": 32472
+  },
+  "groups": {
+    "double": {
+      "both_separately_hit": 168301,
+      "e_alone_hit": 209612,
+      "final_hit": 127782,
+      "geometry_hit": 223268,
+      "locatable_raw_hit": 223031,
+      "missed": 99108,
+      "misses_on_silent_frames": 35742,
+      "misses_with_no_slot_e_above_threshold": 8,
+      "p_alone_hit": 192446,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 226890
+    },
+    "double_one_truth_this_frame": {
+      "both_separately_hit": 0,
+      "e_alone_hit": 0,
+      "final_hit": 0,
+      "geometry_hit": 0,
+      "locatable_raw_hit": 0,
+      "missed": 0,
+      "misses_on_silent_frames": 0,
+      "misses_with_no_slot_e_above_threshold": 0,
+      "p_alone_hit": 0,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 0
+    },
+    "double_two_truths_this_frame": {
+      "both_separately_hit": 168301,
+      "e_alone_hit": 209612,
+      "final_hit": 127782,
+      "geometry_hit": 223268,
+      "locatable_raw_hit": 223031,
+      "missed": 99108,
+      "misses_on_silent_frames": 35742,
+      "misses_with_no_slot_e_above_threshold": 8,
+      "p_alone_hit": 192446,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 226890
+    },
+    "group_challenge": {
+      "both_separately_hit": 39395,
+      "e_alone_hit": 62060,
+      "final_hit": 26372,
+      "geometry_hit": 70041,
+      "locatable_raw_hit": 69872,
+      "missed": 45572,
+      "misses_on_silent_frames": 21428,
+      "misses_with_no_slot_e_above_threshold": 0,
+      "p_alone_hit": 52752,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 71944
+    },
+    "group_merged": {
+      "both_separately_hit": 16147,
+      "e_alone_hit": 18064,
+      "final_hit": 12326,
+      "geometry_hit": 18625,
+      "locatable_raw_hit": 18623,
+      "missed": 6362,
+      "misses_on_silent_frames": 1640,
+      "misses_with_no_slot_e_above_threshold": 0,
+      "p_alone_hit": 17159,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 18688
+    },
+    "group_natural": {
+      "both_separately_hit": 88760,
+      "e_alone_hit": 103096,
+      "final_hit": 69367,
+      "geometry_hit": 107397,
+      "locatable_raw_hit": 107335,
+      "missed": 39239,
+      "misses_on_silent_frames": 11010,
+      "misses_with_no_slot_e_above_threshold": 8,
+      "p_alone_hit": 96942,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 108606
+    },
+    "group_single": {
+      "both_separately_hit": 8099,
+      "e_alone_hit": 8099,
+      "final_hit": 8099,
+      "geometry_hit": 8106,
+      "locatable_raw_hit": 8106,
+      "missed": 15,
+      "misses_on_silent_frames": 14,
+      "misses_with_no_slot_e_above_threshold": 14,
+      "p_alone_hit": 8106,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 8114
+    },
+    "group_visible": {
+      "both_separately_hit": 23999,
+      "e_alone_hit": 26392,
+      "final_hit": 19717,
+      "geometry_hit": 27205,
+      "locatable_raw_hit": 27201,
+      "missed": 7935,
+      "misses_on_silent_frames": 1664,
+      "misses_with_no_slot_e_above_threshold": 0,
+      "p_alone_hit": 25593,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 27652
+    },
+    "isolated": {
+      "both_separately_hit": 8099,
+      "e_alone_hit": 8099,
+      "final_hit": 8099,
+      "geometry_hit": 8106,
+      "locatable_raw_hit": 8106,
+      "missed": 15,
+      "misses_on_silent_frames": 14,
+      "misses_with_no_slot_e_above_threshold": 14,
+      "p_alone_hit": 8106,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 8114
+    },
+    "outside_training_center_positive": {
+      "both_separately_hit": 993,
+      "e_alone_hit": 1676,
+      "final_hit": 733,
+      "geometry_hit": 1980,
+      "locatable_raw_hit": 1931,
+      "missed": 1438,
+      "misses_on_silent_frames": 804,
+      "misses_with_no_slot_e_above_threshold": 14,
+      "p_alone_hit": 1389,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 2171
+    },
+    "overall": {
+      "both_separately_hit": 176400,
+      "e_alone_hit": 217711,
+      "final_hit": 135881,
+      "geometry_hit": 231374,
+      "locatable_raw_hit": 231137,
+      "missed": 99123,
+      "misses_on_silent_frames": 35756,
+      "misses_with_no_slot_e_above_threshold": 22,
+      "p_alone_hit": 200552,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 235004
+    },
+    "training_center_positive_if_assigned": {
+      "both_separately_hit": 175407,
+      "e_alone_hit": 216035,
+      "final_hit": 135148,
+      "geometry_hit": 229394,
+      "locatable_raw_hit": 229206,
+      "missed": 97685,
+      "misses_on_silent_frames": 34952,
+      "misses_with_no_slot_e_above_threshold": 8,
+      "p_alone_hit": 199163,
+      "trusted_but_too_few_anchors": 0,
+      "truth": 232833
+    }
+  },
+  "head_sha256": "ddce63391c52f13f0b6b0f473d824ef1a4aff9b5a5d2b08d9ef942c90ce7d3ad",
+  "manifest_sha256": "8a8d3aeff6b39e18c75ce7428a8f99e04bc875659c493b9dd8c4911afc0570c3",
+  "per_truth_first_failure": {
+    "both_factors_low": 870,
+    "factors_pass_on_different_slots_only": 11596,
+    "individually_pass_joint_too_low": 40519,
+    "no_geometric_candidate": 3630,
+    "no_locatable_winner_near": 237,
+    "one_candidate_assigned_to_other": 0,
+    "only_existence_low": 12556,
+    "only_locatable_low": 29715
+  },
+  "quantiles_q25_median_q75_among_best_joint_locatable_candidates": {
+    "reported_e": [
+      0.9681411385536194,
+      0.9853842854499817,
+      0.9899863600730896
+    ],
+    "reported_joint": [
+      0.7586381435394287,
+      0.7863911986351013,
+      0.8270196318626404
+    ],
+    "reported_off": [
+      1.4883827361700241e-06,
+      1.3786821000394411e-05,
+      5.098901965538971e-05
+    ],
+    "reported_p": [
+      0.7803164124488831,
+      0.8045618534088135,
+      0.8405054211616516
+    ],
+    "reported_unresolved": [
+      0.15946251153945923,
+      0.1954018622636795,
+      0.21966096758842468
+    ],
+    "score_blocked_e": [
+      0.8967949151992798,
+      0.9554024338722229,
+      0.9662834405899048
+    ],
+    "score_blocked_joint": [
+      0.6218978315591812,
+      0.6822659373283386,
+      0.7111406475305557
+    ],
+    "score_blocked_off": [
+      5.194331038183009e-06,
+      4.2002742702607065e-05,
+      0.00011390013423806522
+    ],
+    "score_blocked_p": [
+      0.7020984888076782,
+      0.734865814447403,
+      0.7620124965906143
+    ],
+    "score_blocked_unresolved": [
+      0.23791710287332535,
+      0.26508572697639465,
+      0.29785096645355225
+    ]
+  },
+  "readout_sha256": "9afac4e1eedb49e24a1f836a4607ef25d2e686ca8f8f2ebfca346e713024925f",
+  "replay_of_label_rule_on_fully_annotated_double_scenes": {
+    "active_own_peak_fails_position_label": 264781,
+    "of_which_would_be_unresolved_if_matched": 219828
+  },
+  "runner_up_state_of_best_score_blocked_candidate": {
+    "off_larger_or_equal_at_best_score_blocked": 0,
+    "unresolved_larger_than_off_at_best_score_blocked": 95256
+  },
+  "scenes": {
+    "known_mothers": 2160,
+    "truth_in_entirely_silent_mothers": 22,
+    "with_truth": 2026,
+    "with_truth_entirely_silent": 6
+  },
+  "working_point": {
+    "fp_cap": 28002,
+    "threshold": 0.7325382828712463,
+    "tolerance_hz": 0.75
+  }
+}

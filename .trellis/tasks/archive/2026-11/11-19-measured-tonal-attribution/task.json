@@ -1,0 +1,33 @@
+{
+  "id": "measured-tonal-attribution",
+  "name": "measured-tonal-attribution",
+  "title": "实测约束的低频弱线仿真与逐分量监督",
+  "description": "审计近邻峰距与强弱差，以独立种子流构造可重放配对，验证轨迹中心与时变谱形监督。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-19",
+  "completedAt": "2026-11-23",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "design.md",
+    "implement.md",
+    "v2-data-card.md",
+    "spacing-audit.md",
+    "scripts/audit_dalian_neighbor_spacing.py"
+  ],
+  "notes": "",
+  "meta": {}
+}

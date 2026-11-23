@@ -1,0 +1,3 @@
+{"file":".trellis/tasks/archive/2026-11/11-19-measured-tonal-attribution/v2-data-card.md","reason":"复用已归档数据、种子与标签定义"}
+{"file":".trellis/spec/data/dataset-and-simulation.md","reason":"数据、掩膜和种子契约"}
+{"file":".trellis/spec/model/wrapper-contract.md","reason":"共用模型与推理接口"}

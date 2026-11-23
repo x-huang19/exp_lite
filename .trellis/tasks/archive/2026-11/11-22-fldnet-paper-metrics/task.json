@@ -1,0 +1,30 @@
+{
+  "id": "fldnet-paper-metrics",
+  "name": "fldnet-paper-metrics",
+  "title": "按 FLDNet 原文口径对照冻结检测器",
+  "description": "先核验命中规则、误警分母和阈值，再在同一完整标注测试集上一次比较 FLDNet 与稠密 f＋H。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-22",
+  "completedAt": "2026-11-22",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "implement.md",
+    "CURRENT_STATE.md"
+  ],
+  "notes": "",
+  "meta": {}
+}
