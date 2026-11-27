@@ -1,9 +1,9 @@
 {
   "id": "direct-line-query",
   "name": "direct-line-query",
-  "title": "逐线 query 的独立分量归属与同预算报告",
-  "description": "前两轮已完成。第三轮按同背景弱线开关检验逐源可定位、报告排序与固定身份。",
-  "status": "planning",
+  "title": "轨迹 query 的近邻双线检出与多线训练覆盖",
+  "description": "第九轮沿用第七轮 A 的 32 槽、损失与 10,176 步，用 960 个独立的 5–9 线远加母替换原训练母，留出 64 个挑战母，比较门前双中心、同源重复及原预算下的弱线和孤立线命中。",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "codex",
   "assignee": "codex",
   "createdAt": "2026-11-23",
-  "completedAt": null,
+  "completedAt": "2026-11-25",
   "branch": "codex/line-motion-correspondence",
   "base_branch": "codex/line-motion-correspondence",
   "worktree_path": null,
@@ -26,6 +26,6 @@
     "implement.md",
     "CURRENT_STATE.md"
   ],
-  "notes": "第一、二轮于 2026-11-23 完成；逐点漏检、固定槽上限和阈值虚警三次冻结复核已完成。第三轮已写入 PRD、设计与停点，尚未实施或训练。",
+  "notes": "第八轮完成。孤立线重复 7,039→1，原 8,106 命中及合成 82 个弱帧逐个保留。实录双中 96→92，原帧保住 79 个，共峰代理帧已知区误报 15,390→18,870，按停点保留 A。多线同母对照完成，5–9 线组共同可判 38 帧、18 母。第九轮按同序预算完成 10,176 步，远加门前双中心 27→33，门后双中 22→30，重复点 46,581→18,184。原实录注入双中 96→19，失去的 79 帧中 78 帧门前仍有双中心。保护项未通过，保留 A。训练、评价和检查点归档已核验。",
   "meta": {}
 }

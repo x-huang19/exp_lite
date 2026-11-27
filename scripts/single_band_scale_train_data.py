@@ -14,6 +14,7 @@ import torch
 from scripts.audit_single_band_scale_development import publish, recording_wave, sha
 from scripts.single_band_recovery_recipe import recovery_family, render_condition, scene_requests
 from scripts.weak_line_single_band import weak_band_powers
+from src.data.preprocess.native_background import VERSION as NATIVE_LABEL_VERSION
 
 
 ROOTS = range(26120000, 26120800)
@@ -122,11 +123,12 @@ def make_plan(inventory):
     return result
 
 
-def freeze(formal, manifest, output):
+def freeze(formal, manifest, output, *, native_aware=False):
     inventory, provenance = verify_gates(formal, manifest)
     plan = make_plan(inventory)
     output.mkdir(parents=True, exist_ok=True)
-    publish(output / "plan.json", dict(version=VERSION, formal_root=str(formal.resolve()),
+    version = NATIVE_LABEL_VERSION if native_aware else VERSION
+    publish(output / "plan.json", dict(version=version, formal_root=str(formal.resolve()),
                                        recording_manifest=str(manifest.resolve()),
                                        provenance=provenance, requests=plan))
     print("training plan", len(plan), sha(output / "plan.json"), flush=True)
@@ -204,11 +206,11 @@ def _save_npz(path, arrays):
         tmp.unlink(missing_ok=True)
 
 
-def render(row, directory):
+def render(row, directory, *, native_aware=False):
     ledger = directory / "rows" / (row["key"] + ".json")
     if ledger.is_file():
         saved = json.loads(ledger.read_text())
-        if saved["plan_row"] != row:
+        if saved["plan_row"] != row or saved.get("native_label_version") != (NATIVE_LABEL_VERSION if native_aware else None):
             raise ValueError(f"resume request differs: {ledger}")
         for view in saved["views"]:
             if sha(directory / view["file"]) != view["sha256"]:
@@ -217,7 +219,7 @@ def render(row, directory):
     request, conditions, gains, stats, rejected = _views(row)
     views = []
     for kind, waves, tracks, bg in conditions:
-        sample = render_condition(request, kind, waves, tracks, bg)
+        sample = render_condition(request, kind, waves, tracks, bg, native_aware=native_aware)
         if bool(sample["native_background_unknown"]) != bool(row["recording"]):
             raise ValueError("background supervision flag is inconsistent")
         path = directory / f'{row["key"]}_{kind}.npz'
@@ -226,6 +228,8 @@ def render(row, directory):
     saved = dict(plan_row=row, key=row["key"], request=request, views=views, event=None,
                  background=row["background"], recording=row["recording"],
                  calibration_gains=gains, reference_powers=stats, rejected_condition=rejected)
+    if native_aware:
+        saved["native_label_version"] = NATIVE_LABEL_VERSION
     publish(ledger, saved)
     return saved
 
@@ -233,7 +237,7 @@ def render(row, directory):
 def execute(formal, manifest, output, workers):
     inventory, provenance = verify_gates(formal, manifest)
     stored = json.loads((output / "plan.json").read_text())
-    if (stored["version"] != VERSION or stored["provenance"] != provenance or
+    if (stored["version"] not in (VERSION, NATIVE_LABEL_VERSION) or stored["provenance"] != provenance or
             stored["formal_root"] != str(formal.resolve()) or
             stored["recording_manifest"] != str(manifest.resolve())):
         raise ValueError("training plan provenance differs from the accepted gates")
@@ -242,7 +246,8 @@ def execute(formal, manifest, output, workers):
         raise ValueError("training plan differs from deterministic replay")
     (output / "rows").mkdir(exist_ok=True)
     with ProcessPoolExecutor(workers, initializer=torch.set_num_threads, initargs=(1,)) as pool:
-        futures = {pool.submit(render, row, output): row["key"] for row in plan}
+        native_aware = stored["version"] == NATIVE_LABEL_VERSION
+        futures = {pool.submit(render, row, output, native_aware=native_aware): row["key"] for row in plan}
         for number, future in enumerate(as_completed(futures), 1):
             future.result()
             if number % 100 == 0:
@@ -259,7 +264,7 @@ def execute(formal, manifest, output, workers):
         with checksum.open("x") as handle:
             handle.write(digest)
     recordings = [r["recording"] for r in plan if r["recording"]]
-    publish(output / "summary.json", dict(version=VERSION, mothers=len(rows), views=sum(len(r["views"]) for r in rows),
+    publish(output / "summary.json", dict(version=stored["version"], mothers=len(rows), views=sum(len(r["views"]) for r in rows),
         by_count=dict(Counter(str(r["request"]["line_count"]) for r in rows)), real_mothers=len(recordings),
         real_recordings=len({r["path"] for r in recordings}),
         real_blocks=len({(r["path"], r["start_sample"]) for r in recordings}),
@@ -275,12 +280,15 @@ def main():
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--native-aware", action="store_true", help="freeze a new native-background-aware training plan")
     args = parser.parse_args()
     if args.workers < 1:
         parser.error("workers must be positive")
     if args.stage == "plan":
-        freeze(args.formal, args.manifest, args.out)
+        freeze(args.formal, args.manifest, args.out, native_aware=args.native_aware)
     else:
+        if args.native_aware and json.loads((args.out / "plan.json").read_text())["version"] != NATIVE_LABEL_VERSION:
+            parser.error("run uses the label version frozen in plan.json")
         execute(args.formal, args.manifest, args.out, args.workers)
 
 

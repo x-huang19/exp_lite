@@ -83,7 +83,7 @@ def local_structure_loss(logits, target, known):
         edge = ((vp.float() - delta2 * negative).sum((1, 2)) / nneg.clamp_min(1))
         edge = torch.where(nneg > 0, edge, torch.zeros_like(edge))
         losses.append((.5 * (continuity + edge)).mean())
-    return torch.stack(losses).mean() if losses else logits.sum() * 0
+    return torch.stack(losses).mean() if losses else logits.float().sum() * 0
 
 
 def loss_parts(logits, batch):

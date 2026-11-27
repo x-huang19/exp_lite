@@ -1,0 +1,30 @@
+{
+  "id": "near-weak-fair-baselines",
+  "name": "near-weak-fair-baselines",
+  "title": "强线近邻可见弱线的等训练预算对照",
+  "description": "保留第七轮 A，统一训练前缀、有效视图与步数，对照 FLDNet 并纳入既有单谱图 MDL。按同一误报点预算比较弱线与双中，边界任务单列。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-25",
+  "completedAt": "2026-11-27",
+  "branch": "codex/line-motion-correspondence",
+  "base_branch": "codex/line-motion-correspondence",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "prd.md",
+    "implement.md",
+    "CURRENT_STATE.md"
+  ],
+  "notes": "FLDNet 和 MDL 均已完成 53,280 步并通过全程样本顺序核验。末步权重、冻结评价和三方主表均已归档校验。结论与边界见 CURRENT_STATE.md。",
+  "meta": {}
+}

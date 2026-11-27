@@ -3,9 +3,10 @@
 import numpy as np
 
 from scripts.audit_measured_tonal_attribution import power_frames
-from scripts.trajectory_attribution_v2 import frame_labels
+from scripts.trajectory_attribution_v2 import frame_labels, joint_frame_labels
 from scripts.weak_line_recovery_data import natural_parameters, rng
 from src.data.preprocess.attribution_grid import check_tile
+from src.data.preprocess.native_background import apply_native_overlap, background_spectrum, native_overlap, native_support
 from src.data.preprocess.spec_augment import hann_noise_power_1hz
 from src.data.preprocess.trajectory_attribution import FRAMES, FS, HALF_BAND, mixture_spectrum
 from src.data.preprocess.trajectory_attribution_v2 import (
@@ -91,7 +92,8 @@ def single_band_family(p, external_wave=None, *, far_spacing_hz=None, extra_cent
         yield label, None if changed is None else [*changed, *extras], [*shifted, *extra_f], background
 
 
-def render_single_band(p, waves, frequency, background, shift=0, *, check_clean=False):
+def render_single_band(p, waves, frequency, background, shift=0, *, check_clean=False,
+                       native_aware=False, joint=False):
     """Return a single spectrogram plus truth, observability and dense masks."""
     start = p["crop_sample"] + shift
     end = start + FRAMES*FS
@@ -116,23 +118,25 @@ def render_single_band(p, waves, frequency, background, shift=0, *, check_clean=
     bounds = np.empty((*active.shape, 2))
     if components:
         power = power_frames(clean + bg)
-        clean_power = power_frames(clean) if check_clean else None
+        clean_power = power_frames(clean) if check_clean or joint else None
         interval = (p["onset_s"]-p["fall_s"], p["onset_s"]+p["duration_s"]+p["rise_s"])
-        # At most two lines form the close group. Extra capacity lines are
-        # separated by construction and scored on the full mixture.
-        first_count = min(len(components), 2 if p["spacing_hz"] is not None else 1)
-        groups = [slice(0, first_count), *(slice(i, i+1) for i in range(first_count, len(components)))]
-        labels = []
-        clean_valid = np.zeros_like(active)
-        for group in groups:
-            items, _, _ = frame_labels(components[group], tracks[group], power, centers, interval, None)
-            labels.extend(items)
-            valid[group] = [item["position_valid"] for item in items]
-            attribution[group] = [item["attribution_valid"] for item in items]
-            bounds[group] = [item["position_interval_hz"] for item in items]
-            if check_clean:
-                pure, _, _ = frame_labels(components[group], tracks[group], clean_power, centers, interval, items)
-                clean_valid[group] = [item["position_valid"] for item in pure]
+        if joint:
+            labels, clean_valid = joint_frame_labels(components, tracks, power, clean_power, centers, interval, active)
+        else:
+            # Legacy additions were separated by construction.
+            first_count = min(len(components), 2 if p["spacing_hz"] is not None else 1)
+            groups = [slice(0, first_count), *(slice(i, i+1) for i in range(first_count, len(components)))]
+            labels = []
+            clean_valid = np.zeros_like(active)
+            for group in groups:
+                items, _, _ = frame_labels(components[group], tracks[group], power, centers, interval, None)
+                labels.extend(items)
+                if check_clean:
+                    pure, _, _ = frame_labels(components[group], tracks[group], clean_power, centers, interval, items)
+                    clean_valid[group] = [item["position_valid"] for item in pure]
+        valid[:] = [item["position_valid"] for item in labels]
+        attribution[:] = [item["attribution_valid"] for item in labels]
+        bounds[:] = [item["position_interval_hz"] for item in labels]
     target, target_valid = dense_targets(tracks, active, valid, bounds, p["recording"] is not None)
     sample = dict(mixture=spec[None], centers_s=centers, f_hz=tracks, activity=active,
                   position_valid=valid, attribution_valid=attribution, position_interval_hz=bounds,
@@ -143,6 +147,10 @@ def render_single_band(p, waves, frequency, background, shift=0, *, check_clean=
                        for key in ("h", "q", "shape_valid", "band_start_hz", "mixture_peak_hz")})
         if check_clean:
             sample["clean_position_valid"] = clean_valid
+    if native_aware:
+        overlap = (native_overlap(tracks, native_support(background_spectrum(bg)))
+                   if sample["native_background_unknown"] else np.zeros_like(active))
+        apply_native_overlap(sample, overlap)
     return sample
 
 

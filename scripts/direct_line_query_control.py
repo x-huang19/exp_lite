@@ -17,7 +17,8 @@ from scripts.observed_tracklet_control import TrackletViews
 from scripts.single_band_paper_evaluate import read
 from scripts.single_band_scale_train import BATCH, SEED, UPDATES, checkpoint, publish_json, verified_manifest
 from scripts.train_dense_hann_quality import load_detector
-from src.model.direct_line_query import DirectLineQuery, LOCATABLE, SLOTS, objective, readout, report_mask
+from src.data.preprocess.native_background import NativeLabels
+from src.model.direct_line_query import DirectLineQuery, LOCATABLE, SLOTS, objective, readout
 
 MANIFESTS = ["bd14bbf072fbda4d7d93d82a5f9c894b2a00dea65937b2d94c1f19a586879670",
              "ee57385936eded7b5c0546403676a1434f6129bf40cb80782e20d6066623dc2f"]
@@ -29,6 +30,9 @@ COUNTS = ("views","instance_slots","matched_sources","state_frames","center_fram
 EXPANDED_COUNTS = COUNTS + ("empty_slots", "ignored_slots", "local_slots", "local_frames",
                             "local_views", "instance_views", "state_views", "center_views",
                             "state_sources", "center_sources")
+SOURCE_REPORT_COUNTS = EXPANDED_COUNTS + tuple(
+    f"{reason}_{unit}" for reason in ("report_positive","report_off","report_duplicate","report_wrong","report_background")
+    for unit in ("slots","frames","views"))
 PREFIX = "f2092a95ac60ef43b812952f08bde52c8b6d7279b600d5b545c0af797ba7317b"
 FULL_ORDER = "83b36b12524165a68cc8270288ca88668dfc8a76fa0bc607030af7bbe2feb4c9"
 EXPANDED_UPDATES = 10176
@@ -36,17 +40,24 @@ frame = baseline.frame
 
 
 class DirectViews(TrackletViews):
-    def __init__(self, directories, off_audit, num_queries=SLOTS, epochs=2):
+    def __init__(self, directories, off_audit, num_queries=SLOTS, epochs=2, source_report=False, *, native_labels=None):
         super().__init__(directories, epochs=epochs)
         self.num_queries = num_queries
+        self.source_report = source_report
         assert self.manifests == MANIFESTS
         self.params = {(directory,view["file"]): (row["key"],row["request"]["p"])
                        for directory in directories for row in read(directory/"manifest.json")
                        for view in row["views"]}
         assert sha(off_audit)==OFF_AUDIT
+        self.native_labels = None
+        if native_labels is not None:
+            self.native_labels = NativeLabels(native_labels, "train", self.manifests[0])
+            if self.native_labels.audit_sha256 != OFF_AUDIT:
+                raise ValueError("native training labels require the same original weak-off audit")
         pairs = [r for r in read(off_audit)["train_pairs"] if r["supervisable_frames"]]
         self.off = {(r["key"],r["views"][1]):r["supervisable_frames"] for r in pairs}
         self.ref = {(r["key"],r["views"][0]):r["supervisable_frames"] for r in pairs}
+        self.common = {(r["key"],v):r["anchors_before"] for r in pairs for v in r["views"]}
         assert len(self.off)==94 and sum(map(len,self.off.values()))==234
         assert (set(self.off) | set(self.ref)) <= {(k,file) for (_,file),(k,_) in self.params.items()}
 
@@ -65,6 +76,8 @@ class DirectViews(TrackletViews):
             item["after"]=centers >= p["onset_s"]+p["duration_s"]+p["rise_s"]
             item["native_background_unknown"]=f["native_background_unknown"]
             item["mixture_peak_hz"]=f["mixture_peak_hz"] if n else np.empty((0,256),dtype=np.float32)
+            if self.source_report:
+                item["shape_valid"] = f["shape_valid"] if n else np.empty((0,256),dtype=bool)
         audited=np.zeros_like(item["activity"])
         indices=self.off.get((key,view["file"]),[])
         if indices:
@@ -80,22 +93,40 @@ class DirectViews(TrackletViews):
                 assert item["position_valid"][0,ref].all()
                 audited_ref[0,ref] = True
             item["audited_ref"] = audited_ref
+        if self.source_report:
+            common = np.zeros_like(item["activity"])
+            if anchors := self.common.get((key,view["file"])):
+                assert item["physical_id"][:2].tolist()==[0,1] and len(anchors)==2
+                common[0,anchors] = True
+            item["common_anchors"] = common
+        if self.native_labels is not None:
+            self.native_labels.apply(key, view, item)
         return item
 
 
-def gpu_batch(items):
+def gpu_batch(items, *, include_mixture=True, device="cuda"):
     counts = [len(s["physical_id"]) for s in items]
     slots = max(1,max(counts))
-    result = {"present": torch.as_tensor(np.arange(slots)<np.asarray(counts)[:,None],device="cuda")}
-    for name in ("mixture","before","native_background_unknown"):
-        result[name] = torch.from_numpy(np.stack([s[name] for s in items])).cuda()
+    result = {"present": torch.as_tensor(np.arange(slots)<np.asarray(counts)[:,None],device=device)}
+    scene_fields = ("before", "native_background_unknown")
+    if include_mixture:
+        scene_fields += ("mixture",)
+    for name in scene_fields:
+        result[name] = torch.from_numpy(np.stack([s[name] for s in items])).to(device)
     fields = ("activity","position_valid","attribution_valid","f_hz","audited_off","mixture_peak_hz")
     if "audited_ref" in items[0]:
         fields += ("audited_ref","position_interval_hz")
+    if "common_anchors" in items[0]:
+        result["after"] = torch.from_numpy(np.stack([s["after"] for s in items])).to(device)
+        fields += ("common_anchors","shape_valid")
+    if "owner_sources" in items[0]:
+        fields += ("owner_sources",)
+    if "native_overlap" in items[0]:
+        fields += ("native_overlap",)
     for name in fields:
         arrays = [np.pad(s[name],((0,slots-n),)+((0,0),)*(s[name].ndim-1))
                   for s,n in zip(items,counts)]
-        result[name] = torch.from_numpy(np.stack(arrays)).cuda()
+        result[name] = torch.from_numpy(np.stack(arrays)).to(device)
     return result
 
 
@@ -138,11 +169,14 @@ def freeze(args):
         from scripts.direct_line_query_replay import lock_replays
         payload.update(epochs=args.epochs,prefix=first,unique_views=distinct,
                        replays=lock_replays(args,old,ext))
+    if args.source_report:
+        from scripts.direct_line_query_switch import PRIOR_HEAD, SWITCH_MANIFEST
+        payload.update(source_report=True,prior_head=PRIOR_HEAD,switch_manifest=SWITCH_MANIFEST)
     publish_json(args.out/"frozen.json",payload)
 
 
 def dataset(args):
-    return DirectViews([args.data/"data/train",args.wide],args.off_audit,args.num_queries,args.epochs)
+    return DirectViews([args.data/"data/train",args.wide],args.off_audit,args.num_queries,args.epochs,args.source_report)
 
 
 def dry_run(args,detector,model):
@@ -220,7 +254,7 @@ def train(args,detector,model):
                       prefetch_factor=2,pin_memory=False,generator=torch.Generator().manual_seed(SEED))
     opt=torch.optim.AdamW(model.parameters(),lr=1e-4)
     scaler=torch.cuda.amp.GradScaler(init_scale=256.)
-    names = EXPANDED_COUNTS if args.expanded else COUNTS
+    names = SOURCE_REPORT_COUNTS if args.source_report else EXPANDED_COUNTS if args.expanded else COUNTS
     stats=np.zeros((2,len(names)),dtype=np.int64)
     epoch_stats=np.zeros_like(stats)
     epochs=[]
@@ -234,6 +268,12 @@ def train(args,detector,model):
     if args.expanded:
         identity.update(num_queries=args.num_queries,epochs=args.epochs)
         from scripts.direct_line_query_replay import capture_replays
+    if args.source_report:
+        identity["source_report"] = True
+        ref = read(args.out/"switch-a.json")
+        assert ref["head"]==locked["prior_head"] and ref["switch_manifest"]==locked["switch_manifest"]
+        assert sha(args.out/"switch-a.npz")==ref["raw"]
+        identity["switch_reference_sha256"] = sha(args.out/"switch-a.json")
     steps_per_epoch = len(ds)//args.epochs//BATCH
     for step in range(1,args.updates+1):
         t0=monotonic()
@@ -280,7 +320,8 @@ def train(args,detector,model):
                 optimizer=opt.state_dict(),scaler=scaler.state_dict(),stream=stream.hexdigest()))
         if args.expanded and step in (UPDATES,args.updates):
             assert stream.hexdigest() == (PREFIX if step==UPDATES else FULL_ORDER)
-            capture_replays(args,detector,model,ds,locked,step,gpu_batch)
+            if not args.source_report:
+                capture_replays(args,detector,model,ds,locked,step,gpu_batch)
     with torch.no_grad(),torch.autocast("cuda",dtype=torch.float16):
         if not torch.equal(initial,detector(probe,return_features=True)["decoder_features"]):
             raise ValueError("frozen detector changed during training")
@@ -358,12 +399,12 @@ def score(args):
     assert receipt["keys"]==[r["key"] for r in records]
     with np.load(file,allow_pickle=False) as z:
         hz,prob,win=(z[k] for k in ("hz","prob","state"))
-    p=np.where(win==LOCATABLE,prob,0.)
+    p=prob if args.source_report else np.where(win==LOCATABLE,prob,0.)
     assert p.shape==(len(records),args.num_queries,256)
     samples=[baseline.label(split,r) for r in records]
     summary,scores=frame.evaluate(records,samples,list(zip(hz,p)),cap=28002,floor=0.)
     threshold=summary["threshold"]
-    keep=report_mask(prob,win,threshold)
+    keep=p>threshold
     tracked=np.where(keep,hz,np.nan)
     rows=[]
     for i,(r,s,g) in enumerate(zip(records,samples,scores)):
@@ -398,7 +439,7 @@ def score(args):
     transitions=Counter(e["a"]["outcome"]+" -> "+e["b"]["outcome"] for e in events)
     flags=dict(budget=b["scores"]["overall"]["fp"]<=28002, protected=not any(lost.values()),
                duplicates=b["scores"]["isolated"]["duplicates"]<881, new_weak=bool(new["near_real"] or new["near_synthetic"]))
-    if args.expanded:
+    if args.expanded and not args.source_report:
         from scripts.direct_line_query_replay import score_replays, validation_activation
         validation_activation(args,records,samples,hz,prob,win,keep,rows,threshold)
         score_replays(args,threshold)
@@ -417,6 +458,7 @@ def main():
         parser.add_argument("--"+name,type=Path,required=True)
     parser.add_argument("--workers",type=int,default=4)
     parser.add_argument("--num-queries",type=int,choices=(SLOTS,32),default=SLOTS)
+    parser.add_argument("--source-report",action="store_true")
     parser.add_argument("--probe",type=Path)
     args=parser.parse_args()
     args.expanded = args.num_queries != SLOTS
@@ -424,6 +466,8 @@ def main():
     args.updates = EXPANDED_UPDATES if args.expanded else UPDATES
     if args.expanded and args.probe is None:
         parser.error("--probe is required for the 32-query protocol")
+    if args.source_report and not args.expanded:
+        parser.error("source report requires the expanded 32-query protocol")
     torch.set_num_threads(1)
     if args.mode=="freeze":
         freeze(args)
@@ -433,7 +477,7 @@ def main():
         detector,_,_,digest=load_detector(args.job)
         assert digest==read(args.out/"frozen.json")["baseline"]["weights"]
         torch.manual_seed(SEED)
-        model=DirectLineQuery(detector.backbone.decoder.out_channels,args.num_queries).cuda()
+        model=DirectLineQuery(detector.backbone.decoder.out_channels,args.num_queries,args.source_report).cuda()
         {"dry-run":dry_run,"train":train,"export":export}[args.mode](args,detector,model)
 
 

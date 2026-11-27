@@ -52,6 +52,19 @@ def match_frame(distance):
     return np.array(min((x for x in product(*choices) if x[0] < 0 or x[0] != x[1]), key=rank))
 
 
+def assign_reports(truth, eligible, reports):
+    """Return per-source hits and reports remaining after one-to-one matching."""
+    reports = reports[np.isfinite(reports)]
+    sources = np.flatnonzero(eligible)
+    assignment = match_frame(abs(truth[sources, None] - reports))
+    found = assignment >= 0
+    hits = np.zeros(len(truth), dtype=bool)
+    hits[sources[found]] = True
+    unmatched = np.ones(len(reports), dtype=bool)
+    unmatched[assignment[found]] = False
+    return hits, reports[unmatched]
+
+
 def prepare(record, sample, hz, probability, *, floor=None):
     if hz.shape != probability.shape or hz.ndim != 2 or hz.shape[1] != 256:
         raise ValueError("expected candidate rows on the frozen 256-frame grid")
@@ -79,6 +92,9 @@ def prepare(record, sample, hz, probability, *, floor=None):
     weak = np.zeros(256, dtype=bool)
     if record["request"]["group"] == "natural":
         weak[record["event"].get("visible", [])] = True
+        if "native_overlap" in sample and len(truth):
+            # A contested neighbor can invalidate a double hit while leaving the weak line scorable.
+            weak &= ~sample["native_overlap"][0]
         if weak.any() and (not len(truth) or not target[0,weak].all()):
             raise ValueError(f"weak-frame mask lacks an eligible truth: {record['key']}")
     return target, weak, frame, scores, distance, known, frames
@@ -221,11 +237,13 @@ def paired(records, left, right):
     ]) for g in (*COHORTS, "multiple") if g in before}
 
 
-def evaluate(records,samples,candidates,cap=None,threshold=None,reference=None,*,floor=None):
+def evaluate(records,samples,candidates,cap=None,threshold=None,reference=None,*,floor=None,native_labels=None):
     if len(candidates) != len(records):
         raise ValueError("candidate corpus length mismatch")
     if floor is not None and any(level is not None and level < floor for level in (threshold,reference)):
         raise ValueError("a requested threshold is outside the retained candidate range")
+    if native_labels is not None:
+        samples = [native_labels.apply(r["key"], r["views"][0], dict(s)) for r, s in zip(records, samples)]
     corpus = [prepare(r,s,hz,p,floor=floor) for r,s,(hz,p) in zip(records,samples,candidates)]
     baseline = summarize(records,[score_scene(s,reference) for s in corpus]) if reference is not None else None
     if threshold is None:

@@ -78,6 +78,73 @@ def frame_labels(waves, frequency, power, centers, interval, reference):
     return at, both, observed
 
 
+def joint_peaks(power, components, tracks, active):
+    """Find distinct Hann lobes with one dominant injected source per peak."""
+    first, stop = round(30 / STEP), round(285 / STEP) + 1
+    bins = np.arange(first, stop)
+    t, j = np.nonzero((power[:, bins] > power[:, bins - 1])
+                      & (power[:, bins] >= power[:, bins + 1]))
+    hz = bins[j] * STEP
+    close = (active[:, t] & (abs(tracks[:, t] - hz) <= 2)).any(axis=0)
+    t, j = t[close], j[close]
+    k = j + first
+    floor = np.median(power[t[:, None], k[:, None] + np.r_[-128:-63, 64:129]], axis=1)
+    bright = power[t, k] >= 10 * np.maximum(floor, np.finfo(float).tiny)
+    t, j, k, floor = t[bright], j[bright], k[bright], floor[bright]
+    contributions = components[:, t, j]
+    owners = contributions.argmax(axis=0)
+    owned_power = contributions[owners, np.arange(len(t))]
+    dominates = (owned_power > contributions.sum(axis=0) / 2) & (owned_power >= floor)
+    peaks = np.full_like(tracks, np.nan)
+    bounds = tracks[..., None] + np.array([-.75, .75])
+    span = round(4 / STEP)
+    for row, column, noise, owner, dominant in zip(t, k, floor, owners, dominates):
+        half = (power[row, column] + noise) / 2
+        lo = np.flatnonzero(power[row, column-span:column] < half)
+        hi = np.flatnonzero(power[row, column+1:column+span+1] < half)
+        if not len(lo) or not len(hi):
+            continue
+        left, right = column - span + lo[-1], column + 1 + hi[0]
+        # Preserve the connected lobe as unknown for any unresolved source
+        # whose matching interval touches it.
+        low, high = (left + 1) * STEP, (right - 1) * STEP
+        touch = active[:, row] & (tracks[:, row] + .75 >= low) & (tracks[:, row] - .75 <= high)
+        bounds[touch, row, 0] = np.minimum(bounds[touch, row, 0], low)
+        bounds[touch, row, 1] = np.maximum(bounds[touch, row, 1], high)
+        if not dominant or not active[owner, row]:
+            continue
+        f = tracks[owner, row]
+        hz = column * STEP
+        if abs(hz - f) > .75:
+            continue
+        interior = power[row, left+1:right]
+        if np.count_nonzero((interior > power[row, left:right-1])
+                            & (interior >= power[row, left+2:right+1])) != 1:
+            continue
+        prior = peaks[owner, row]
+        if not np.isfinite(prior) or abs(hz - f) < abs(prior - f):
+            peaks[owner, row] = hz
+    return peaks, bounds
+
+
+def joint_frame_labels(waves, tracks, power, clean_power, centers, interval, active):
+    """Require a resolvable clean lobe and its witness in the noisy mixture."""
+    bins = slice(round(30 / STEP), round(285 / STEP) + 1)
+    components = np.stack([power_frames(w)[:, bins].astype(np.float32) for w in waves])
+    observed, bounds = joint_peaks(power, components, tracks, active)
+    clean, _ = joint_peaks(clean_power, components, tracks, active)
+    valid = np.isfinite(observed) & np.isfinite(clean)
+    stable = ((valid[:, centers < interval[0]].sum(axis=1) >= 2)
+              & (valid[:, centers >= interval[1]].sum(axis=1) >= 2))
+    labels = []
+    for i, wave in enumerate(waves):
+        item = component_reference(wave, tracks[i])
+        labels.append(dict(item, position_valid=valid[i], attribution_valid=valid[i] & stable[i],
+                           position_interval_hz=np.where(active[i, :, None], bounds[i], np.nan),
+                           mixture_peak_hz=np.where(valid[i], observed[i], np.nan)))
+    return labels, np.isfinite(clean)
+
+
 def potential_peak(power, frequency, direction):
     target = np.rint(frequency[0]/STEP).astype(int)
     radius = 3 if len(frequency) == 1 else min(8, int(np.ceil(np.max(abs(frequency[0]-frequency[1]))+1)))

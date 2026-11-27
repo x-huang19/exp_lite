@@ -1,0 +1,3 @@
+{"file":".trellis/spec/engineering/experiment-runtime.md","reason":"正式作业登记、断点恢复与结果归档"}
+{"file":".trellis/tasks/archive/2026-11/11-25-near-weak-fair-baselines/implement.md","reason":"按 A 的实际权重链对齐前置数据、累计曝光及两条基线"}
+{"file":".trellis/tasks/archive/2026-11/11-21-weak-line-paper-baselines/CURRENT_STATE.md","reason":"FLDNet 及单谱图 MDL 的既有权重、训练和适配终态"}

@@ -1,4 +1,3 @@
 {"file":".trellis/spec/engineering/experiment-runtime.md","reason":"正式运行环境与登记"}
-{"file":"docs/design/observed_tracklet_association.md","reason":"变长数据及物理监督掩膜"}
-{"file":".trellis/tasks/11-23-direct-line-query/design.md","reason":"逐源可定位、开关配对与最终报告分的第三轮设计"}
-{"file":"evidence/line-query-20261123/README.md","reason":"冻结基线、阈值与固定身份上限的复算入口"}
+{"file":".trellis/tasks/11-23-direct-line-query/design.md","reason":"第九轮独立的远加母、两张训练视图和联合制标"}
+{"file":".trellis/tasks/11-23-direct-line-query/implement.md","reason":"第九轮替换清单、64 母留出、A 的同初值等步数与一次末步评分"}

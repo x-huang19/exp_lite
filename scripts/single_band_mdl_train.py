@@ -32,43 +32,60 @@ def collate(items):
     return torch.stack(images), labels
 
 
-def step(model, optimizer, batch, labels):
+def micro_batches(size, view_weights=None):
+    """Keep contiguous native microbatches and one loss weight per view."""
+    if view_weights is not None and (len(view_weights) != size or any(w not in (.5, 1) for w in view_weights)):
+        raise ValueError("expected one weight for every image in the effective batch")
+    start = 0
+    while start < size:
+        end = min(start + MICRO_BATCH, size)
+        weight = 1 if view_weights is None else view_weights[start]
+        if view_weights is not None:
+            while any(w != weight for w in view_weights[start:end]):
+                end -= 1
+        yield start, end, weight
+        start = end
+
+
+def step(model, optimizer, batch, labels, *, view_weights=None):
     """Keep image and eligible-ROI denominators across 2-image microbatches."""
     optimizer.zero_grad(set_to_none=True)
     params = tuple(p for p in model.parameters() if p.requires_grad)
     recovery_grad = [None] * len(params)
-    detection_loss, recovery_sum, roi_count = 0., 0., 0
-    for start in range(0, len(batch), MICRO_BATCH):
-        end = min(start + MICRO_BATCH, len(batch))
+    detection_loss, recovery_sum, roi_count, roi_weight = 0., 0., 0, 0.
+    total_weight = len(batch) if view_weights is None else sum(view_weights)
+    for start, end, weight in micro_batches(len(batch), view_weights):
         images = batch[start:end].to(device='cuda', dtype=torch.float32, non_blocking=True)[:, None] / 255
         images.requires_grad_()
         targets = [{k: v.cuda(non_blocking=True) for k, v in t.items()} for t in labels[start:end]]
         output, terms = model(images, targets)
         maps, recovery = model.recover(images, output, create_graph=True)
         count = sum(item['bounds'][2] - item['bounds'][0] >= 3 for item in maps)
-        detection = sum(terms.values()) * ((end-start) / len(batch))
+        detection = sum(terms.values()) * ((end-start) * weight / total_weight)
         if not torch.isfinite(detection + recovery).item():
             raise RuntimeError('non-finite MDL training loss')
         detection.backward(retain_graph=count > 0)
         if count:
-            for i, grad in enumerate(torch.autograd.grad(recovery * count, params, allow_unused=True)):
+            effective_count = count * weight
+            for i, grad in enumerate(torch.autograd.grad(recovery * effective_count, params, allow_unused=True)):
                 if grad is not None:
                     if recovery_grad[i] is None:
                         recovery_grad[i] = grad.detach()
                     else:
                         recovery_grad[i].add_(grad.detach())
-            recovery_sum += float(recovery.detach()) * count
+            recovery_sum += float(recovery.detach()) * effective_count
             roi_count += count
+            roi_weight += effective_count
         detection_loss += float(detection.detach())
         del images, output, terms, maps, recovery, detection
-    recovery_loss = recovery_sum / max(roi_count, 1)
+    recovery_loss = recovery_sum / (roi_weight if roi_count else 1.)
     if roi_count:
         for p, grad in zip(params, recovery_grad):
             if grad is not None:
                 if p.grad is None:
-                    p.grad = grad.mul_(RECOVERY_WEIGHT / roi_count)
+                    p.grad = grad.mul_(RECOVERY_WEIGHT / roi_weight)
                 else:
-                    p.grad.add_(grad, alpha=RECOVERY_WEIGHT / roi_count)
+                    p.grad.add_(grad, alpha=RECOVERY_WEIGHT / roi_weight)
     finite = torch.stack([torch.isfinite(p.grad).all() for p in params if p.grad is not None])
     if not finite.all().item():
         raise RuntimeError('non-finite MDL gradient')
