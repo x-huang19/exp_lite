@@ -1,0 +1,418 @@
+{
+  "common_doubles": {
+    "duplicates": {
+      "A": 677,
+      "full": 0
+    },
+    "frames": 111415
+  },
+  "doubles_denominator": 113445,
+  "near_hit_changes": {
+    "real": {
+      "both": {
+        "lost": 10,
+        "new": 39,
+        "retained": 86
+      },
+      "raw_both": {
+        "lost": 0,
+        "new": 16,
+        "retained": 124
+      },
+      "strong": {
+        "lost": 2,
+        "new": 9,
+        "retained": 128
+      },
+      "weak": {
+        "lost": 8,
+        "new": 33,
+        "retained": 94
+      }
+    },
+    "synthetic": {
+      "both": {
+        "lost": 0,
+        "new": 2,
+        "retained": 82
+      },
+      "raw_both": {
+        "lost": 0,
+        "new": 1,
+        "retained": 83
+      },
+      "strong": {
+        "lost": 0,
+        "new": 0,
+        "retained": 84
+      },
+      "weak": {
+        "lost": 0,
+        "new": 2,
+        "retained": 82
+      }
+    }
+  },
+  "outcomes": {
+    "A": {
+      "doubles": {
+        "duplicates": 678,
+        "total": 111528
+      },
+      "near": {
+        "real": {
+          "both": 96,
+          "both_mothers": 72,
+          "both_recordings": 20,
+          "denominator": 140,
+          "raw_both": 124,
+          "raw_both_mothers": 91,
+          "raw_both_recordings": 21,
+          "raw_strong": 138,
+          "raw_weak": 124,
+          "strong": 130,
+          "strong_mothers": 95,
+          "strong_recordings": 21,
+          "weak": 102,
+          "weak_mothers": 76,
+          "weak_recordings": 20
+        },
+        "synthetic": {
+          "both": 82,
+          "both_mothers": 69,
+          "both_recordings": 0,
+          "denominator": 84,
+          "raw_both": 83,
+          "raw_both_mothers": 70,
+          "raw_both_recordings": 0,
+          "raw_strong": 84,
+          "raw_weak": 83,
+          "strong": 84,
+          "strong_mothers": 71,
+          "strong_recordings": 0,
+          "weak": 82,
+          "weak_mothers": 69,
+          "weak_recordings": 0
+        }
+      },
+      "recovery": {
+        "all": {
+          "abstain": 198,
+          "anchored": 467,
+          "correct": 276,
+          "denominator": 601,
+          "lost": 99,
+          "wrong_neighbor": 28
+        },
+        "four_anchors": {
+          "abstain": 190,
+          "anchored": 465,
+          "correct": 274,
+          "denominator": 578,
+          "lost": 86,
+          "wrong_neighbor": 28
+        }
+      },
+      "scores": {
+        "double": {
+          "contributing_mothers": 1962,
+          "duplicates": 2339,
+          "fn": 1929,
+          "fp": 19623,
+          "fp_per_1000": 37.72261011318898,
+          "frames": 520192,
+          "hit": 224961,
+          "mothers": 2032,
+          "points": 226890,
+          "raw_hit": 225952,
+          "recall": 0.9914980827713871
+        },
+        "empty": {
+          "contributing_mothers": 0,
+          "duplicates": 0,
+          "fn": 0,
+          "fp": 866,
+          "fp_per_1000": 52.8564453125,
+          "frames": 16384,
+          "hit": 0,
+          "mothers": 64,
+          "points": 0,
+          "raw_hit": 0,
+          "recall": null
+        },
+        "isolated": {
+          "contributing_mothers": 64,
+          "duplicates": 7039,
+          "fn": 8,
+          "fp": 7312,
+          "fp_per_1000": 446.2890625,
+          "frames": 16384,
+          "hit": 8106,
+          "mothers": 64,
+          "points": 8114,
+          "raw_hit": 8106,
+          "recall": 0.9990140497904856
+        },
+        "near_real": {
+          "contributing_mothers": 102,
+          "duplicates": null,
+          "fn": 38,
+          "fp": null,
+          "fp_per_1000": null,
+          "frames": 262144,
+          "hit": 102,
+          "mothers": 1024,
+          "points": 140,
+          "raw_hit": 124,
+          "recall": 0.7285714285714285
+        },
+        "near_synthetic": {
+          "contributing_mothers": 71,
+          "duplicates": 1813,
+          "fn": 2,
+          "fp": 10156,
+          "fp_per_1000": 38.7420654296875,
+          "frames": 262144,
+          "hit": 82,
+          "mothers": 1024,
+          "points": 84,
+          "raw_hit": 83,
+          "recall": 0.9761904761904762
+        },
+        "overall": {
+          "contributing_mothers": 2026,
+          "duplicates": 9378,
+          "fn": 1937,
+          "fp": 27801,
+          "fp_per_1000": 50.276692708333336,
+          "frames": 552960,
+          "hit": 233067,
+          "mothers": 2160,
+          "points": 235004,
+          "raw_hit": 234058,
+          "recall": 0.9917575871049004
+        }
+      },
+      "switch": {
+        "real": {
+          "center_covered": 98,
+          "mothers": 39,
+          "off_strong_miss": 2,
+          "off_weak_extra": 58,
+          "on_both": 92,
+          "on_strong_miss": 2,
+          "on_weak_miss": 4,
+          "ordered": 74,
+          "pairs": 98,
+          "residue_free": 20,
+          "success": 36
+        },
+        "synthetic": {
+          "center_covered": 83,
+          "mothers": 41,
+          "off_strong_miss": 0,
+          "off_weak_extra": 67,
+          "on_both": 81,
+          "on_strong_miss": 0,
+          "on_weak_miss": 2,
+          "ordered": 54,
+          "pairs": 83,
+          "residue_free": 10,
+          "success": 14
+        }
+      },
+      "threshold": 0.2278100550174713
+    },
+    "full": {
+      "doubles": {
+        "duplicates": 0,
+        "total": 113247
+      },
+      "near": {
+        "real": {
+          "both": 125,
+          "both_mothers": 92,
+          "both_recordings": 21,
+          "denominator": 140,
+          "raw_both": 140,
+          "raw_both_mothers": 102,
+          "raw_both_recordings": 21,
+          "raw_strong": 140,
+          "raw_weak": 140,
+          "strong": 137,
+          "strong_mothers": 99,
+          "strong_recordings": 21,
+          "weak": 127,
+          "weak_mothers": 94,
+          "weak_recordings": 21
+        },
+        "synthetic": {
+          "both": 84,
+          "both_mothers": 71,
+          "both_recordings": 0,
+          "denominator": 84,
+          "raw_both": 84,
+          "raw_both_mothers": 71,
+          "raw_both_recordings": 0,
+          "raw_strong": 84,
+          "raw_weak": 84,
+          "strong": 84,
+          "strong_mothers": 71,
+          "strong_recordings": 0,
+          "weak": 84,
+          "weak_mothers": 71,
+          "weak_recordings": 0
+        }
+      },
+      "recovery": {
+        "all": {
+          "abstain": 39,
+          "anchored": 544,
+          "correct": 523,
+          "denominator": 601,
+          "lost": 39,
+          "wrong_neighbor": 0
+        },
+        "four_anchors": {
+          "abstain": 32,
+          "anchored": 533,
+          "correct": 518,
+          "denominator": 578,
+          "lost": 28,
+          "wrong_neighbor": 0
+        }
+      },
+      "scores": {
+        "double": {
+          "contributing_mothers": 1962,
+          "duplicates": 44,
+          "fn": 202,
+          "fp": 24103,
+          "fp_per_1000": 46.33481483759842,
+          "frames": 520192,
+          "hit": 226688,
+          "mothers": 2032,
+          "points": 226890,
+          "raw_hit": 226756,
+          "recall": 0.9991097007360394
+        },
+        "empty": {
+          "contributing_mothers": 0,
+          "duplicates": 0,
+          "fn": 0,
+          "fp": 3459,
+          "fp_per_1000": 211.12060546875,
+          "frames": 16384,
+          "hit": 0,
+          "mothers": 64,
+          "points": 0,
+          "raw_hit": 0,
+          "recall": null
+        },
+        "isolated": {
+          "contributing_mothers": 64,
+          "duplicates": 0,
+          "fn": 11,
+          "fp": 218,
+          "fp_per_1000": 13.3056640625,
+          "frames": 16384,
+          "hit": 8103,
+          "mothers": 64,
+          "points": 8114,
+          "raw_hit": 8111,
+          "recall": 0.9986443184619177
+        },
+        "near_real": {
+          "contributing_mothers": 102,
+          "duplicates": null,
+          "fn": 13,
+          "fp": null,
+          "fp_per_1000": null,
+          "frames": 262144,
+          "hit": 127,
+          "mothers": 1024,
+          "points": 140,
+          "raw_hit": 140,
+          "recall": 0.9071428571428571
+        },
+        "near_synthetic": {
+          "contributing_mothers": 71,
+          "duplicates": 43,
+          "fn": 0,
+          "fp": 18058,
+          "fp_per_1000": 68.88580322265625,
+          "frames": 262144,
+          "hit": 84,
+          "mothers": 1024,
+          "points": 84,
+          "raw_hit": 84,
+          "recall": 1.0
+        },
+        "overall": {
+          "contributing_mothers": 2026,
+          "duplicates": 44,
+          "fn": 213,
+          "fp": 27780,
+          "fp_per_1000": 50.23871527777778,
+          "frames": 552960,
+          "hit": 234791,
+          "mothers": 2160,
+          "points": 235004,
+          "raw_hit": 234867,
+          "recall": 0.9990936324488093
+        }
+      },
+      "switch": {
+        "real": {
+          "center_covered": 98,
+          "mothers": 39,
+          "off_strong_miss": 0,
+          "off_weak_extra": 76,
+          "on_both": 95,
+          "on_strong_miss": 1,
+          "on_weak_miss": 2,
+          "ordered": 56,
+          "pairs": 98,
+          "residue_free": 4,
+          "success": 22
+        },
+        "synthetic": {
+          "center_covered": 83,
+          "mothers": 41,
+          "off_strong_miss": 0,
+          "off_weak_extra": 79,
+          "on_both": 83,
+          "on_strong_miss": 0,
+          "on_weak_miss": 0,
+          "ordered": 33,
+          "pairs": 83,
+          "residue_free": 4,
+          "success": 4
+        }
+      },
+      "threshold": 0.5573352575302124
+    }
+  },
+  "switch_paired": {
+    "real": {
+      "ci95": [
+        -0.2888955823293172,
+        0.0
+      ],
+      "delta": -0.14285714285714285,
+      "denominator": 98,
+      "gains": 10,
+      "losses": 24
+    },
+    "synthetic": {
+      "ci95": [
+        -0.22620238095238096,
+        -0.022465667915106208
+      ],
+      "delta": -0.12048192771084337,
+      "denominator": 83,
+      "gains": 2,
+      "losses": 12
+    }
+  }
+}

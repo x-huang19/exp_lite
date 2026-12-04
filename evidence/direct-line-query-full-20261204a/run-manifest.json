@@ -1,0 +1,88 @@
+{
+  "archive": "/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/direct-line-query-full-20261204a",
+  "archived_score_sources": {
+    "direct_line_query_switch.py": {
+      "path": "/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/direct-line-query-owner-20261124a/validation/source/scripts/direct_line_query_switch.py",
+      "sha256": "58d2ae8badee26d61d6fe9ba9e7340f556a4932b11afb3b00df076f554f1bc3c"
+    },
+    "single_band_frame_detection.py": {
+      "path": "/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/direct-line-query-owner-20261124a/validation/source/scripts/single_band_frame_detection.py",
+      "sha256": "f1ce2a30cd5b380db9d38d336b086746c974d9428826ecff03e8e8876e3a2be1"
+    }
+  },
+  "base_commit": "73b0ac16772db138705533db36aa4720e7ec2496",
+  "checkpoints": {
+    "10176": {
+      "bytes": 144026543,
+      "path": "step-10176/step-10176.pt",
+      "sha256": "c7f9667072f7768ff15442d6b2c2ad4194fb8c487b7b5e2d0d95892ac2b7be65"
+    },
+    "1272": {
+      "bytes": 144026543,
+      "path": "step-1272/step-1272.pt",
+      "sha256": "af72a1a86a2d7a377382596f552d73a257e55ee4b892910670238c3b02b135a5"
+    },
+    "2544": {
+      "bytes": 144026543,
+      "path": "step-2544/step-2544.pt",
+      "sha256": "e11d5355467581c7e2c4755f5fa072c541668db963595f39523b0f52f0c289f2"
+    },
+    "3816": {
+      "bytes": 144026543,
+      "path": "step-3816/step-3816.pt",
+      "sha256": "a7c2b74fe9e055708dc7ee4bab655686e7a367406fb8642ab1c45da84f31f603"
+    },
+    "5088": {
+      "bytes": 144026543,
+      "path": "step-5088/step-5088.pt",
+      "sha256": "001df3c46aa1e567cdc9de7ffa9b99a1d8215ee12c86622f1e2245ac378db79b"
+    },
+    "6360": {
+      "bytes": 144026543,
+      "path": "step-6360/step-6360.pt",
+      "sha256": "8ff4df77015e9d3668b6af03d7eb41b5157318390614d7929a3e9ef4f68fba01"
+    },
+    "7632": {
+      "bytes": 144026543,
+      "path": "step-7632/step-7632.pt",
+      "sha256": "591fc6c734043a5b44e01d877f8959db6d7c33d3cb56ef649e36bb0430fdb480"
+    },
+    "8904": {
+      "bytes": 144026543,
+      "path": "step-8904/step-8904.pt",
+      "sha256": "6e95ec1da55e402c18a79ab4bda0425511b8eafcdc0c793eaef5ee30ab8d693f"
+    }
+  },
+  "execution": {
+    "device": "NVIDIA A100-SXM4-40GB",
+    "node": "node09",
+    "pod_selector": "podID=4",
+    "scoring_exit": 0,
+    "scoring_finished": "2026-12-04T14:43:52+08:00",
+    "started": "2026-12-04T11:13:56+08:00",
+    "torch": "2.0.1+cu117"
+  },
+  "run": "direct-line-query-full-20261204a",
+  "source_sha256": {
+    "scripts/direct_line_query_full.py": "ac07aa047ba6a46379fc5fe2fbe980c66362570f752f11d4fde8382ed35050fb",
+    "scripts/direct_line_query_full_score.py": "4754131c34452c957b286ca986ab8f94760ebd4555a8f4395841c02596cb6af9"
+  },
+  "validation": {
+    "comparison_sha256": "bc46fbf988548f7cd7bc9f53d8fb7c44b682b46193a736e7c7f9ade314363004",
+    "main": {
+      "false_point_budget": 28002,
+      "fully_labeled_frames": 552960,
+      "fully_labeled_mothers": 2160,
+      "manifest_sha256": "8a8d3aeff6b39e18c75ce7428a8f99e04bc875659c493b9dd8c4911afc0570c3",
+      "match_tolerance_hz": 0.75,
+      "prediction_sha256": "9534b459cd38b849823a4eee6fd5e456a941d770785e6931ec87e71e072fad15",
+      "validation_mothers": 4640
+    },
+    "switch": {
+      "gradable_frames": 181,
+      "gradable_mothers": 80,
+      "manifest_sha256": "9046759502c3824d69e11e2fd128b6aef983c321e4ad649dfabbc10759508dd0",
+      "prediction_sha256": "756daf032a635e684f1a9af32be52ab859b0caceae95834904964f5d37aed26a"
+    }
+  }
+}

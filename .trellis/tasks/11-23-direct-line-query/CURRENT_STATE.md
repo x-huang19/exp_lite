@@ -1,5 +1,21 @@
 # 逐线 query 任务检查点
 
+## 第七轮 A 的端到端训练　26-12-04
+
+用户确认本轮末步作为新版全量的开发验证结果，第七轮 A 为同预算对照。可从仓库直接回读结果、训练收据、源码及全部检查点摘要。[新版全量结果](../../../evidence/direct-line-query-full-20261204a/README.md)
+
+按用户要求做一次完整训练。用第七轮 A 的共同初值、五项损失、32 槽、原冻结谱图及原始排程，seed 42、AdamW 1e−4、batch 8、8 轮／10,176 次成功更新。从原混合谱逐批重算特征，联合更新 A2 编码、轨迹相关、时序混合、解码、query、报告底层、报告残差及精修。A2 的分割与 ridge 辅助输出和稠密 f＋H 输出不进入 query 前向或这轮损失。它们不形成新的训练目标。逐母维持第七轮 A 的监督与分母。旧 A 仅供已完成的对照，初始化采用当时共同起点。
+
+2026-12-04 11:13:56 上海时间在 podID4／node09 的空闲 A100 0 号卡启动，控制器 PID／PGID `2903120/2903120`，Torch `2.0.1+cu117`，UID/GID `20240803:20240803`。**DO_NOT_RELAUNCH: YES**。末步读取完整权重，复用已冻结验证及开关补集。门限用完整标注的 2,160 母、552,960 帧上的 ≤28,002 个误报点预算，匹配容差 ±0.75 Hz。逐键对比 A 的近邻弱线、双中、门前双中心、重复报点与回升身份。[持久运行登记](/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/direct-line-query-full-20261204a/registration.txt) · [训练入口](../../../scripts/direct_line_query_full.py) · [评分入口](../../../scripts/direct_line_query_full_score.py)
+
+15 项定向测试通过，训练进程 PID `2903136`。首步五项损失均有限，8 个模块组共 11,961,802 个可训练参数、377 个权重张量均有非零梯度并发生更新，无断图张量。首步 PyTorch 保留显存 8,824 MiB。[首步梯度与权重审计](/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/direct-line-query-full-20261204a/first-step.json)
+
+12:24 完成 8 轮和 10,176 次更新，81,408 次主视图、376 次附带关态，实际排程摘要与 A 相同。训练 4,212.7 秒，CUDA 峰值预留 12,244 MiB，AMP 溢出重试一次。8 个轮末检查点已发布，末步 SHA-256 `c7f9667072f7768ff15442d6b2c2ad4194fb8c487b7b5e2d0d95892ac2b7be65` 已独立回读。导出 4,640 个验证视图及 160 个开关视图。原控制器 12:26:54 停在评分身份检查，唯一不匹配字段是帧评分器源码 SHA。使用第七轮 A 的已锁定帧评分器 `f1ce2a30…` 从原预测恢复 CPU 评分。**DO_NOT_RELAUNCH: YES**。[训练收据](/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/direct-line-query-full-20261204a/training.json) · [原终态](/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/direct-line-query-full-20261204a/terminal-status.txt) · [评分恢复登记](/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/direct-line-query-full-20261204a/score-recovery-registration.txt)
+
+14:43:52 冻结评分及校验归档完成，恢复汇总 PID/PGID `2938006/2938006` 退出码 0。首个恢复进程 `2937654` 写出原版逐帧结果后，当前开关脚本因依赖原评分器没有的 `assign_reports` 退出。随后复用已有效的逐帧产物，配套加载第七轮的原开关评分器完成汇总。训练和导出各执行一次。合计六份验证 JSON 的归档校验均通过，汇总 SHA-256 `bc46fbf988548f7cd7bc9f53d8fb7c44b682b46193a736e7c7f9ade314363004`。[恢复终态](/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/direct-line-query-full-20261204a/score-summary-status.txt) · [冻结汇总](/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/direct-line-query-full-20261204a/validation/comparison.json)
+
+第七轮 A→联合训练末步，工作点 0.227810→0.557335，已知区误报 27,801→27,780，总体命中 233,067→234,791／235,004，已知区同源重复 9,378→44。合成近邻双中 82→84／84。实录注入门前双中心 124→140／140，门后双中 96→125／140（保住 86、失去 10、新增 39），弱线命中 102→127／140。孤立线命中 8,106→8,103／8,114，重复 7,039→0。601 个回升事件接对 276→523、错邻 28→0。开关补集仍有退化：实录整对成功 36→22／98、关弱残点 58→76／98；合成整对成功 14→4／83、关弱残点 67→79／83。以上属于冻结开发验证与原开关补集。
+
 第七轮 A 与 FLDNet、MDL 的等训练预算对照已完成，沿用这里的冻结 A 读数。对照覆盖自然近邻主表和开关、拥挤、跨谷三项边界。[等预算对照终态](../archive/2026-11/11-25-near-weak-fair-baselines/CURRENT_STATE.md)
 
 ## 第九轮等预算远加对照　26-11-25
