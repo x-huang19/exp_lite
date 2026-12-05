@@ -26,8 +26,10 @@ def save_json(path, value):
 
 def build(arm, device="cuda"):
     torch.manual_seed(42)
-    cfg = OmegaConf.load("config/model/bi_eg_traj_lg.yaml")
-    cfg.pglg.experiment_variant = "A2"
+    cfg = OmegaConf.merge(
+        OmegaConf.load("config/model/bi_eg_traj_lg.yaml"),
+        OmegaConf.load("config/model/bi_eg_traj_lg_four_module_a2.yaml"),
+    )
     assert cfg.pglg.input.input_mode == "raw_plus_equalized" and cfg.pglg.input.enable_ota_preprocess
     assert not cfg.pglg.input.raw_minmax
     backbone = BiEGTrajLGNet(cfg)

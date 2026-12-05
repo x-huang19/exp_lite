@@ -1,0 +1,4 @@
+# Overlay on bi_eg_traj_lg.yaml for the four-module query training path.
+_target_: src.model.BiEGTrajLGNet.BiEGTrajLGNetConfig
+pglg:
+  experiment_variant: A2

@@ -1,0 +1,149 @@
+_target_: src.model.BiEGTrajLGNet.BiEGTrajLGNetConfig
+in_channels: 1
+num_classes: 1
+input_size:
+- 256
+- 256
+return_dict: true
+is_random_length_train: false
+frame_num_max: 256
+freq_num: 256
+pglg:
+  experiment_variant: A2
+  input:
+    enable_ota_preprocess: true
+    input_mode: raw_plus_equalized
+    raw_minmax: false
+    equalized_detach: true
+  local_encoder:
+    channels:
+    - 32
+    - 64
+    - 128
+    - 256
+    - 512
+    depths:
+    - 1
+    - 1
+    - 2
+    - 2
+    - 2
+    downsample_strides:
+    - - 1
+      - 1
+    - - 2
+      - 1
+    - - 2
+      - 2
+    - - 2
+      - 2
+    - - 2
+      - 2
+    kernel_frequency: 3
+    kernel_temporal: 5
+    dilations:
+    - 1
+    - 2
+    - 3
+    use_local_contrast_gate: true
+    ridge_head: true
+    norm: group
+    activation: gelu
+  trajectory_correlation:
+    enable: true
+    stage: 2
+    embed_dim: 32
+    temporal_lags:
+    - 1
+    - 2
+    - 4
+    - 8
+    frequency_offsets:
+    - -3
+    - -2
+    - -1
+    - 0
+    - 1
+    - 2
+    - 3
+    normalize_qk: true
+    temperature: 0.2
+    correlation_conv_kernel:
+    - 3
+    - 3
+  corr_supervision:
+    enable: false
+    stride:
+    - 4
+    - 2
+    offset_positive:
+      enable: false
+      weight: 0.002
+  trajectory_mixer:
+    enable: true
+    align_channels: 32
+    short_kernel: 5
+    long_kernel: 9
+    groups: 4
+    use_bidirectional: true
+    long_mixer_type: conv_ssm
+    residual_scale_init: 0.05
+    residual_scale_max: 0.3
+  trajectory_memory:
+    enable: true
+    num_tokens: 16
+    memory_dim: 192
+    depth: 2
+    heads: 4
+    mlp_ratio: 2.0
+    use_local_evidence: true
+    use_local_uncertainty: true
+    use_coordinate_moments: true
+  relation_restore:
+    enable: true
+    stages:
+    - 2
+    - 1
+    memory_dim: 192
+    heads: 4
+    alpha_init: 0.05
+    alpha_max: 0.3
+    use_local_evidence: true
+    use_local_uncertainty: true
+    use_agreement: true
+    use_neighborhood_support: true
+  decoder:
+    channels:
+    - 512
+    - 256
+    - 128
+    - 64
+    - 32
+    use_frequency_refine: true
+    use_temporal_refine: true
+    norm: group
+    activation: gelu
+  inference_ablation:
+    disable_trajectory_alignment: false
+    disable_memory: false
+    disable_restore_l3: false
+    disable_restore_l2: false
+    disable_frequency_refine: false
+loss:
+  position:
+    enable: false
+    weight: 0.005
+    support_radius_hz: 1.0
+  seg:
+    type: asymmetric_focal
+    weight: 1.0
+    gamma_pos: 0.0
+    gamma_neg: 4.0
+    clip: 0.05
+  local:
+    type: bce
+    weight: 0.05
+    line_balanced:
+      enable: false
+      support_radius_hz: 1.0
+      location_weight: 0.1

@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/engineering/testing.md", "reason": "Run focused checks for unchanged caller and model behavior."}
+{"file": ".trellis/spec/engineering/experiment-runtime.md", "reason": "Preserve archived runs and match the environment for any authorized GPU checks."}
+{"file": "audit/four_module_baseline_audit.md", "reason": "Check the frozen scoring definition, evidence hashes and the off-state guardrail."}

@@ -40,9 +40,9 @@ def build(args, protocol, *, verify_initial=False):
 def predict(model, mixture):
     backbone = model["backbone"]
     with torch.autocast("cuda", dtype=torch.float16):
-        features = backbone(mixture, return_decoder_features=True)["decoder_features"]
-        bands = backbone.input_adapter(mixture.float()).float()
-        return model["query"](features, bands)
+        outputs = backbone(mixture, return_decoder_features=True,
+                           return_input_bands=True, skip_auxiliary=True)
+        return model["query"](outputs["decoder_features"], outputs["input_bands"].float())
 
 
 def locked_batches(args, protocol):

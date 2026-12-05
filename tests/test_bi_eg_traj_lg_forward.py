@@ -97,6 +97,34 @@ def test_forward_shapes():
     assert outputs["trajectory_memory"].shape[:2] == (2, 4)
 
 
+def test_a2_query_features_reuse_input_and_skip_auxiliary_heads():
+    cfg = _tiny_config()
+    cfg.pglg["experiment_variant"] = "A2"
+    cfg.pglg["input"].update(input_mode="raw_plus_equalized", enable_ota_preprocess=True)
+    model = BiEGTrajLGNet(cfg).eval()
+    x = torch.randn(1, 1, 16, 32)
+    with torch.no_grad():
+        reference = model(x, return_decoder_features=True)
+        bands = model.input_adapter(x)
+        assert {"seg", "local"} <= reference.keys()
+        with pytest.raises(ValueError, match="A2 query feature path"):
+            model(x, skip_auxiliary=True)
+
+        def unused(*_):
+            pytest.fail("query feature extraction must not call the auxiliary heads")
+
+        heads = (model.seg_head, model.nre.ridge_head)
+        hooks = [head.register_forward_pre_hook(unused) for head in heads]
+        try:
+            output = model(x, return_decoder_features=True, return_input_bands=True, skip_auxiliary=True)
+        finally:
+            for hook in hooks:
+                hook.remove()
+    assert torch.equal(output["input_bands"], bands)
+    assert torch.equal(output["decoder_features"], reference["decoder_features"])
+    assert not {"seg", "local"} & output.keys()
+
+
 def test_inference_consistency():
     model = BiEGTrajLGNet(_tiny_config())
     model.eval()

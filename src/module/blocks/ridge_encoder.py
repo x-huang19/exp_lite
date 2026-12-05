@@ -294,14 +294,14 @@ class NarrowbandRidgeEncoder(nn.Module):
             else None
         )
 
-    def forward(self, x: torch.Tensor):
+    def forward(self, x: torch.Tensor, *, return_ridge: bool = True):
         features = []
         out = x
         for stage in self.stages:
             out = stage(out)
             features.append(out)
         ridge_logits: Optional[torch.Tensor] = None
-        if self.ridge_head is not None:
+        if return_ridge and self.ridge_head is not None:
             ridge_logits = self.ridge_head(features[0])
             if ridge_logits.shape[-2:] != x.shape[-2:]:
                 ridge_logits = F.interpolate(

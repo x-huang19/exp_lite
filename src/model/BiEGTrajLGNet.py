@@ -422,12 +422,29 @@ class BiEGTrajLGNet(nn.Module):
     def _run_ablation(self, ablation_key: str) -> bool:
         return bool(self.ablation.get(ablation_key, False))
 
-    def forward(self, x: torch.Tensor, *, return_decoder_features: bool = False) -> Dict[str, torch.Tensor]:
+    def forward(
+        self,
+        x: torch.Tensor,
+        *,
+        return_decoder_features: bool = False,
+        return_input_bands: bool = False,
+        skip_auxiliary: bool = False,
+    ) -> Dict[str, torch.Tensor]:
+        if return_input_bands and not self.return_dict:
+            raise ValueError("return_input_bands requires return_dict")
+        if skip_auxiliary and (
+            not self.return_dict
+            or not return_decoder_features
+            or self.experiment_variant != "A2"
+            or self.trajectory_memory.enable
+            or self.restore_stages
+        ):
+            raise ValueError("skip_auxiliary requires the A2 query feature path")
         x = self._as_4d(x)
         output_size = x.shape[-2:]
         x_in = self.input_adapter(x)
-        local_features, local_logits = self.nre(x_in)
-        if local_logits is None:
+        local_features, local_logits = self.nre(x_in, return_ridge=not skip_auxiliary)
+        if local_logits is None and not skip_auxiliary:
             local_logits = torch.zeros(x.shape[0], 1, *output_size, device=x.device, dtype=x.dtype)
 
         l3 = local_features[self.corr_stage]
@@ -508,18 +525,20 @@ class BiEGTrajLGNet(nn.Module):
             )
         else:
             decoder_feature = self.decoder(bottleneck, [skip_l4, skip_l3, skip_l2, skip_l1])
-        final_logits = self.seg_head(decoder_feature)
-        if final_logits.shape[-2:] != output_size:
-            final_logits = F.interpolate(final_logits, size=output_size, mode="bilinear", align_corners=False)
-
-        outputs = {
-            "seg": final_logits,
-            "local": local_logits,
+        outputs = {}
+        if not skip_auxiliary:
+            final_logits = self.seg_head(decoder_feature)
+            if final_logits.shape[-2:] != output_size:
+                final_logits = F.interpolate(final_logits, size=output_size, mode="bilinear", align_corners=False)
+            outputs.update({"seg": final_logits, "local": local_logits})
+        outputs.update({
             "trajectory_correlation": corr_out.get("trajectory_correlation"),
             "trajectory_memory": memory,
-        }
+        })
         if return_decoder_features:
             outputs["decoder_features"] = decoder_feature
+        if return_input_bands:
+            outputs["input_bands"] = x_in
         if self.offset_supervision_enabled and self.training:
             outputs['offset_probabilities'] = mixer_out['offset_probabilities']
         if self.null_correspondence_enabled and corr_out:
