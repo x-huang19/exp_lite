@@ -1,0 +1,392 @@
+{
+  "purpose": "Measured spectral case catalogue; relative observations and archive pointers.",
+  "yellow_sea_d47": {
+    "recording": {
+      "id": "EFGH-1 D47",
+      "trial": "2023-07 Yellow Sea sea trial",
+      "channels": 32,
+      "sample_rate_hz": 31250,
+      "array_spacing_m": 1.4,
+      "array_aperture_m": 43.4,
+      "cube": {
+        "path": "/gpfs/home/huangxian/cds/3d_query/outputs/0912-dalian-paper-window-match/dalian_p_cube_cached.npy",
+        "sha256": "4033f5fb4da584da6594d619b2d89b492a205d2069c09c6ebcb58e902048294c"
+      },
+      "axes": {
+        "frequency_cube_hz": {
+          "path": "/gpfs/home/huangxian/cds/3d_query/docs/paper/m63_dalian_fields_20261106/axes/frequency_cube_hz.npy",
+          "sha256": "fae1bf8c4572f6d0d9c851b1f3db72a6d316cad6335d6045302c5c494960f1c9"
+        },
+        "beam_source_deg": {
+          "path": "/gpfs/home/huangxian/cds/3d_query/docs/paper/m63_dalian_fields_20261106/axes/beam_source_deg.npy",
+          "sha256": "d338329d8653b2071bfe0ac67df5b02d279ad7ee94a179c526c81f3334e00cd9"
+        },
+        "time_m63_relative_s": {
+          "path": "/gpfs/home/huangxian/cds/3d_query/docs/paper/m63_dalian_fields_20261106/axes/time_m63_relative_s.npy",
+          "sha256": "3b4dcd561576a73b75f7d86f87c922bc0ea7e1dc2e5e31e37dbf659207f95dea"
+        },
+        "time_source_absolute_s": {
+          "path": "/gpfs/home/huangxian/cds/3d_query/docs/paper/m63_dalian_fields_20261106/axes/time_source_absolute_s.npy",
+          "sha256": "a210cb9be0f4037604a2da8cb0b478dc565f22ef00ffb32d558cdb3981c39728"
+        }
+      },
+      "observation": {
+        "stft_window": "Hamming",
+        "window_s": 4.194,
+        "hop_s": 2.097,
+        "frequency_bin_spacing_hz": 1,
+        "power_unit": "arbitrary linear beam-power unit"
+      },
+      "source_documents": {
+        "deployment": "/gpfs/home/huangxian/cds/paper/3d_query-writing/main.tex",
+        "cube_description": "/gpfs/home/huangxian/cds/3d_query/docs/paper/m63_dalian_fields_20261106/README.md",
+        "w21_and_t3_reference": "/gpfs/home/huangxian/cds/paper/3d_query-writing/supplement.tex"
+      }
+    },
+    "cases": {
+      "w21_near_peaks": {
+        "frame_indices_inclusive": [
+          252,
+          274
+        ],
+        "relative_seconds_inclusive": [
+          528.4822998046875,
+          574.6197509765625
+        ],
+        "beam_index": 74,
+        "beam_deg": 51.945098876953125,
+        "readout": "mean linear power over 23 frames at the beam nearest 52 degrees; dB relative to 256 Hz",
+        "response_db_relative_to_256_hz": {
+          "255": -13.100949771086023,
+          "256": 0.0,
+          "257": -12.103705055759468,
+          "258": -13.526639125748474,
+          "259": -5.50156654817814,
+          "260": -15.649413474639493,
+          "261": -14.634787582248396,
+          "262": -0.32182974535260234,
+          "263": -14.18707978346902
+        },
+        "peak_pairs": [
+          {
+            "frequencies_hz": [
+              256,
+              259
+            ],
+            "separation_hz": 3,
+            "stronger_peak_hz": 256,
+            "power_difference_db": 5.50156654817814,
+            "valley_hz": 258,
+            "valley_below_weaker_peak_db": 8.025072577570334
+          },
+          {
+            "frequencies_hz": [
+              259,
+              262
+            ],
+            "separation_hz": 3,
+            "stronger_peak_hz": 262,
+            "power_difference_db": 5.179736802825538,
+            "valley_hz": 260,
+            "valley_below_weaker_peak_db": 10.147846926461353
+          }
+        ]
+      },
+      "w21_auxiliary_290_hz": {
+        "frame_indices_inclusive": [
+          252,
+          274
+        ],
+        "beam_index": 71,
+        "beam_deg": 49.83921432495117,
+        "readout": "mean linear power at the beam nearest 49.839 degrees; dB relative to 287 Hz",
+        "response_db_relative_to_287_hz": {
+          "286": -15.622512826756122,
+          "287": 0.0,
+          "288": -10.60237503874081,
+          "289": -13.191453434870928,
+          "290": -13.523685496217642,
+          "291": -15.232657169030333,
+          "292": -15.44589959330343,
+          "293": 0.5721052493357938,
+          "294": -10.931141866920449
+        },
+        "is_290_hz_local_peak": false
+      },
+      "t3_final_minute_response": {
+        "selection_relative_s": [
+          1140,
+          1200
+        ],
+        "frame_indices_inclusive": [
+          544,
+          572
+        ],
+        "relative_seconds_inclusive": [
+          1140.8507080078125,
+          1199.5709228515625
+        ],
+        "frames": 29,
+        "beam_index": 182,
+        "beam_deg": 127.75686645507812,
+        "frequency_readout": "mean linear power at the beam nearest 128 degrees, half of the peak including background, linear interpolation on native frequency bins",
+        "frequency_peak_hz": 246,
+        "frequency_response_db_relative_to_246_hz": {
+          "243": -7.611699021840874,
+          "244": -6.619770174397716,
+          "245": -5.823680452898863,
+          "246": 0.0,
+          "247": -6.132440006336164,
+          "248": -10.22206875301628,
+          "249": -7.466972054336971
+        },
+        "frequency_crossings_hz": [
+          245.3228634338187,
+          246.66106450306944
+        ],
+        "frequency_width_hz": 1.3382010692507436,
+        "bearing_readout": "average at 246 Hz, search 100 to 160 degrees, half of peak including background and linear interpolation",
+        "bearing_peak_deg": 125.6509780883789,
+        "bearing_crossings_deg": [
+          119.67888237836279,
+          131.6625773055413
+        ],
+        "bearing_width_deg": 11.983694927178519,
+        "native_frame_examples": {
+          "readout": "same beam and 246 Hz bin without time averaging; half of the peak including background, with the nearest crossings interpolated in linear power",
+          "peak_to_flanks_reference": "median of linear power at frequency bins 4 to 8 Hz away on both sides",
+          "frames": [
+            {
+              "frame_index": 550,
+              "relative_s": 1153.433716,
+              "frequency_crossings_hz": [245.380726, 246.523719],
+              "frequency_width_hz": 1.142993,
+              "local_peaks_inside_half_power_hz": [246],
+              "peak_to_flanks_db": 13.49334
+            },
+            {
+              "frame_index": 560,
+              "relative_s": 1174.405151,
+              "frequency_crossings_hz": [245.273987, 247.417886],
+              "frequency_width_hz": 2.143899,
+              "local_peaks_inside_half_power_hz": [246],
+              "peak_to_flanks_db": 7.281893
+            },
+            {
+              "frame_index": 544,
+              "relative_s": 1140.850708,
+              "frequency_crossings_hz": [245.248396, 251.788213],
+              "frequency_width_hz": 6.539817,
+              "local_peaks_inside_half_power_hz": [246, 249],
+              "peak_to_flanks_db": 6.346009
+            }
+          ]
+        }
+      }
+    }
+  },
+  "dalian_single_channel": {
+    "sources": {
+      "boat1.wav": {
+        "path": "/data/home/huangxian/exp_lite/png/data/boat1.wav",
+        "sha256": "9f98f5891df7d04090074bbdf741d7f85093cfe0de21fdb66289853c6dbd10e5"
+      },
+      "boat2.wav": {
+        "path": "/data/home/huangxian/exp_lite/png/data/boat2.wav",
+        "sha256": "38e2df1f5489c8ecf5e260c7db92f3afbd6ce52474b90736dabd2a25e80978cf"
+      },
+      "ship1.wav": {
+        "path": "/data/home/huangxian/exp_lite/png/data/ship1.wav",
+        "sha256": "3e9d2af7aed8ca95a9d5ff365dc672d9001c1c1ac8177c599531c45bf3487882"
+      },
+      "ship2.wav": {
+        "path": "/data/home/huangxian/exp_lite/png/data/ship2.wav",
+        "sha256": "a75f0e6f1d3f79959b83cb088f9a98bb0b2a19205a8e5a2d00a68c8fb70b45db"
+      },
+      "ship3.wav": {
+        "path": "/data/home/huangxian/exp_lite/png/data/ship3.wav",
+        "sha256": "dae2d5a1fa74bbf2eca63c4c4c1236b920aa6304758bfa47108626181af8792d"
+      }
+    },
+    "measurement": {
+      "path": "/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/measured-attribution-v2-20261119/measurement.json",
+      "sha256": "a4a6a45d483e9f1139b7f2b6f86ace7d993ed81ddc9810e8e348c37c5f080e71"
+    },
+    "event_table": {
+      "path": "/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/dalian-spacing-audit-20261119/events.csv",
+      "sha256": "7a8a67ee4550720833de2a9341ced6bad4b6e981cf3c0bb0043f04febec489a6"
+    },
+    "nearby_tones": {
+      "path": "/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/nearby-tones-physics-20261124a/values.json",
+      "sha256": "2a5b571673530fa768251e1a30f39624c608cc76d6e282156b7484461fd410c3"
+    },
+    "case_review": {
+      "path": "/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/measured-query-cases-20261124a/cases.json",
+      "sha256": "8c7f895a8cf21bd79479312af1320b8c3de823858734d95983b1c419c03e1fec"
+    },
+    "observation": {
+      "sample_rate": 2000,
+      "fft_window_s": 1.0,
+      "analysis_hop_s": 1.0,
+      "readout_step_hz": 0.0625,
+      "off_grid_shift_s": 0.5,
+      "peak_to_floor_min_db": 10,
+      "event_valley_min_db": 3
+    },
+    "data_lineage": "The exp_lite Dalian single-channel WAV set has no verified geographic or waveform mapping to D47.",
+    "width_cases": [
+      {
+        "recording": "ship1.wav",
+        "anchor_hz": 135,
+        "width_total_frames": 872,
+        "width_valid_frames": 202,
+        "width_ge_2_hz_frames": 26,
+        "width_quantiles_p10_p50_p90_hz": [
+          1.3178914068453123,
+          1.5755572599732073,
+          2.061892383889458
+        ],
+        "case_windows": [
+          {
+            "window_s": [
+              178,
+              179
+            ],
+            "peak_hz": 135.75,
+            "half_power_width_hz": 1.5560553065936589,
+            "peak_to_local_floor_db": 16.258338678781673
+          },
+          {
+            "window_s": [
+              179,
+              180
+            ],
+            "peak_hz": 135.75,
+            "half_power_width_hz": 2.20316334387156,
+            "peak_to_local_floor_db": 17.453006001630385
+          }
+        ]
+      },
+      {
+        "recording": "ship2.wav",
+        "anchor_hz": 158,
+        "width_total_frames": 662,
+        "width_valid_frames": 181,
+        "width_ge_2_hz_frames": 32,
+        "width_quantiles_p10_p50_p90_hz": [
+          1.2882472579233077,
+          1.6122689055721033,
+          2.275702709515997
+        ],
+        "case_windows": [
+          {
+            "window_s": [
+              88,
+              89
+            ],
+            "peak_hz": 158.0,
+            "half_power_width_hz": 2.1981940560400677,
+            "peak_to_local_floor_db": 12.619572996611591
+          },
+          {
+            "window_s": [
+              89,
+              90
+            ],
+            "peak_hz": 157.9375,
+            "half_power_width_hz": 1.3954067574224922,
+            "peak_to_local_floor_db": 13.67101614808737
+          }
+        ]
+      }
+    ],
+    "nearby_events": [
+      {
+        "recording": "ship2.wav",
+        "start_s": 176,
+        "end_s": 196,
+        "blocks": 5,
+        "low_hz": 105.25,
+        "high_hz": 107.0,
+        "gap_hz": 2.0,
+        "gap_min_hz": 1.25,
+        "gap_max_hz": 3.0,
+        "contrast_db": 11.30294104915366,
+        "one_s_double_frames": 2,
+        "one_s_frames": 20
+      },
+      {
+        "recording": "ship2.wav",
+        "start_s": 216,
+        "end_s": 228,
+        "blocks": 3,
+        "low_hz": 190.75,
+        "high_hz": 193.0,
+        "gap_hz": 2.25,
+        "gap_min_hz": 1.5,
+        "gap_max_hz": 2.25,
+        "contrast_db": 7.190352603384696,
+        "one_s_double_frames": 0,
+        "one_s_frames": 12
+      },
+      {
+        "recording": "ship3.wav",
+        "start_s": 160,
+        "end_s": 172,
+        "blocks": 3,
+        "low_hz": 110.0,
+        "high_hz": 112.25,
+        "gap_hz": 2.0,
+        "gap_min_hz": 2.0,
+        "gap_max_hz": 2.5,
+        "contrast_db": 3.792695269185728,
+        "one_s_double_frames": 4,
+        "one_s_frames": 12
+      }
+    ],
+    "ship2_211_s": {
+      "midpoint_recording_seconds": 211.0,
+      "windows": {
+        "1 s": [
+          210.5,
+          211.5
+        ],
+        "4 s": [
+          209.0,
+          213.0
+        ]
+      },
+      "comparison_band_hz": [
+        189.5,
+        194.1
+      ],
+      "zero_padded_spacing_hz": 0.015625,
+      "measured": {
+        "1": {
+          "native_bin_hz": 1.0,
+          "strongest_two_local_peaks_hz": [
+            192.53125
+          ],
+          "native_local_peaks_hz": [
+            192.0
+          ]
+        },
+        "4": {
+          "native_bin_hz": 0.25,
+          "strongest_two_local_peaks_hz": [
+            193.125,
+            191.140625
+          ],
+          "native_local_peaks_hz": [
+            193.0,
+            191.25,
+            193.75,
+            192.0,
+            192.5,
+            189.5
+          ]
+        }
+      }
+    }
+  }
+}
