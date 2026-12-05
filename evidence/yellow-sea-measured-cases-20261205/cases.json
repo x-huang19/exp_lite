@@ -344,6 +344,70 @@
         "one_s_frames": 12
       }
     ],
+    "ship2_206_210_hz": {
+      "recording": "ship2.wav",
+      "interval_s": [200, 350],
+      "figure": {
+        "path": "ship2-206-210-long-short.png",
+        "spectrogram_zoom_hz": [198.5, 222.5]
+      },
+      "readouts": {
+        "path": "/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/ship2-206-210-measured-20261205/ship2-206-210-catalogue-readouts.json",
+        "sha256": "c0d0e695a4f4ef409fa5fb3d0bdca31a8bd340321d678f280caddc6e0e9ca4a3"
+      },
+      "reproduction_script": {
+        "path": "/gpfs/home/huangxian/cds/exp_lite/runs/exp_lite_motion_correspondence/ship2-206-210-measured-20261205/analyse_ship2_210_catalogue.py",
+        "sha256": "303aedb81e2efb2fd3baaea82892fa5ddb23c3bb228b157f6587349d86776472"
+      },
+      "disjoint_hann_windows": {
+        "1_s": {"covered_s": [200, 350], "native_bin_hz": 1.0, "both_supported": 6, "total": 150},
+        "8_s": {"covered_s": [200, 344], "native_bin_hz": 0.125, "both_supported": 10, "total": 18},
+        "16_s": {"covered_s": [200, 344], "native_bin_hz": 0.0625, "both_supported": 6, "total": 9}
+      },
+      "peak_search_hz": {"low": [206.35, 207.35], "high": [210.15, 211.35]},
+      "eight_s_paired_peaks": {
+        "low_median_hz": 206.828125,
+        "high_median_hz": 210.8125,
+        "separation_median_hz": 4.0,
+        "separation_range_hz": [3.375, 4.1875],
+        "low_relative_to_high_median_db": -5.682,
+        "consecutive_anchor_s": [224, 248],
+        "anchor_low_peaks_hz": [206.71875, 206.71875, 206.875]
+      },
+      "one_s_high_width": {
+        "valid_frames": 83,
+        "total_frames": 150,
+        "width_quantiles_p10_p50_p90_hz": [1.32, 1.49, 1.81]
+      },
+      "slices": [
+        {
+          "window_s": [232, 240],
+          "classification": "resolved_peak_pair",
+          "local_peaks_hz": [206.71875, 210.90625],
+          "low_relative_to_high_db": -5.543,
+          "valley_below_weaker_db": 27.319
+        },
+        {
+          "window_s": [235, 236],
+          "classification": "mixed_half_power_region",
+          "high_peak_hz": 210.625,
+          "high_peak_to_floor_db": 6.601,
+          "low_peak_to_floor_db": 9.644,
+          "low_relative_to_high_db": 2.030,
+          "valley_below_weaker_db": 0.966,
+          "half_power_crossings_hz": [205.967, 211.128],
+          "peaks_inside_half_power_hz": [207.125, 208.625, 210.625]
+        },
+        {
+          "window_s": [236, 237],
+          "classification": "single_high_peak_in_half_power_region",
+          "local_peaks_hz": [206.8125, 210.4375],
+          "low_peak_to_floor_db": 8.301,
+          "high_half_power_crossings_hz": [208.720, 211.220],
+          "high_half_power_width_hz": 2.500
+        }
+      ]
+    },
     "ship2_211_s": {
       "midpoint_recording_seconds": 211.0,
       "windows": {
